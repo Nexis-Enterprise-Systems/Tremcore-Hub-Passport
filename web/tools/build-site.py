@@ -96,7 +96,7 @@ home = '''<div class="hm"><!-- HERO -->
       <div class="hero-right">
       <div class="pricecard">
         <p class="pc-kick">Compliance Passport</p>
-        <div class="pc-main"><span class="pc-num">&pound;14.99</span><span class="pc-per">per month<br>+ VAT</span></div>
+        <div class="pc-main"><span class="pc-num" data-price="l1.m0">&pound;14.99</span><span class="pc-per">per month<br>+ VAT</span></div>
         <p class="pc-line">Your first site, with a head-office user and one manager.</p>
         <div class="pc-multi"><b>More than one site?</b> <a href="/contact/">Click here for a multi-site discount</a></div>
         <p class="pc-small">Pay yearly and save 15%.</p>
@@ -129,8 +129,8 @@ home = '''<div class="hm"><!-- HERO -->
             <li>New talks added to the library as regulations change</li>
           </ul>
           <div class="pricing">
-            <div class="p-col"><small>On its own</small><div class="p-std">£4.99<span> pcm</span></div></div>
-            <div class="p-col best"><span class="badge">With the Tremcore app</span><div class="p-app">£2.99<span> pcm</span></div><small class="save">Save £2 a month</small></div>
+            <div class="p-col"><small>On its own</small><div class="p-std"><span data-price="x.toolbox_talks+200">£4.99</span><span> pcm</span></div></div>
+            <div class="p-col best"><span class="badge">With the Tremcore app</span><div class="p-app"><span data-price="x.toolbox_talks">£2.99</span><span> pcm</span></div><small class="save">Save £2 a month</small></div>
           </div>
           <a href="/register/" class="btn btn-primary full">Register your interest</a>
         </article>
@@ -144,8 +144,8 @@ home = '''<div class="hm"><!-- HERO -->
             <li>A daily record you can check against timesheets</li>
           </ul>
           <div class="pricing">
-            <div class="p-col"><small>On its own</small><div class="p-std">£7.99<span> pcm</span></div></div>
-            <div class="p-col best"><span class="badge">With the Tremcore app</span><div class="p-app">£5.99<span> pcm</span></div><small class="save">Save £2 a month</small></div>
+            <div class="p-col"><small>On its own</small><div class="p-std"><span data-price="x.staff_signin+200">£7.99</span><span> pcm</span></div></div>
+            <div class="p-col best"><span class="badge">With the Tremcore app</span><div class="p-app"><span data-price="x.staff_signin">£5.99</span><span> pcm</span></div><small class="save">Save £2 a month</small></div>
           </div>
           <a href="/register/" class="btn btn-primary full">Register your interest</a>
         </article>
@@ -249,7 +249,7 @@ home = '''<div class="hm"><!-- HERO -->
         <div class="mcard">
           <span class="free-tag">Free with Social</span>
           <h3>Poster Design Studio</h3>
-          <div class="m-price"><b>£4.99</b> per month</div>
+          <div class="m-price"><b data-price="x.posters">£4.99</b> per month</div>
           <p>Create professional posters in minutes. Print them for your premises or share them straight to your socials.</p>
           <small>Or free with Social</small>
         </div>
@@ -328,20 +328,20 @@ what = f'''<section class="sec"><div class="wrap"><div class="center-head"><div 
     <div class="tcp-card tcp-feature">
       <span class="tcp-tag">Core product</span>
       <div class="tcp-name">The Compliance Passport</div>
-      <div class="tcp-price"><b>£14.99</b><span>per month</span></div>
+      <div class="tcp-price"><b data-price="l1.m0">£14.99</b><span>per month</span></div>
       <p class="tcp-desc">Every certificate in one place, automatic renewal reminders and your compliance at a glance.</p>
     </div>
     <div class="tcp-card">
       <div class="tcp-name">Toolbox Talks</div>
-      <div class="tcp-price"><b>£4.99</b><span>per month</span></div>
+      <div class="tcp-price"><b data-price="x.toolbox_talks+200">£4.99</b><span>per month</span></div>
       <p class="tcp-desc">30 ready-to-deliver safety talks, with attendance records. Bespoke talks £1.99 each.</p>
-      <div class="tcp-note">£2.99 per month with the Tremcore app</div>
+      <div class="tcp-note"><span data-price="x.toolbox_talks">£2.99</span> per month with the Tremcore app</div>
     </div>
     <div class="tcp-card">
       <div class="tcp-name">Staff Clock In / Out</div>
-      <div class="tcp-price"><b>£7.99</b><span>per month</span></div>
+      <div class="tcp-price"><b data-price="x.staff_signin+200">£7.99</b><span>per month</span></div>
       <p class="tcp-desc">QR clock-in, a live log of who's on site, shift rota and staff hours report.</p>
-      <div class="tcp-note">£5.99 per month with the Tremcore app</div>
+      <div class="tcp-note"><span data-price="x.staff_signin">£5.99</span> per month with the Tremcore app</div>
     </div>
     <div class="tcp-card">
       <div class="tcp-name">Bespoke Website Design</div>
@@ -365,7 +365,7 @@ what = f'''<section class="sec"><div class="wrap"><div class="center-head"><div 
     <div class="tcp-card">
       <span class="tcp-tag">Free with Social</span>
       <div class="tcp-name">Poster Design Studio</div>
-      <div class="tcp-price"><b>£4.99</b><span>per month</span></div>
+      <div class="tcp-price"><b data-price="x.posters">£4.99</b><span>per month</span></div>
       <p class="tcp-desc">Create professional posters in minutes. Print them for your premises or share them straight to your socials.</p>
       <div class="tcp-note muted">Or free with Social</div>
     </div>
@@ -385,7 +385,7 @@ how = f'''<section class="sec"><div class="wrap"><div class="eyebrow">How it wor
 ('Can I manage more than one property?','Yes. Several sites can sit under one company, and each property keeps its own passport and records.'),
 ('Does it work on a phone?','Yes. It is designed to work on phones, tablets and computers.'),
 ('Can I see it before I decide?','Watch the short preview on this site. The passport is simple to use, and we are adding short training videos so you can learn it at your own pace. If you have a question first, ask us.'),
-('How much does it cost?','&pound;14.99 a month for your first site, which includes a head-office user and one manager, and &pound;7.99 a month for each extra site, which includes one more user. Pay yearly and save 15%. Prices exclude VAT.')]) + '</div></div></section>' + cta('Have a question we haven&rsquo;t answered?','Send us a message and we will get back to you.')
+('How much does it cost?','<span data-price="l1.m0">&pound;14.99</span> a month for your first site, which includes a head-office user and one manager, and <span data-price="l1.m1">&pound;7.99</span> a month for each extra site, which includes one more user. Pay yearly and save 15%. Prices exclude VAT.')]) + '</div></div></section>' + cta('Have a question we haven&rsquo;t answered?','Send us a message and we will get back to you.')
 contact = f'''<section class="sec"><div class="wrap contact"><div><div class="eyebrow">Contact us</div><h2 class="h2">Get in Touch</h2><p class="lead">For further information about our packages or to discuss the options available, please get in touch. We&rsquo;d be happy to answer any questions and help you find the package best suited to your property.</p>
 <dl class="cd">{PHONE_DT}<div><dt>Email</dt><dd>{EMAIL}</dd></div>{HOURS_DT}</dl></div>
 <form class="f card" id="enquiry" method="post" action="/api/enquiry"><div class="two"><div><label class="lbl" for="f-name">Your name</label><input class="fld" id="f-name" name="name" type="text" autocomplete="name" required maxlength="120"></div><div><label class="lbl" for="f-company">Company</label><input class="fld" id="f-company" name="company" type="text" autocomplete="organization" maxlength="160"></div></div>
@@ -428,7 +428,7 @@ terms = f'''<section class="sec"><div class="wrap narrow"><div class="eyebrow">T
 <h3>2. Your responsibilities</h3><p>You are responsible for deciding which checks apply to your premises, arranging them, keeping your records accurate and up to date, and for the compliance of your premises. The checks and labels shown are examples and must be confirmed for your own premises and risk assessment. Reminders are a help, not a guarantee: please do not rely on them alone.</p>
 <h3>3. Your account</h3><p>Keep your sign-in details and your authenticator app secure. 2FA is required for head-office users. Tell us straight away if you think someone else has access. You are responsible for what people you add to your account do with it.</p>
 <h3>4. Signing up</h3><p>There is no free trial. You sign up and pay, and your account opens as soon as the payment is confirmed. We do not store your card details: payments are handled by our payment provider.</p>
-<h3>5. Price and payment</h3><p>The price is &pound;14.99 a month for your first location and &pound;7.99 a month for each extra location, plus VAT. If you choose to pay yearly you get 15% off, paid in advance. [PRICES AND VAT TO BE CONFIRMED.] You choose monthly or yearly when you sign up. Payments are taken automatically by our payment provider on the same date each month (or year). Your first site includes a head-office user and one manager; each extra site includes one more user. Your subscription continues until you cancel. We will give you at least [30] days&rsquo; written notice before any price rise.</p>
+<h3>5. Price and payment</h3><p>The price is <span data-price="l1.m0">&pound;14.99</span> a month for your first location and <span data-price="l1.m1">&pound;7.99</span> a month for each extra location, plus VAT. If you choose to pay yearly you get 15% off, paid in advance. [PRICES AND VAT TO BE CONFIRMED.] You choose monthly or yearly when you sign up. Payments are taken automatically by our payment provider on the same date each month (or year). Your first site includes a head-office user and one manager; each extra site includes one more user. Your subscription continues until you cancel. We will give you at least [30] days&rsquo; written notice before any price rise.</p>
 <h3>6. If a payment fails</h3><p>We will tell the head-office user in the app and by email. If the payment is not made within 7 days, your account will be put on stop: nobody at your company will be able to open or see anything until the payment is made. Your data is not deleted just because of a failed payment, and the account opens again as soon as you pay what is owed. [HOW LONG A STOPPED ACCOUNT IS KEPT BEFORE CLOSURE TO BE CONFIRMED.]</p>
 <h3>7. Cancelling</h3><p><b>Monthly plans:</b> you can cancel at any time by giving us one month&rsquo;s notice, using the Cancel button in the app or by writing to us. You keep full access and pay as normal until the notice ends.</p><p><b>Yearly plans (paid in advance):</b> you can cancel at any time. The amount you have paid for the year is non-refundable, and you keep access until the end of the year you paid for (or the end of one month&rsquo;s notice if later). [SOLICITOR TO CONFIRM THIS WORDING.]</p>
 <p><b>When the notice ends:</b> you will no longer be able to sign in, and your records, documents and photographs will be permanently deleted shortly afterwards. Please save anything you need before then; ask us if you would like a copy of your data. Nothing is kept for any other use.</p>
@@ -466,7 +466,7 @@ media = f'''<section class="sec hero"><div class="wrap">
 <section class="sec" id="prices"><div class="wrap"><div class="center-head"><div class="eyebrow">Prices</div><h2 class="h2">Get your business online and keep it growing.</h2><p class="lead">A bespoke website designed around your business, with ongoing monthly services to help attract new customers, increase your visibility and keep your business moving forward.</p></div>
 <div class="bespoke"><span class="btag">Bespoke website design</span><div class="bprice"><b>From &pound;400</b><span class="fixed">4-page website</span></div><ul class="ticks"><li>Up to 4 pages, built from scratch</li><li>Designed to bring in new customers</li><li>Larger sites are quoted to suit</li></ul></div>
 <p class="then">Then keep the customers coming</p>
-<div class="pgrid"><div class="pcard"><div class="h3">Social Media Management</div><div class="pprice"><b>&pound;99</b> <span>per month</span></div><p>A ready-made post every day for your chosen platforms. Just click send, or edit.</p><p class="pfoot">Fixed price &middot; 12-month rolling contract</p></div><div class="pcard"><span class="freebadge">Free with Social</span><div class="h3">Customer Review Management</div><div class="pprice"><b>&pound;9.99</b> <span>per month</span></div><p>A QR code linked to Google and TripAdvisor. 4 and 5 star reviews go live; 1 to 3 star come to you first.</p><p class="pfoot">12-month rolling contract &middot; or free with Social</p></div><div class="pcard"><span class="freebadge">Free with Social</span><div class="h3">Poster Design Studio</div><div class="pprice"><b>&pound;4.99</b> <span>per month</span></div><p>Create professional posters in minutes. Print them for your premises or share them straight to your socials.</p><p class="pfoot">Or free with Social</p></div></div>
+<div class="pgrid"><div class="pcard"><div class="h3">Social Media Management</div><div class="pprice"><b>&pound;99</b> <span>per month</span></div><p>A ready-made post every day for your chosen platforms. Just click send, or edit.</p><p class="pfoot">Fixed price &middot; 12-month rolling contract</p></div><div class="pcard"><span class="freebadge">Free with Social</span><div class="h3">Customer Review Management</div><div class="pprice"><b>&pound;9.99</b> <span>per month</span></div><p>A QR code linked to Google and TripAdvisor. 4 and 5 star reviews go live; 1 to 3 star come to you first.</p><p class="pfoot">12-month rolling contract &middot; or free with Social</p></div><div class="pcard"><span class="freebadge">Free with Social</span><div class="h3">Poster Design Studio</div><div class="pprice"><b data-price="x.posters">&pound;4.99</b> <span>per month</span></div><p>Create professional posters in minutes. Print them for your premises or share them straight to your socials.</p><p class="pfoot">Or free with Social</p></div></div>
 <div class="row" style="justify-content:center;margin-top:32px"><a class="btn solid" href="/contact/">Ask about Tremcore Media</a></div></div></section>
 <section class="sec alt"><div class="wrap">{feat('Your website','A few questions, then you see your new site',
 'We ask about your business, show you a first design to look at on a desktop and on a mobile, and take your feedback section by section until you are happy.',

@@ -19,7 +19,9 @@
   const titleCase = (t) => String(t || '').replace(/(^|[\s\-'])([a-z])/g, (m, a, b) => a + b.toUpperCase());
   const tidy = (input) => { input.addEventListener('blur', () => { input.value = titleCase(input.value.trim()); }); return input; };
   // Prices in pence, excluding VAT: first site then each extra site; yearly is 15% off.
+  // The standard prices are set in the hub (Prices page) and read from the server when the app starts; these are the fallback if that fails.
   const PRICE = { monthly: [1499, 799], annual: [15290, 8150] };
+  window.TC_PRICES = PRICE;
   const pounds = (p) => '\u00a3' + (p / 100).toFixed(2);
   const totalFor = (n, interval) => PRICE[interval][0] + PRICE[interval][1] * Math.max(0, n - 1);
 
@@ -491,7 +493,7 @@
     const billing = h('fieldset', { class: 'plans' }, h('legend', {}, 'How would you like to pay?'),
       bill('monthly', !!linkCode, 'Monthly', monthlyTxt),
       bill('annual', !linkCode, 'Yearly, save 15%', annualTxt),
-      h('p', { class: 'muted small' }, '\u00a314.99 a month for your first site and \u00a37.99 a month for each extra site (yearly: \u00a3152.90 and \u00a381.50). Prices exclude VAT. Your first site includes a head-office user and one manager; each extra site includes one more user. Payment is taken when you sign up and your account opens as soon as it is confirmed.'));
+      h('p', { class: 'muted small' }, pounds(PRICE.monthly[0]) + ' a month for your first site and ' + pounds(PRICE.monthly[1]) + ' a month for each extra site (yearly: ' + pounds(PRICE.annual[0]) + ' and ' + pounds(PRICE.annual[1]) + '). Prices exclude VAT. Your first site includes a head-office user and one manager; each extra site includes one more user. Payment is taken when you sign up and your account opens as soon as it is confirmed.'));
     const btn = h('button', { class: 'btn', type: 'submit' }, 'Sign up and pay');
     const form = h('form', { novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
@@ -642,6 +644,11 @@
       return show(h('div', { class: 'card' }, h('h1', {}, 'Not available'),
         h('p', { class: 'muted' }, 'The sign-in service is not configured yet. Please try again later.')));
     }
+    try {   // standard prices from the hub; if anything is wrong the built-in ones stay
+      const pr = await (await fetch('/api/prices', { headers: { Accept: 'application/json' } })).json();
+      const ok = (a, max) => Array.isArray(a) && a.length === 2 && a.every((n) => Number.isInteger(n) && n >= 100 && n <= max);
+      if (ok(pr.monthly, 100000) && ok(pr.annual, 1000000)) { PRICE.monthly = pr.monthly.slice(); PRICE.annual = pr.annual.slice(); }
+    } catch (e) { /* keep the built-in prices */ }
     sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     // Never call Supabase directly inside this callback (it can deadlock); hand off to the next tick.
     sb.auth.onAuthStateChange((event) => {

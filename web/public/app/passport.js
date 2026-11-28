@@ -60,6 +60,7 @@
   };
   const icon = (k) => svg('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg('path', { d: ICON[k] }));
   const money = (p) => '£' + (p / 100).toFixed(2);
+  const TCP = () => window.TC_PRICES || { monthly: [1499, 799], annual: [15290, 8150] };   // standard prices set in the hub (read by app.js at start)
   const today = () => new Date().toISOString().slice(0, 10);
 
   // ---------- small helpers ----------
@@ -904,7 +905,7 @@
         }) }, 'Save')] : [h('strong', {}, p.name), h('span', { class: 'muted small' }, [p.address, p.postcode].filter(Boolean).join(', '))]);
       };
       const premises = h('div', { class: 'card' }, h('h2', {}, 'Manage Premises'), ...props.map(siteRow),
-        h('p', { class: 'muted small' }, 'To add another site, ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20a%20site' }, 'email Tremcore'), '. Each site is £7.99 + VAT per month.'));
+        h('p', { class: 'muted small' }, 'To add another site, ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20a%20site' }, 'email Tremcore'), '. Each site is ' + money(TCP().monthly[1]) + ' + VAT per month.'));
       const lvl = (company && company.level) || (ctx.req && ctx.req.level) || 1;
       const n = props.length, yearly = company && company.billing_interval === 'annual';
       const owned = extras.filter((e) => e.owned).map((e) => e.name);
@@ -922,10 +923,10 @@
       const plan = h('div', { class: 'card' }, h('h2', {}, 'Subscription Details'),
         h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', {}, lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Managed Compliance' : 'Property & Compliance Managed')),
         h('div', { class: 'kv' }, h('span', {}, 'Sites'), h('span', {}, String(n))),
-        lvl === 1 ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(15290 + 8150 * Math.max(n - 1, 0)) + ' + VAT per year' : money(1499 + 799 * Math.max(n - 1, 0)) + ' + VAT per month')) : null,
+        lvl === 1 ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(TCP().annual[0] + TCP().annual[1] * Math.max(n - 1, 0)) + ' + VAT per year' : money(TCP().monthly[0] + TCP().monthly[1] * Math.max(n - 1, 0)) + ' + VAT per month')) : null,
         // The introductory offer, while it lasts: the first site is cheaper until the end date, then the normal price carries on by itself.
         lvl === 1 && !yearly && company && company.offer_ends_at && new Date(company.offer_ends_at) > new Date()
-          ? h('div', { class: 'kv', id: 'offer-line' }, h('span', {}, 'Introductory offer'), h('span', {}, 'First site ' + money(799) + ' + VAT per month until ' + fmtDate(company.offer_ends_at.slice(0, 10)) + ', then ' + money(1499) + ' + VAT per month')) : null,
+          ? h('div', { class: 'kv', id: 'offer-line' }, h('span', {}, 'Introductory offer'), h('span', {}, 'First site ' + money(799) + ' + VAT per month until ' + fmtDate(company.offer_ends_at.slice(0, 10)) + ', then ' + money(TCP().monthly[0]) + ' + VAT per month')) : null,
         ...addonRows,
         h('div', { class: 'kv' }, h('span', {}, 'Status'), h('span', {}, company && company.subscription ? String(company.subscription).replace(/^./, (x) => x.toUpperCase()) : '–')),
         ...addLinks);
