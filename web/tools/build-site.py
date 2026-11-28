@@ -219,14 +219,14 @@ home = '''<div class="hm"><!-- HERO -->
       <div class="web-offer">
         <span class="badge-l">Bespoke website design</span>
         <div class="wo-price">
-          <div class="wo-num">£400</div>
-          <span class="pill-green">Fixed price</span>
+          <div class="wo-num"><small style="font-size:.4em;font-weight:600;margin-right:.3em">From</small>£400</div>
+          <span class="pill-green">4-page website</span>
         </div>
         <div class="wo-div"></div>
         <ul class="wo-list">
           <li><span class="tk"></span>Up to 4 pages, built from scratch</li>
           <li><span class="tk"></span>Designed to bring in new customers</li>
-          <li><span class="tk"></span>One price. No surprises.</li>
+          <li><span class="tk"></span>Larger sites are quoted to suit</li>
         </ul>
       </div>
 
@@ -345,9 +345,9 @@ what = f'''<section class="sec"><div class="wrap"><div class="center-head"><div 
     </div>
     <div class="tcp-card">
       <div class="tcp-name">Bespoke Website Design</div>
-      <div class="tcp-price"><b>£400</b><span>fixed price</span></div>
+      <div class="tcp-price"><b>From £400</b><span>4-page website</span></div>
       <p class="tcp-desc">Up to 4 pages, built from scratch and designed to bring in new customers.</p>
-      <div class="tcp-note muted">One price. No surprises.</div>
+      <div class="tcp-note muted">Larger sites are quoted to suit.</div>
     </div>
     <div class="tcp-card">
       <div class="tcp-name">Social Media Management</div>
@@ -464,7 +464,7 @@ media = f'''<section class="sec hero"><div class="wrap">
 <section class="sec"><div class="wrap"><div class="center-head"><div class="eyebrow">What we do</div><h2 class="h2">Everything your business shows the world</h2><p class="lead">Four things, one team, one look.</p></div>
 <div class="grid4"><div class="tile"><span class="rule"></span><div class="h3">Your website</div><p>A site built around your business: who you are, what you offer and how to book or get in touch.</p></div><div class="tile"><span class="rule"></span><div class="h3">Social media</div><p>Posts and stories that match your brand, planned ahead so your pages never go quiet.</p></div><div class="tile"><span class="rule"></span><div class="h3">Posters</div><p>Event and offer posters from a set of ready-made designs, with your branding and a QR code on every one.</p></div><div class="tile"><span class="rule"></span><div class="h3">Customer reviews</div><p>Every review in one place, with a suggested reply in the tone you choose, ready for you to check and send.</p></div></div></div></section>
 <section class="sec" id="prices"><div class="wrap"><div class="center-head"><div class="eyebrow">Prices</div><h2 class="h2">Get your business online and keep it growing.</h2><p class="lead">A bespoke website designed around your business, with ongoing monthly services to help attract new customers, increase your visibility and keep your business moving forward.</p></div>
-<div class="bespoke"><span class="btag">Bespoke website design</span><div class="bprice"><b>&pound;400</b><span class="fixed">Fixed price</span></div><ul class="ticks"><li>Up to 4 pages, built from scratch</li><li>Designed to bring in new customers</li><li>One price. No surprises.</li></ul></div>
+<div class="bespoke"><span class="btag">Bespoke website design</span><div class="bprice"><b>From &pound;400</b><span class="fixed">4-page website</span></div><ul class="ticks"><li>Up to 4 pages, built from scratch</li><li>Designed to bring in new customers</li><li>Larger sites are quoted to suit</li></ul></div>
 <p class="then">Then keep the customers coming</p>
 <div class="pgrid"><div class="pcard"><div class="h3">Social Media Management</div><div class="pprice"><b>&pound;99</b> <span>per month</span></div><p>A ready-made post every day for your chosen platforms. Just click send, or edit.</p><p class="pfoot">Fixed price &middot; 12-month rolling contract</p></div><div class="pcard"><span class="freebadge">Free with Social</span><div class="h3">Customer Review Management</div><div class="pprice"><b>&pound;9.99</b> <span>per month</span></div><p>A QR code linked to Google and TripAdvisor. 4 and 5 star reviews go live; 1 to 3 star come to you first.</p><p class="pfoot">12-month rolling contract &middot; or free with Social</p></div><div class="pcard"><span class="freebadge">Free with Social</span><div class="h3">Poster Design Studio</div><div class="pprice"><b>&pound;4.99</b> <span>per month</span></div><p>Create professional posters in minutes. Print them for your premises or share them straight to your socials.</p><p class="pfoot">Or free with Social</p></div></div>
 <div class="row" style="justify-content:center;margin-top:32px"><a class="btn solid" href="/contact/">Ask about Tremcore Media</a></div></div></section>
