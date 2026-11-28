@@ -85,6 +85,21 @@ function extraCheckoutParams({ companyId, code, name, unitPence, quantity, custo
   return q;
 }
 
+// Change what ONE existing subscription line costs from the next invoice on (no refund or extra charge for the current period).
+function itemPriceParams({ itemId, productId, interval, unitPence }) {
+  if (!itemId || !productId || !(unitPence >= 0 && unitPence <= 1000000) || !['month', 'year'].includes(interval)) throw new Error('bad price details');
+  const q = new URLSearchParams();
+  q.set('proration_behavior', 'none');
+  q.set('items[0][id]', itemId);
+  q.set('items[0][price_data][currency]', 'gbp');
+  q.set('items[0][price_data][product]', productId);
+  q.set('items[0][price_data][unit_amount]', String(unitPence));
+  q.set('items[0][price_data][recurring][interval]', interval);
+  return q;
+}
+// The yearly price of an add-on is 12 months less 15%, in whole 10p.
+const yearlyAddon = (monthlyPence) => Math.round(monthlyPence * 12 * 0.85 / 10) * 10;
+
 // Stripe signs every message it sends us. Anything that does not verify is thrown away.
 function verifySignature(rawBody, header, secret, nowSeconds, toleranceSeconds) {
   if (!secret || !header) return false;
@@ -128,4 +143,4 @@ function eventToAction(ev) {
   }
 }
 
-module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, extraCheckoutParams, verifySignature, eventToAction };
+module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, extraCheckoutParams, itemPriceParams, yearlyAddon, verifySignature, eventToAction };

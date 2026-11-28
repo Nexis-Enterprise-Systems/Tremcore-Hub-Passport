@@ -162,6 +162,8 @@
         return { data: null };
       }
       if (name === 'public_prices') { const pp = M().prices || { monthly: [1499, 799], annual: [15290, 8150] }; return { data: Object.assign({ extras: (M().extrasList || [{ code: 'toolbox_talks', name: 'Toolbox Talks', price_pence: 399, charged_per: 'company' }, { code: 'staff_signin', name: 'Staff Sign In/Out', price_pence: 699, charged_per: 'site' }]) }, pp), error: null }; }
+      if (name === 'client_price_settings') return { data: M().clientPrices || { own: { mf: null, me: null, af: null, ae: null }, extras: {} }, error: null };
+      if (name === 'my_prices') return { data: M().myPrices || null, error: null };
       if (name === 'set_prices') { M().prices = { monthly: [args.p_monthly_first, args.p_monthly_extra], annual: [args.p_annual_first, args.p_annual_extra] }; return { data: M().prices, error: null }; }
       if (name === 'set_extra_price') { const l = M().extrasList = M().extrasList || [{ code: 'toolbox_talks', name: 'Toolbox Talks', price_pence: 399, charged_per: 'company' }, { code: 'staff_signin', name: 'Staff Sign In/Out', price_pence: 699, charged_per: 'site' }]; const x = l.find((e) => e.code === args.p_code); if (x) x.price_pence = args.p_pence; return { data: args.p_pence, error: null }; }
       if (name === 'create_landlord') { (db().landlords = db().landlords || []).push({ id: 'ld' + (db().landlords.length + 1), name: args.p_name, contact_name: args.p_contact_name, contact_email: args.p_email, price_per_site_pence: args.p_price_pence, active: true, created_at: new Date().toISOString() }); return { data: 'ld', error: null }; }

@@ -87,6 +87,10 @@ const USERS = {
   const stripeCalls = [], applied = []; let extraReply = { status: 200, rows: [{ company_id: 'co-1', sites: 3, email: 'pat@acme.example', stripe_customer_id: 'cus_1', name: 'Staff Clock In / Out', price_pence: 599, charged_per: 'site', quantity: 3 }] }; let billingRows = [{ company_id: 'co-1', sites: 3, billing_interval: 'monthly', email: 'pat@acme.example', subscription: 'trial' }], stripeFail = false, applyStatus = 200, applyResult = 'applied', billingAuthOk = true;
   const launchCalls = []; let launchOpen = true; let launchPeople = [{ id: '11111111-1111-1111-1111-111111111111', name: 'pat prospect', email: 'pat@shop.example', business_name: 'Pat Shop Ltd' }];
   let remPeople = [], taskPeople = []; const cancelCalls = []; let linkOk = true, linkSub = 'sub_live1', linkStatus = 403;
+  const cpCalls = []; let cpReply = { status: 200, plan: null }, cpStripeFail = false;
+  const cpSubs = {
+    sub_main: { items: { data: [{ id: 'si_first', price: { unit_amount: 1599, recurring: { interval: 'month' }, product: { id: 'prod_first', name: 'Compliance Passport: first site' } } }, { id: 'si_extra', price: { unit_amount: 899, recurring: { interval: 'month' }, product: { id: 'prod_extra', name: 'Compliance Passport: extra site' } } }] } },
+    sub_addon: { items: { data: [{ id: 'si_ad', price: { unit_amount: 450, recurring: { interval: 'month' }, product: { id: 'prod_ad', name: 'Toolbox Talks' } } }] } } };
   const offerCalls = [], mailCalls = []; let offerGood = true, couponExists = false, mailFail = false, myOffer = [], attachOk = true, createOk = true;
   const OFFER_ROW = { id: '99999999-9999-4999-8999-999999999999', code: 'TC-ABC234', prospect_name: 'Pat Prospect', prospect_email: 'pat@prospect.example', discount_pence: 700, months: 12, expires_at: new Date(Date.now() + 20 * 86400000).toISOString(), status: 'active', sent_at: null };
   global.fetch = (u, o) => {
@@ -113,6 +117,9 @@ const USERS = {
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/task_alerts_pending') { cancelCalls.push({ k: 'task-list', auth: o.headers.Authorization }); return Promise.resolve(new Response(JSON.stringify(taskPeople), { status: 200 })); }
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/task_alerts_mark') { cancelCalls.push({ k: 'task-mark', b: JSON.parse(o.body), auth: o.headers.Authorization }); return Promise.resolve(new Response('1', { status: 200 })); }
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/reminders_mark') { cancelCalls.push({ k: 'rem-mark', b: JSON.parse(o.body), auth: o.headers.Authorization }); return Promise.resolve(new Response('1', { status: 200 })); }
+    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/set_client_prices') { const b = JSON.parse(o.body); cpCalls.push({ b, auth: o.headers.Authorization }); return Promise.resolve(cpReply.status === 200 ? new Response(JSON.stringify(cpReply.plan), { status: 200 }) : new Response('{}', { status: cpReply.status })); }
+    if (url.startsWith('https://stripe.test/v1/subscriptions/') && (!o || !o.method || o.method === 'GET')) { stripeCalls.push({ u: url, o: o || {} }); const id = decodeURIComponent(url.split('/v1/subscriptions/')[1].split('?')[0]); return Promise.resolve(new Response(JSON.stringify(cpSubs[id] || {}), { status: cpSubs[id] ? 200 : 404 })); }
+    if (url.startsWith('https://stripe.test/v1/subscriptions/') && o && o.method === 'POST' && cpStripeFail && /items/.test(String(o.body))) { stripeCalls.push({ u: url, o }); return Promise.resolve(new Response(JSON.stringify({ error: { message: 'boom' } }), { status: 400 })); }
     if (url.startsWith('https://stripe.test/')) { stripeCalls.push({ u: url, o }); return Promise.resolve(new Response(JSON.stringify(stripeFail ? { error: { message: 'boom' } } : { url: 'https://checkout.stripe.test/pay/cs_test_1' }), { status: stripeFail ? 400 : 200 })); }
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/billing_info') { sent.push({ u: url, o }); return Promise.resolve(billingAuthOk ? new Response(JSON.stringify(billingRows), { status: 200 }) : new Response('{}', { status: 401 })); }
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/extra_checkout_info') { sent.push({ u: url, o }); return Promise.resolve(extraReply.status === 200 ? new Response(JSON.stringify(extraReply.rows), { status: 200 }) : new Response(JSON.stringify({ message: extraReply.message || 'not_allowed' }), { status: extraReply.status })); }
@@ -454,6 +461,33 @@ const USERS = {
     linkOk = false; cancelCalls.length = 0; rr = await cn('request'); check('cancel (server): anyone but the head-office user is refused before anything changes', rr.status === 403 && !cancelCalls.some((c) => c.k === 'request')); linkOk = true;
     linkSub = null; stripeCalls.length = 0; rr = await cn('request'); check('cancel (server): an account that is not on Stripe (trial or free access) is cancelled in our records only', rr.status === 200 && stripeCalls.length === 0); linkSub = 'sub_live1';
     rr = await cn('explode'); check('cancel (server): unknown actions are refused', rr.status === 400);
+    // ---- one client's own prices
+    let cpN = 0; const cpPost = (body, auth) => realFetch(base + '/api/client-price', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.' + (++cpN) }, auth === null ? {} : { Authorization: auth || 'Bearer staff-token' }), body: JSON.stringify(body) });
+    const CO = '10000000-0000-4000-8000-00000000000b';
+    const plan1 = () => ({ level: 1, interval: 'monthly', subscription: 'sub_main', prices: { monthly: [1200, 600], annual: [16000, 8500] }, extras: [{ code: 'toolbox_talks', subscription: 'sub_addon', interval: 'month', price_pence: 199 }], previous: { mf: null, me: null, af: null, ae: null }, previous_extras: { toolbox_talks: null } });
+    cpCalls.length = 0; stripeCalls.length = 0; cpReply = { status: 200, plan: plan1() };
+    rr = await cpPost({ company: CO, mf: 1200 }, null); check('client price (server): no sign-in is refused and nothing is touched', rr.status === 401 && cpCalls.length === 0 && stripeCalls.length === 0);
+    rr = await cpPost({ company: 'nope', mf: 1200 }); check('client price (server): a bad company id is refused', rr.status === 400 && cpCalls.length === 0);
+    rr = await cpPost({ company: CO, mf: 12.5 }); check('client price (server): a price that is not whole pence is refused', rr.status === 400 && cpCalls.length === 0);
+    rr = await cpPost({ company: CO, mf: 1200, me: 600, extras: { toolbox_talks: 199 } }); cj = await rr.json();
+    const posts = stripeCalls.filter((c) => c.o && c.o.method === 'POST').map((c) => ({ u: c.u, q: new URLSearchParams(c.o.body) }));
+    check('client price (server): the database is asked first with the person\'s own token, then Stripe', rr.status === 200 && cj.ok && cpCalls.length === 1 && cpCalls[0].auth === 'Bearer staff-token' && cpCalls[0].b.p_mf === 1200 && cpCalls[0].b.p_af === null && cpCalls[0].b.p_extras.toolbox_talks === 199);
+    check('client price (server): the first and extra site lines and the add-on are changed at Stripe, from the next invoice, with no refund or extra charge', posts.length === 3 && posts.every((x) => x.q.get('proration_behavior') === 'none')
+      && posts.some((x) => x.u.endsWith('/sub_main') && x.q.get('items[0][id]') === 'si_first' && x.q.get('items[0][price_data][unit_amount]') === '1200' && x.q.get('items[0][price_data][product]') === 'prod_first')
+      && posts.some((x) => x.u.endsWith('/sub_main') && x.q.get('items[0][id]') === 'si_extra' && x.q.get('items[0][price_data][unit_amount]') === '600')
+      && posts.some((x) => x.u.endsWith('/sub_addon') && x.q.get('items[0][price_data][unit_amount]') === '199' && x.q.get('items[0][price_data][recurring][interval]') === 'month') && cj.stripe_lines_changed === 3);
+    check('client price (server): the secret Stripe key never appears in the reply', !JSON.stringify(cj).includes('sk_test'));
+    stripeCalls.length = 0; cpCalls.length = 0; cpReply = { status: 200, plan: Object.assign(plan1(), { prices: { monthly: [1599, 899], annual: [16000, 8500] }, extras: [] }) };
+    rr = await cpPost({ company: CO }); cj = await rr.json();
+    check('client price (server): nothing at Stripe needs changing when the prices already match', rr.status === 200 && cj.stripe_lines_changed === 0 && !stripeCalls.some((c) => c.o && c.o.method === 'POST'));
+    stripeCalls.length = 0; cpCalls.length = 0; cpReply = { status: 200, plan: plan1() }; cpStripeFail = true;
+    rr = await cpPost({ company: CO, mf: 1200, me: 600, extras: { toolbox_talks: 199 } }); cj = await rr.json();
+    check('client price (server): if Stripe refuses, the database prices are put back and a plain message is shown', rr.status === 502 && cpCalls.length === 2 && cpCalls[1].b.p_mf === null && cpCalls[1].b.p_extras.toolbox_talks === null && !JSON.stringify(cj).includes('boom'));
+    cpStripeFail = false; cpCalls.length = 0; stripeCalls.length = 0; cpReply = { status: 403, plan: null };
+    rr = await cpPost({ company: CO, mf: 1200 }); check('client price (server): anyone but an administrator is refused, and Stripe is never called', rr.status === 403 && stripeCalls.length === 0);
+    cpReply = { status: 200, plan: Object.assign(plan1(), { subscription: null, extras: [] }) }; stripeCalls.length = 0;
+    rr = await cpPost({ company: CO, mf: 1200 }); cj = await rr.json(); check('client price (server): a client with no card subscription is saved in our records only, and says so', rr.status === 200 && stripeCalls.length === 0 && /no card subscription/.test(cj.note));
+    cpReply = { status: 200, plan: plan1() };
     // ---- free access code
     cancelCalls.length = 0; stripeCalls.length = 0; billingRows = [{ company_id: 'co-1', sites: 1, billing_interval: 'monthly', email: 'pat@acme.example', subscription: 'trial' }]; myOffer = [{ kind: 'free', discount_pence: 0, months: 0 }];
     rr = await realFetch(base + '/api/checkout', { method: 'POST', headers: { Authorization: 'Bearer user-token', 'X-Forwarded-For': '198.51.100.250' } }); cj = await rr.json();
@@ -819,6 +853,19 @@ const USERS = {
     await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('text=People with a login');
     check('client page lists its sites with their compliance percentages', (await p.locator('section:has(h2:text("Sites"))').innerText()).includes('Harbour Cafe Ipswich') && (await p.locator('section:has(h2:text("Sites")) svg').count()) === 2);
     check('client page lists people and keeps invites for the next stage', (await p.locator('section:has(h2:text("People with a login"))').innerText()).includes('Leah Dunn') && (await p.locator('.hint:has-text("next stage")').count()) === 1);
+    {   // prices for this client (administrators, Level 1 only)
+      let cpBody = null, cpFail = false; await p.route('**/api/client-price', (rt) => { cpBody = JSON.parse(rt.request().postData() || '{}'); rt.fulfill({ status: cpFail ? 502 : 200, contentType: 'application/json', body: JSON.stringify(cpFail ? { error: 'Sorry, we could not update the payment provider, so nothing has been changed. Please try again.' } : { ok: true, stripe_lines_changed: 2 }) }); });
+      await p.waitForSelector('#client-prices');
+      check('client prices (hub): the box shows the standard prices in grey and leaves everything blank when none are set', (await p.inputValue('#cp-mf')) === '' && (await p.getAttribute('#cp-mf', 'placeholder')) === 'Standard ' + (await p.inputValue('#pr-mf-none').catch(() => '15.99')) && /^Standard \d+\.\d\d$/.test(await p.getAttribute('#cp-ae', 'placeholder')) && (await p.locator('#cp-x-toolbox_talks').count()) === 1);
+      await p.fill('#cp-mf', 'abc'); await p.click('#cp-save'); check('client prices (hub): a price that is not a number is refused', (await p.locator('#cp-out .msg.err').innerText()).includes('pounds') && cpBody === null);
+      await p.fill('#cp-mf', '12.50'); await p.fill('#cp-me', ''); await p.fill('#cp-x-toolbox_talks', '1.99'); p.once('dialog', (d) => d.accept()); await p.click('#cp-save'); await p.waitForSelector('#cp-out .msg.ok');
+      check('client prices (hub): saving sends this client, prices in pence, blanks as standard, and only through the server', cpBody && cpBody.company === C1 && cpBody.mf === 1250 && cpBody.me === null && cpBody.af === null && cpBody.extras.toolbox_talks === 199);
+      check('client prices (hub): it says Stripe was updated too', (await p.locator('#cp-out .msg.ok').innerText()).includes('Stripe'));
+      cpFail = true; p.once('dialog', (d) => d.accept()); await p.click('#cp-save'); await p.waitForSelector('#cp-out .msg.err'); check('client prices (hub): if Stripe refuses, the plain message is shown', (await p.locator('#cp-out .msg.err').innerText()).includes('nothing has been changed'));
+      for (let i = t.problems.length - 1; i >= 0; i--) if (/status of 502/.test(t.problems[i])) t.problems.splice(i, 1);   // the refusal above is on purpose
+      await p.goto(base + '/app/#/clients/' + C2); await p.waitForSelector('text=People with a login'); check('client prices (hub): a managed (Level 2) client has no such box', (await p.locator('#client-prices').count()) === 0);
+      await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('text=People with a login');
+    }
     await p.fill('input[aria-label="New site name"]', 'Harbour Cafe Norwich'); await p.click('button:has-text("Add site")'); await p.waitForSelector('text=No compliance items yet');
     check('adding a site creates it under the right client', (await dbCalls(p, "x.table==='properties'&&x.op==='insert'"))[0].payload.company_id === C1);
 

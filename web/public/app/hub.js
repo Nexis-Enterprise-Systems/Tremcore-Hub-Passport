@@ -264,6 +264,44 @@
         h('thead', {}, h('tr', {}, ['Client', 'Package', 'Subscription', 'Sites', 'Monthly'].map((x, i) => h('th', { class: i > 2 ? 'num' : null }, x)))), body)));
   }
 
+  // Prices for one client (administrators only): higher or lower than the standard prices. Blank = standard. Level 1 clients with a card subscription also get their Stripe subscription updated from the next invoice.
+  async function clientPricesCard(c, id) {
+    if (!(ctx.req.role_name === 'tremcore_admin' && c.level === 1)) return null;
+    let std = {}, own = {}, exOwn = {};
+    try {
+      std = (await q(ctx.sb.rpc('public_prices'))) || {};
+      const st = (await q(ctx.sb.rpc('client_price_settings', { p_company: id }))) || {}; own = st.own || {}; exOwn = st.extras || {};
+    } catch (e) { return h('section', { class: 'card' }, h('h2', {}, 'Prices for this client'), errorBox(e)); }
+    const mo = std.monthly || [1499, 799], yr = std.annual || [15290, 8150], extras = Array.isArray(std.extras) ? std.extras : [];
+    const pounds = (p) => (p / 100).toFixed(2), toP = (v) => { const t = String(v).trim(); if (!t) return null; const n = Math.round(parseFloat(t.replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) ? n : NaN; };
+    const mk = (idn, val, std1) => text(val == null ? '' : pounds(val), { id: idn, inputmode: 'decimal', autocomplete: 'off', placeholder: 'Standard ' + pounds(std1) });
+    const f = { mf: mk('cp-mf', own.mf, mo[0]), me: mk('cp-me', own.me, mo[1]), af: mk('cp-af', own.af, yr[0]), ae: mk('cp-ae', own.ae, yr[1]) };
+    const ex = extras.map((e) => ({ e, input: mk('cp-x-' + e.code, exOwn[e.code], e.price_pence) }));
+    const out = h('div', { id: 'cp-out' });
+    const save = h('button', { class: 'btn', type: 'button', id: 'cp-save', onclick: async () => {
+      const v = { mf: toP(f.mf.value), me: toP(f.me.value), af: toP(f.af.value), ae: toP(f.ae.value) };
+      if ([v.mf, v.me].some((n) => n !== null && (Number.isNaN(n) || n < 100 || n > 100000)) || [v.af, v.ae].some((n) => n !== null && (Number.isNaN(n) || n < 100 || n > 1000000))) return note(out, 'err', 'Enter prices as pounds, for example 12.50, or leave a box empty for the standard price.');
+      const xs = {}; for (const x of ex) { const n = toP(x.input.value); if (Number.isNaN(n) || (n !== null && (n < 0 || n > 100000))) return note(out, 'err', 'Enter add-on prices as pounds, for example 2.50, or leave a box empty.'); xs[x.e.code] = n; }
+      if (!window.confirm('Change what ' + c.name + ' pays? Their next invoice will use these prices (nothing is refunded or charged for the period they are already in). Boxes left empty use the standard price.')) return;
+      await busy(save, async () => {
+        try {
+          const { data } = await ctx.sb.auth.getSession();
+          const r = await fetch('/api/client-price', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify({ company: id, mf: v.mf, me: v.me, af: v.af, ae: v.ae, extras: xs }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) return note(out, 'err', j.error || 'Not saved.');
+          note(out, 'ok', 'Saved. ' + (j.stripe_lines_changed ? 'Their Stripe subscription has been updated too, so their next invoice uses these prices.' : (j.note || 'Nothing needed changing in Stripe.')));
+        } catch (err) { note(out, 'err', 'Not saved: ' + err.message); }
+      });
+    } }, 'Save this client’s prices');
+    return h('section', { class: 'card', id: 'client-prices' }, h('h2', {}, 'Prices for this client'),
+      h('p', { class: 'hint' }, 'Leave a box empty to use the standard price (shown in grey). Prices are before VAT. A change applies from their next invoice and also updates their Stripe subscription.'),
+      h('div', { class: 'grid2' }, field('cp-mf', 'Monthly: first site, £', f.mf), field('cp-me', 'Monthly: each extra site, £', f.me)),
+      h('div', { class: 'grid2' }, field('cp-af', 'Yearly: first site, £', f.af), field('cp-ae', 'Yearly: each extra site, £', f.ae)),
+      h('h3', {}, 'Add-ons (a month)'),
+      h('div', { class: 'grid2' }, ...ex.map((x) => field('cp-x-' + x.e.code, x.e.name + ', £', x.input))),
+      h('div', { class: 'actions' }, save), out);
+  }
+
   async function pageClient(my, id) {
     chrome('clients', loading());
     const [c, props, sums, users] = await Promise.all([
@@ -287,6 +325,8 @@
     const sp = window.TCFormat.tidyBox(text('', { placeholder: 'Postcode', 'aria-label': 'New site postcode', maxlength: '12' }), 'postcode');
     addSite.append(sn, sa, sp, h('button', { class: 'btn small', type: 'submit' }, 'Add site'));
     const saved = h('div');
+    const pricesCard = await clientPricesCard(c, id);
+    if (my !== token) return;
     chrome('clients',
       h('p', {}, h('a', { href: '#/clients' }, '← All clients')),
       h('div', { class: 'titlerow' }, h('h1', {}, c.name), badge('sub-' + c.subscription, SUBS[c.subscription])),
@@ -294,6 +334,7 @@
       h('section', { class: 'card' }, h('h2', {}, 'Client details'), clientForm(c, async (row, box) => {
         await q(ctx.sb.from('companies').update(row).eq('id', id)); Object.assign(c, row); note(box, 'ok', 'Saved.');
       })),
+      pricesCard,
       h('section', { class: 'card' }, h('h2', {}, 'Sites'),
         props.length ? h('ul', { class: 'list' }, props.map((p) => h('li', {}, h('a', { class: 'rowlink', href: '#/sites/' + p.id },
           donut(sumOf[p.id] || {}, 44), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'muted block' }, p.address || '')), counts(sumOf[p.id] || {})))))

@@ -346,3 +346,10 @@
 - Hub > System > Prices (administrators only): Level 1 monthly and yearly prices (first site, each extra site) are stored in `app_settings` key `prices`; add-on prices are `extras.price_pence`. Changes need 2FA and are made through `set_prices` / `set_extra_price`.
 - The payment server reads them through `public_prices()` (kept 60 seconds) when it makes a payment page and writes sign-up emails; if the database fails or sends odd values it falls back to the built-in prices in `billing.js`. `/api/prices` serves them publicly (short cache) for the website and app.
 - Existing subscribers keep what they pay. Planned next: website and app show these prices (instead of typed-in text), then a custom price per client that also updates Stripe.
+
+## Prices for one client (0046)
+- Administrators (with 2FA) can set a client's own prices: monthly and yearly, first site and each extra site, and each add-on. A blank box means the standard price from the Prices page. Level 1 clients only (Managed clients are priced per site when made managed).
+- Saving goes through the server (`/api/client-price`): the database stores the prices first (`set_client_prices`), then the client's Stripe subscription lines are changed so the NEXT invoice uses the new prices (no proration, no refund, no extra charge). If Stripe refuses, the database prices are put back.
+- Add-on prices set for a client also apply if they buy that add-on later (`company_extra_prices`); yearly add-on price = 12 months less 15%.
+- The client's app shows their own prices (`my_prices`). The monthly value in the hub uses them (`base_monthly_value`, used by the Stripe event handler).
+- Changing the standard prices never changes what existing subscribers already pay in Stripe.

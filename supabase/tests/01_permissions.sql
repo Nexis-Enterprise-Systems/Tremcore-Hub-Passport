@@ -1566,3 +1566,41 @@ do $$ declare e text; begin
   reset role; end $$;
 select 'prices: an administrator can set the prices; silly ones are refused, and the new prices are what everyone reads' as test,
   (select public_prices() -> 'monthly' = '[1599,899]'::jsonb and public_prices() -> 'annual' = '[16000,8500]'::jsonb and (select price_pence from extras where code = 'toolbox_talks') = 450) as ok;
+
+-- ---- Prices for one client (0046) ----
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform set_client_prices('10000000-0000-0000-0000-00000000000b', 1000, null, null, null); e := 'allowed'; exception when others then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'a client set their own price: %', e; end if;
+  set local role authenticated;
+  begin perform * from company_prices; e := 'allowed'; exception when others then e := sqlstate; end;
+  reset role; end $$;
+select 'client prices: a client cannot set a price for themselves or anyone else' as test, (select count(*) = 0 from company_prices) as ok;
+do $$ declare e text; r jsonb; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform set_client_prices('10000000-0000-0000-0000-00000000000b', 5, null, null, null); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'a silly client price was accepted: %', e; end if;
+  begin perform set_client_prices('10000000-0000-0000-0000-00000000000b', null, null, null, null, '{"toolbox_talks": -5}'::jsonb); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'a negative add-on price was accepted: %', e; end if;
+  r := set_client_prices('10000000-0000-0000-0000-00000000000b', 1200, 600, null, null, '{"toolbox_talks": 199}'::jsonb);
+  reset role;
+  if (r -> 'prices' -> 'monthly') <> '[1200,600]'::jsonb or (r -> 'prices' -> 'annual') <> '[16000,8500]'::jsonb then raise exception 'wrong prices returned: %', r; end if; end $$;
+select 'client prices: an administrator sets a client''s own prices; anything left blank stays standard' as test,
+  (client_prices('10000000-0000-0000-0000-00000000000b') -> 'monthly' = '[1200,600]'::jsonb and client_prices('10000000-0000-0000-0000-00000000000b') -> 'annual' = '[16000,8500]'::jsonb
+   and client_prices('10000000-0000-0000-0000-00000000000a') -> 'monthly' = '[1599,899]'::jsonb) as ok;
+select 'client prices: another client is not affected' as test, (select count(*) = 1 from company_prices) as ok;
+do $$ declare r jsonb; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  r := my_prices(); reset role;
+  if r -> 'monthly' <> '[1200,600]'::jsonb then raise exception 'client sees wrong prices: %', r; end if; end $$;
+select 'client prices: a client sees their own prices, not the standard ones' as test, true as ok;
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  perform set_client_prices('10000000-0000-0000-0000-00000000000b', null, null, null, null, '{"toolbox_talks": null}'::jsonb);
+  reset role; end $$;
+select 'client prices: blank puts a client back on the standard prices, and the monthly value follows' as test,
+  (client_prices('10000000-0000-0000-0000-00000000000b') -> 'monthly' = '[1599,899]'::jsonb and not exists (select 1 from company_extra_prices)) as ok;

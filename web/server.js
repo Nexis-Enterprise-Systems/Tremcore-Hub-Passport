@@ -332,6 +332,74 @@ async function handleCancellation(req, res) {
   } catch (e) { console.error('cancellation error', e.message); return out(502, { error: sorry }); }
 }
 
+// ---- One client's own prices. Only a Tremcore administrator (signed in with 2FA) can do this: the database checks that and stores the prices, then we change the
+// client's Stripe subscription lines so their NEXT invoice uses the new prices (nothing is refunded or charged for the current period).
+// If Stripe refuses, the database prices are put back so the two always agree.
+async function handleClientPrice(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  const origin = req.headers.origin;
+  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
+  const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
+  if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return out(401, { error: 'Please sign in again.' });
+  let d; try { d = JSON.parse(await readBody(req, 4000)); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
+  const intOrNull = (v) => (v === null || v === undefined || v === '') ? null : (Number.isInteger(v) ? v : NaN);
+  const vals = { p_mf: intOrNull(d.mf), p_me: intOrNull(d.me), p_af: intOrNull(d.af), p_ae: intOrNull(d.ae) };
+  const extras = d.extras && typeof d.extras === 'object' && !Array.isArray(d.extras) ? d.extras : {};
+  if (!/^[0-9a-f-]{36}$/i.test(String(d.company || '')) || Object.values(vals).some((v) => Number.isNaN(v)) || Object.keys(extras).length > 40
+      || Object.entries(extras).some(([k, v]) => !/^[a-z_]{1,40}$/.test(k) || !(v === null || Number.isInteger(v)))) return out(400, { error: 'Sorry, that could not be read.' });
+  const mine = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' };
+  const setDb = (company, v, ex) => fetch(SUPABASE_URL + '/rest/v1/rpc/set_client_prices', { method: 'POST', headers: mine, signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({ p_company: company, p_mf: v.p_mf, p_me: v.p_me, p_af: v.p_af, p_ae: v.p_ae, p_extras: ex }) });
+  const sk = { Authorization: 'Basic ' + Buffer.from((STRIPE_SECRET_KEY || '') + ':').toString('base64') };
+  const sGet = async (subId) => { const r = await fetch(STRIPE_API + '/v1/subscriptions/' + encodeURIComponent(subId) + '?expand[]=items.data.price.product', { headers: sk, signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error('stripe read ' + r.status); return r.json(); };
+  const sSet = async (subId, params) => { const r = await fetch(STRIPE_API + '/v1/subscriptions/' + encodeURIComponent(subId), { method: 'POST', headers: { ...sk, 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error('stripe update ' + r.status + ' ' + (j && j.error && j.error.message)); } };
+  const sorry = 'Sorry, we could not update the payment provider, so nothing has been changed. Please try again.';
+  let plan;
+  try {
+    const r = await setDb(d.company, vals, extras);
+    if (r.status === 401) return out(401, { error: 'Please sign in again.' });
+    if (r.status === 400) return out(400, { error: 'That price is not allowed. Prices must be between £1.00 and £1,000.00 a month (yearly up to £10,000.00).' });
+    if (!r.ok) return out(403, { error: 'Only a Tremcore administrator signed in with 2FA can change a client’s prices.' });
+    plan = await r.json();
+  } catch (e) { console.error('client price error', e.message); return out(502, { error: 'Sorry, that could not be saved. Please try again.' }); }
+  const done = [];   // Stripe lines already changed, so they can be put back
+  let stripeChanged = 0, stripeNote = '';
+  try {
+    const todo = [];
+    if (plan.level === 1 && plan.subscription) {
+      if (!STRIPE_SECRET_KEY) throw new Error('no stripe key');
+      const sub = await sGet(plan.subscription);
+      for (const it of (sub.items && sub.items.data) || []) {
+        const nm = String(it.price && it.price.product && it.price.product.name || '');
+        const iv = it.price && it.price.recurring && it.price.recurring.interval;
+        const which = /: first site$/.test(nm) ? 0 : /: extra site$/.test(nm) ? 1 : -1;
+        if (which < 0 || !iv) continue;
+        const want = (iv === 'year' ? plan.prices.annual : plan.prices.monthly)[which];
+        if (want !== it.price.unit_amount) todo.push({ sub: plan.subscription, itemId: it.id, productId: it.price.product.id, interval: iv, want, was: it.price.unit_amount });
+      }
+    } else if (plan.level === 1) stripeNote = 'This client has no card subscription yet, so only our records were changed.';
+    for (const x of plan.extras || []) {
+      if (!x.subscription || !STRIPE_SECRET_KEY) continue;
+      const sub = await sGet(x.subscription);
+      const it = sub.items && sub.items.data && sub.items.data[0]; if (!it) continue;
+      const iv = it.price.recurring.interval, want = iv === 'year' ? billing.yearlyAddon(x.price_pence) : x.price_pence;
+      if (want !== it.price.unit_amount) todo.push({ sub: x.subscription, itemId: it.id, productId: it.price.product.id, interval: iv, want, was: it.price.unit_amount });
+    }
+    for (const t of todo) { await sSet(t.sub, billing.itemPriceParams({ itemId: t.itemId, productId: t.productId, interval: t.interval, unitPence: t.want })); done.push(t); stripeChanged++; }
+  } catch (e) {
+    console.error('client price stripe error', e.message);
+    for (const t of done) { try { await sSet(t.sub, billing.itemPriceParams({ itemId: t.itemId, productId: t.productId, interval: t.interval, unitPence: t.was })); } catch (e2) { console.error('could not put a Stripe price back', e2.message); } }
+    const prev = plan.previous || {}, pex = {}; for (const k of Object.keys(extras)) pex[k] = (plan.previous_extras || {})[k] === undefined ? null : plan.previous_extras[k];
+    try { await setDb(d.company, { p_mf: prev.mf ?? null, p_me: prev.me ?? null, p_af: prev.af ?? null, p_ae: prev.ae ?? null }, pex); } catch (e3) { console.error('could not put the prices back', e3.message); }
+    return out(502, { error: sorry });
+  }
+  return out(200, { ok: true, prices: plan.prices, stripe_lines_changed: stripeChanged, note: stripeNote });
+}
+
 // ---- Managed Service postcode check. Two small lookups that return only what the page needs; nothing is stored.
 // The postcode service (postcodes.io) is free and public. The area itself (base point and miles) is read from the database's public managed_area().
 const lookups = new Map();
@@ -920,6 +988,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && pathname === '/api/addon-ticket') return handleAddonTicket(req, res);
   if (req.method === 'POST' && pathname === '/api/send-reminders') return handleSendReminders(req, res);
   if (req.method === 'POST' && pathname === '/api/cancellation') return handleCancellation(req, res);
+  if (req.method === 'POST' && pathname === '/api/client-price') return handleClientPrice(req, res);
   if (req.method === 'POST' && pathname === '/api/interest') return handleInterest(req, res);
   if (req.method === 'POST' && pathname === '/api/send-launch') return handleSendLaunch(req, res);
   if (req.method === 'POST' && pathname === '/api/send-offer') return handleSendOffer(req, res);

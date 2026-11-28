@@ -624,6 +624,8 @@
     }
     if (error || !req) return viewNoAccount();
     contactLevel = Number(req.level) || 1;
+    // A client may have their own prices (set by Tremcore); show them what they really pay.
+    try { const mp = await sb.rpc('my_prices'); const v = mp && mp.data; if (v && Array.isArray(v.monthly) && Array.isArray(v.annual) && [...v.monthly, ...v.annual].every((n) => Number.isInteger(n) && n > 0)) { PRICE.monthly = v.monthly.slice(); PRICE.annual = v.annual.slice(); } } catch (e) { /* standard prices stay */ }
     // Money first: a new, unpaid account goes to the payment step before 2FA set-up (2FA comes right after the payment is confirmed).
     try { const ac = await sb.rpc('my_access'); if (ac && ac.data && ac.data[0] && ac.data[0].state === 'awaiting_payment') return viewHome(req, false); } catch (e) { /* the normal path below decides */ }
     const aal = (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data || {};
