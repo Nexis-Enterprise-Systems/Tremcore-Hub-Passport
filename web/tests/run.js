@@ -508,6 +508,10 @@ const USERS = {
     check('billing helpers: signature check accepts a good one and rejects junk', billing.verifySignature('x', sign('x'), 'whsec_testsecret') && !billing.verifySignature('x', 'garbage', 'whsec_testsecret') && !billing.verifySignature('x', sign('x'), ''));
     { const q = billing.managedCheckoutParams({ companyId: 'c1', sites: 3, perSitePence: 999, email: 'a@b.co', origin: 'https://x', welcome: true }); let bad = false; try { billing.managedCheckoutParams({ companyId: 'c1', sites: 3, perSitePence: 0, origin: 'https://x' }); } catch (e) { bad = true; }
       check('billing helpers: a managed checkout is one monthly line, price per site times sites, no coupon, and a zero price is refused', q.get('line_items[0][quantity]') === '3' && q.get('line_items[0][price_data][unit_amount]') === '999' && q.get('line_items[0][price_data][recurring][interval]') === 'month' && !q.has('discounts[0][coupon]') && q.get('success_url') === 'https://x/app/?welcome=1' && bad); }
+    { const cq = billing.checkoutParams({ prices: { monthly: [1599, 899], annual: [16000, 8500] }, companyId: 'c1', sites: 3, interval: 'monthly', email: 'a@b.co', origin: 'https://x' }), cd = billing.checkoutParams({ companyId: 'c1', sites: 3, interval: 'monthly', email: 'a@b.co', origin: 'https://x' });
+      check('billing helpers: prices set in the hub are used for the payment page (first site and each extra site), and the built-in prices are the fallback', cq.get('line_items[0][price_data][unit_amount]') === '1599' && cq.get('line_items[1][price_data][unit_amount]') === '899' && cq.get('line_items[1][quantity]') === '2' && cd.get('line_items[0][price_data][unit_amount]') === '1499' && cd.get('line_items[1][price_data][unit_amount]') === '799'); }
+    { const pr = await realFetch(base + '/api/prices'), pj = await pr.json();
+      check('prices: the website and app can read the current prices (public, short cache), falling back to the built-in prices', pr.status === 200 && Array.isArray(pj.monthly) && pj.monthly.length === 2 && Array.isArray(pj.annual) && /max-age=60/.test(pr.headers.get('cache-control') || '') && pj.monthly[0] === 1499 && pj.annual[1] === 8150); }
     check('billing helpers: price for 100 sites is built without error and 101 is refused', (() => { try { billing.checkoutParams({ companyId: 'c', sites: 100, interval: 'monthly', origin: 'https://x' }); } catch { return false; } try { billing.checkoutParams({ companyId: 'c', sites: 101, interval: 'monthly', origin: 'https://x' }); return false; } catch { return true; } })());
     const cfg = await (await realFetch(base + '/config.json')).text();
     check('the Stripe and service keys are never sent to the browser', !cfg.includes('sk_test') && !cfg.includes('whsec') && !cfg.includes('SERVICE-SECRET'));
@@ -695,6 +699,16 @@ const USERS = {
     await p.fill('#mc-email', 'vip@client.example'); await p.fill('#mc-price', '9.99'); await p.click('#managed-create'); await p.waitForSelector('#managed-link');
     { const mc = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:create_managed_code').map((c) => c[1])))[0]; check('managed: making a code sends the email, validity and the price per site in pence', mc && mc.p_email === 'vip@client.example' && mc.p_price_pence === 999 && mc.p_days === 30); }
     check('managed: the sign-up link carries the new code', (await p.inputValue('#managed-link')).includes('/app/?signup=1&code='));
+    {   // Prices page (administrators)
+      await p.click('.hubnav >> text=Prices'); await p.waitForSelector('#prices-save');
+      check('prices: shows the current standard prices and each add-on', (await p.inputValue('#pr-mf')) === '14.99' && (await p.inputValue('#pr-me')) === '7.99' && (await p.inputValue('#pr-af')) === '152.90' && (await p.inputValue('#pr-ae')) === '81.50' && (await p.inputValue('#pr-x-toolbox_talks')) === '3.99');
+      await p.fill('#pr-mf', 'abc'); await p.click('#prices-save'); check('prices: a price that is not a number is refused', (await p.locator('#prices-out .msg.err').innerText()).includes('Level 1'));
+      await p.fill('#pr-mf', '15.99'); await p.fill('#pr-me', '8.49'); await p.fill('#pr-x-toolbox_talks', '4.25'); p.once('dialog', (d) => d.accept()); await p.click('#prices-save'); await p.waitForSelector('#prices-out .msg.ok');
+      const pc = await p.evaluate(() => ({ sp: window.__calls.filter((c) => c[0] === 'rpc:set_prices').map((c) => c[1]), xp: window.__calls.filter((c) => c[0] === 'rpc:set_extra_price').map((c) => c[1]) }));
+      check('prices: saving sends the four Level 1 prices in pence, and only the add-on that changed', pc.sp.length === 1 && pc.sp[0].p_monthly_first === 1599 && pc.sp[0].p_monthly_extra === 849 && pc.sp[0].p_annual_first === 15290 && pc.xp.length === 1 && pc.xp[0].p_code === 'toolbox_talks' && pc.xp[0].p_pence === 425);
+      check('prices: after saving the page shows the new prices', (await p.inputValue('#pr-mf')) === '15.99' && (await p.inputValue('#pr-x-toolbox_talks')) === '4.25');
+      await p.click('.hubnav >> text=Tremcore Managed'); await p.waitForSelector('[data-mtab=landlords]');
+    }
     {   // Tremcore Managed > Landlord sub-hubs
       await p.click('[data-mtab=landlords]'); await p.waitForSelector('#landlord-create');
       await p.click('#landlord-create'); check('landlords: a landlord needs a company name', (await p.locator('#landlord-out .msg.err').innerText()).includes('company name'));
@@ -730,7 +744,7 @@ const USERS = {
       check('floor plan tab: odd messages are ignored', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'update').length)) === 1);
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Prices,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');

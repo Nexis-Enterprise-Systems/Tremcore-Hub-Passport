@@ -158,7 +158,7 @@ function launchEmail(person, link, siteUrl) {
   const lines = ['Hello' + (first ? ' ' + first : '') + ',', '',
     'Thank you for registering your interest in the Tremcore Compliance Passport' + (person.business_name ? ' for ' + person.business_name : '') + '. It is now open.',
     '', 'Sign up here: ' + link, '',
-    'The Self-Managed plan is ' + gbp(1499) + ' a month + VAT for your first site and ' + gbp(799) + ' a month + VAT for each extra site (or pay yearly and save 15%). Your account opens as soon as your payment is confirmed.',
+    'The Self-Managed plan is ' + gbp(curPrices().monthly[0]) + ' a month + VAT for your first site and ' + gbp(curPrices().monthly[1]) + ' a month + VAT for each extra site (or pay yearly and save 15%). Your account opens as soon as your payment is confirmed.',
     '', 'If you have any questions, just reply to this email. If you would rather not hear from us again, reply with the word STOP and we will take you off the list.', '',
     'Kind regards,', 'Tremcore Ltd'];
   const subject = 'The Tremcore Compliance Passport is now open';
@@ -453,7 +453,7 @@ async function handleCheckout(req, res) {
     try { const cr = await fetch(SUPABASE_URL + '/rest/v1/companies?id=eq.' + encodeURIComponent(info.company_id) + '&select=offer_code', { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1] }, signal: AbortSignal.timeout(8000) }); mprice = cr.ok ? await managedPrice(((await cr.json())[0] || {}).offer_code) : null; } catch (e) { mprice = null; }
     if (offer && !mprice) await ensureOfferCoupon(offer);
     const params = mprice ? billing.managedCheckoutParams({ companyId: info.company_id, sites: info.sites, perSitePence: mprice, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS })
-      : billing.checkoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, offer });
+      : billing.checkoutParams({ prices: await getPrices(), companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, offer });
     const sr = await fetch(STRIPE_API + '/v1/checkout/sessions', { method: 'POST',
       headers: { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
     const sj = await sr.json().catch(() => ({}));
@@ -511,7 +511,7 @@ async function handleSignupCheckout(req, res) {
     const mprice = code ? await managedPrice(code) : null;
     if (offer && !mprice) await ensureOfferCoupon(offer);
     const params = mprice ? billing.managedCheckoutParams({ companyId: info.company_id, sites: info.sites, perSitePence: mprice, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true })
-      : billing.checkoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true, offer });
+      : billing.checkoutParams({ prices: await getPrices(), companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true, offer });
     const sr = await fetch(STRIPE_API + '/v1/checkout/sessions', { method: 'POST',
       headers: { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
     const sj = await sr.json().catch(() => ({}));
@@ -638,6 +638,26 @@ async function handleCheckoutExtra(req, res) {
 // The app shows it in a locked-down frame (no access to the app's sign-in), and this page gets its own, looser content rules just for itself.
 const ADDON_PAGES = { posters: path.join(__dirname, 'addons', 'posters.html'), floorplan: path.join(__dirname, 'addons', 'floorplan.html') };
 const ADDON_SECRET = crypto.randomBytes(32);
+
+// ---------- Standard prices (set in the hub, kept in the database) ----------
+// Read from the database and kept for a minute. If the database cannot be reached, or sends something odd, the built-in prices are used, so a payment page is never wrong or blocked.
+let priceCache = { at: 0, value: { monthly: billing.PRICES.monthly.slice(), annual: billing.PRICES.annual.slice(), extras: [] } };
+const goodPence = (n, max) => Number.isInteger(n) && n >= 100 && n <= max;
+async function getPrices() {
+  if (Date.now() - priceCache.at < 60000) return priceCache.value;
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return priceCache.value;
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/public_prices', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000) });
+    const j = r.ok ? await r.json().catch(() => null) : null;
+    if (j && Array.isArray(j.monthly) && Array.isArray(j.annual) && goodPence(j.monthly[0], 100000) && goodPence(j.monthly[1], 100000) && goodPence(j.annual[0], 1000000) && goodPence(j.annual[1], 1000000)) {
+      priceCache = { at: Date.now(), value: { monthly: [j.monthly[0], j.monthly[1]], annual: [j.annual[0], j.annual[1]], extras: Array.isArray(j.extras) ? j.extras : [] } };
+    } else priceCache.at = Date.now() - 50000;   // try again in 10 seconds
+  } catch (e) { priceCache.at = Date.now() - 50000; }
+  return priceCache.value;
+}
+const curPrices = () => priceCache.value;
+setTimeout(() => { getPrices().catch(() => {}); }, 100).unref();
+setInterval(() => { getPrices().catch(() => {}); }, 60000).unref();
 const addonSig = (code, exp) => crypto.createHmac('sha256', ADDON_SECRET).update(code + '.' + exp).digest('hex');
 function addonTicketOk(code, t) {
   const m = /^(\d{10,14})\.([0-9a-f]{64})$/.exec(String(t || '')); if (!m || !ADDON_PAGES[code] || Number(m[1]) < Date.now()) return false;
@@ -737,7 +757,7 @@ function offerEmail(row, link, siteUrl) {
   if (row.kind === 'free') return freeAccessEmail(row, link, siteUrl);
   const first = String(row.prospect_name || '').split(/\s+/)[0];
   const until = new Date(row.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const now = gbp(1499 - row.discount_pence), full = gbp(1499), extra = gbp(799), mo = row.months;
+  const now = gbp(curPrices().monthly[0] - row.discount_pence), full = gbp(curPrices().monthly[0]), extra = gbp(curPrices().monthly[1]), mo = row.months;
   const subject = 'Your Tremcore Compliance Passport introductory offer';
   const lines = [
     'Hello' + (first ? ' ' + first : '') + ',',
@@ -896,6 +916,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && pathname === '/api/checkout') return handleCheckout(req, res);
   if (req.method === 'POST' && pathname === '/api/signup-checkout') return handleSignupCheckout(req, res);
   if (req.method === 'POST' && pathname === '/api/checkout-extra') return handleCheckoutExtra(req, res);
+  if (req.method === 'GET' && pathname === '/api/prices') { getPrices().then((pv) => send(res, 200, JSON.stringify(pv), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'public, max-age=60' })).catch(() => send(res, 500, '{}', { 'Content-Type': TYPES['.json'] })); return; }
   if (req.method === 'POST' && pathname === '/api/addon-ticket') return handleAddonTicket(req, res);
   if (req.method === 'POST' && pathname === '/api/send-reminders') return handleSendReminders(req, res);
   if (req.method === 'POST' && pathname === '/api/cancellation') return handleCancellation(req, res);

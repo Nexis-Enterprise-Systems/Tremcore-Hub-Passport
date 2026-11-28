@@ -16,8 +16,8 @@ function couponParams(o) {
   return q;
 }
 
-function checkoutParams({ companyId, sites, interval, email, origin, methods, welcome, offer }) {
-  const p = PRICES[interval];
+function checkoutParams({ companyId, sites, interval, email, origin, methods, welcome, offer, prices }) {
+  const p = (prices || PRICES)[interval];
   if (!p || !companyId || !(sites >= 1 && sites <= 100)) throw new Error('bad checkout details');
   const per = interval === 'annual' ? 'year' : 'month';
   const q = new URLSearchParams();

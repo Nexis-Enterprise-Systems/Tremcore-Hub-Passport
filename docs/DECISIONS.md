@@ -341,3 +341,8 @@
 - Invite-only, not advertised, free to the landlord. Tremcore sets one FIXED price per site when creating the landlord (hub > Tremcore Managed > Landlord sub-hubs); the landlord can read it but the database refuses any change. It is the price a tenant pays Tremcore when the tenant is paying.
 - The landlord chooses the core checks they want to see (`landlord_core`); these fill into every invited tenant's Core list, in all payment/management cases. Landlord sign-in needs 2FA. The overview counts only the chosen core items, missing counted against the total.
 - Rules for invites (next steps): tenant pays = fixed price applies and the tenant controls the app. Landlord pays + managed by tenant = tenant controls the app and makes their own login. Managed by landlord = the landlord creates the login for each site in their sub-hub and controls that site's app.
+
+## Standard prices set from the hub (migration 0045, 28 Nov 2026)
+- Hub > System > Prices (administrators only): Level 1 monthly and yearly prices (first site, each extra site) are stored in `app_settings` key `prices`; add-on prices are `extras.price_pence`. Changes need 2FA and are made through `set_prices` / `set_extra_price`.
+- The payment server reads them through `public_prices()` (kept 60 seconds) when it makes a payment page and writes sign-up emails; if the database fails or sends odd values it falls back to the built-in prices in `billing.js`. `/api/prices` serves them publicly (short cache) for the website and app.
+- Existing subscribers keep what they pay. Planned next: website and app show these prices (instead of typed-in text), then a custom price per client that also updates Stripe.

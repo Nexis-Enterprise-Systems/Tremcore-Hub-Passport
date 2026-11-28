@@ -15,8 +15,8 @@
   const ROLE = { client_super: 'Head office', client_site: 'Site user', tremcore_admin: 'Tremcore administrator', tremcore_staff: 'Tremcore staff' };
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const NAV = [['dashboard', 'Dashboard'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['settings', 'Settings']];
-  const navFor = () => NAV.filter((n) => n[0] !== 'settings' || (ctx && ctx.req.role_name === 'tremcore_admin'));
+  const NAV = [['dashboard', 'Dashboard'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['prices', 'Prices'], ['settings', 'Settings']];
+  const navFor = () => NAV.filter((n) => (n[0] !== 'settings' && n[0] !== 'prices') || (ctx && ctx.req.role_name === 'tremcore_admin'));
 
   let ctx = null, token = 0;
 
@@ -85,7 +85,7 @@
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Customers', ['clients', 'subscriptions', 'managed', 'renewals']], ['Growth', ['interest', 'offers', 'revenue', 'enquiries']], ['System', ['activity', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Customers', ['clients', 'subscriptions', 'managed', 'renewals']], ['Growth', ['interest', 'offers', 'revenue', 'enquiries']], ['System', ['activity', 'prices', 'settings']]];
   function chrome(active, ...content) {
     const r = ctx.req;
     document.body.classList.add('hub');
@@ -998,6 +998,42 @@
   }
 
 
+  // ---------- Prices (administrators only) ----------
+  async function pagePrices(my, flash) {
+    chrome('prices', h('h1', {}, 'Prices'), loading());
+    const pr = (await q(ctx.sb.rpc('public_prices'))) || {};
+    if (my !== token) return;
+    const mo = pr.monthly || [1499, 799], yr = pr.annual || [15290, 8150], extras = Array.isArray(pr.extras) ? pr.extras : [];
+    const pounds = (p) => (p / 100).toFixed(2), toP = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) ? n : null; };
+    const out = h('div', { id: 'prices-out' });
+    const f = { mf: text(pounds(mo[0]), { id: 'pr-mf', inputmode: 'decimal', autocomplete: 'off' }), me: text(pounds(mo[1]), { id: 'pr-me', inputmode: 'decimal', autocomplete: 'off' }),
+      af: text(pounds(yr[0]), { id: 'pr-af', inputmode: 'decimal', autocomplete: 'off' }), ae: text(pounds(yr[1]), { id: 'pr-ae', inputmode: 'decimal', autocomplete: 'off' }) };
+    const ex = extras.map((e) => ({ e, input: text(pounds(e.price_pence), { id: 'pr-x-' + e.code, inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Price of ' + e.name }) }));
+    const save = h('button', { class: 'btn', type: 'button', id: 'prices-save', onclick: async () => {
+      const v = { mf: toP(f.mf.value), me: toP(f.me.value), af: toP(f.af.value), ae: toP(f.ae.value) };
+      if ([v.mf, v.me].some((n) => n == null || n < 100 || n > 100000) || [v.af, v.ae].some((n) => n == null || n < 100 || n > 1000000)) return note(out, 'err', 'Please enter every Level 1 price as pounds, for example 14.99.');
+      const xs = ex.map((x) => ({ code: x.e.code, was: x.e.price_pence, now: toP(x.input.value) }));
+      if (xs.some((x) => x.now == null || x.now < 0 || x.now > 100000)) return note(out, 'err', 'Please enter every add-on price as pounds, for example 3.99.');
+      if (!window.confirm('Change the standard prices? New sign-ups and new add-ons pay these from now on. Existing subscribers keep what they pay unless you change their own price.')) return;
+      await busy(save, async () => {
+        try {
+          await q(ctx.sb.rpc('set_prices', { p_monthly_first: v.mf, p_monthly_extra: v.me, p_annual_first: v.af, p_annual_extra: v.ae }));
+          for (const x of xs) if (x.now !== x.was) await q(ctx.sb.rpc('set_extra_price', { p_code: x.code, p_pence: x.now }));
+          await pagePrices(++token, { saved: true });
+        } catch (err) { note(out, 'err', 'Not saved: ' + err.message); }
+      });
+    } }, 'Save prices');
+    chrome('prices', h('h1', {}, 'Prices'),
+      h('section', { class: 'card' }, h('h2', {}, 'Level 1: Self-Managed'),
+        h('p', { class: 'hint' }, 'The standard price for new sign-ups, before VAT. The payment page, sign-up emails and the prices shown on the website and in the app all use these. Clients who already subscribe keep what they pay now unless you change their own price.'),
+        h('div', { class: 'grid2' }, field('pr-mf', 'Monthly: first site, \u00a3', f.mf), field('pr-me', 'Monthly: each extra site, \u00a3', f.me)),
+        h('div', { class: 'grid2' }, field('pr-af', 'Yearly: first site, \u00a3', f.af), field('pr-ae', 'Yearly: each extra site, \u00a3', f.ae))),
+      h('section', { class: 'card' }, h('h2', {}, 'Add-ons (a month, before VAT)'),
+        h('div', { class: 'grid2' }, ...ex.map((x) => field('pr-x-' + x.e.code, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : ' (per business)') + ', \u00a3', x.input)))),
+      h('div', { class: 'actions' }, save), out);
+    if (flash && flash.saved) { const o = document.getElementById('prices-out'); if (o) note(o, 'ok', 'Saved. New prices are live for sign-ups and payment pages within a minute.'); }
+  }
+
   // ---------- Settings (administrators only) ----------
   async function pageSettings(my) {
     chrome('settings', h('h1', {}, 'Settings'), loading());
@@ -1105,6 +1141,7 @@
       else if (a === 'renewals') await pageRenewals(my);
       else if (a === 'activity') await pageActivity(my);
       else if (a === 'enquiries') await pageEnquiries(my);
+      else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pagePrices(my);
       else if (a === 'settings' && ctx.req.role_name === 'tremcore_admin') await pageSettings(my);
       else await pageDashboard(my);
     } catch (e) { if (my === token) chrome(a === 'clients' || a === 'sites' ? 'clients' : (navFor().some((n) => n[0] === a) ? a : 'dashboard'), errorBox(e)); }

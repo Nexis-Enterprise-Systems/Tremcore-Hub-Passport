@@ -1545,3 +1545,24 @@ do $$ declare t bigint; e text; begin
   reset role; if e <> '42501' then raise exception 'overview of another landlord: %', e; end if; end $$;
 select 'landlord: the overview works for their own sites only' as test, true as ok;
 select 'landlord: staff can add a landlord login by email' as test, true as ok;
+
+-- ---- Prices (0045) ----
+select 'prices: anyone can read the standard prices, starting at the current ones' as test, (select public_prices() -> 'monthly' = '[1499,799]'::jsonb and jsonb_array_length(public_prices() -> 'extras') >= 2) as ok;
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform set_prices(1599, 899, 16000, 8500); e := 'allowed'; exception when others then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'a client changed prices: %', e; end if;
+  set local role authenticated;
+  begin perform set_extra_price('toolbox_talks', 1); e := 'allowed'; exception when others then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'a client changed an add-on price: %', e; end if; end $$;
+select 'prices: a client cannot change prices' as test, (select public_prices() -> 'monthly' = '[1499,799]'::jsonb) as ok;
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform set_prices(5, 899, 16000, 8500); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'a silly price was accepted: %', e; end if;
+  perform set_prices(1599, 899, 16000, 8500); perform set_extra_price('toolbox_talks', 450);
+  reset role; end $$;
+select 'prices: an administrator can set the prices; silly ones are refused, and the new prices are what everyone reads' as test,
+  (select public_prices() -> 'monthly' = '[1599,899]'::jsonb and public_prices() -> 'annual' = '[16000,8500]'::jsonb and (select price_pence from extras where code = 'toolbox_talks') = 450) as ok;
