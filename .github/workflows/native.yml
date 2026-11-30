@@ -12,6 +12,9 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      HAS_GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
+      HAS_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,7 +26,7 @@ jobs:
       - name: Bundle the web app
         run: cd native && node scripts/build-www.js --site ${{ github.ref_name == 'live' && 'https://www.tremcore.co.uk' || 'https://tremcore-hub-passport-production.up.railway.app' }} && npx cap sync android
       - name: Firebase settings (push notifications)
-        if: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
+        if: env.HAS_GOOGLE_SERVICES == 'true'
         env: { GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }} }
         run: echo "$GOOGLE_SERVICES_JSON" > native/android/app/google-services.json
       - name: Build debug APK (installable on any Android phone with "unknown sources" allowed)
@@ -31,7 +34,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: tremcore-passport-android-debug, path: native/android/app/build/outputs/apk/debug/app-debug.apk }
       - name: Signed release bundle for Google Play (only when the keystore secrets are set)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_ANDROID_KEYSTORE == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -45,11 +48,13 @@ jobs:
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
       - uses: actions/upload-artifact@v4
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_ANDROID_KEYSTORE == 'true'
         with: { name: tremcore-passport-android-release, path: native/android/app/build/outputs/bundle/release/app-release.aab }
 
   ios:
     runs-on: macos-15
+    env:
+      HAS_IOS_SIGNING: ${{ secrets.IOS_P12_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,7 +66,7 @@ jobs:
       - name: Build for the simulator (proves the project compiles; no Apple account needed)
         run: cd native/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -20
       - name: Signed archive for TestFlight / the App Store (only when the Apple secrets are set)
-        if: ${{ secrets.IOS_P12_BASE64 != '' }}
+        if: env.HAS_IOS_SIGNING == 'true'
         env:
           IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
           IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
@@ -82,5 +87,5 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/export | tail -5
       - uses: actions/upload-artifact@v4
-        if: ${{ secrets.IOS_P12_BASE64 != '' }}
+        if: env.HAS_IOS_SIGNING == 'true'
         with: { name: tremcore-passport-ios, path: ${{ runner.temp }}/export/*.ipa }
