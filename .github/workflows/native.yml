@@ -27,7 +27,8 @@ jobs:
         run: cd native && node scripts/build-www.js --site ${{ github.ref_name == 'live' && 'https://www.tremcore.co.uk' || 'https://tremcore-hub-passport-production.up.railway.app' }} && npx cap sync android
       - name: Firebase settings (push notifications)
         if: env.HAS_GOOGLE_SERVICES == 'true'
-        env: { GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }} }
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: echo "$GOOGLE_SERVICES_JSON" > native/android/app/google-services.json
       - name: Build debug APK (installable on any Android phone with "unknown sources" allowed)
         run: cd native/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
@@ -88,4 +89,6 @@ jobs:
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/export | tail -5
       - uses: actions/upload-artifact@v4
         if: env.HAS_IOS_SIGNING == 'true'
-        with: { name: tremcore-passport-ios, path: ${{ runner.temp }}/export/*.ipa }
+        with:
+          name: tremcore-passport-ios
+          path: ${{ runner.temp }}/export/*.ipa
