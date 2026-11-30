@@ -1473,6 +1473,18 @@ const USERS = {
     await t.page.route('**/api/read-document', (rt) => rt.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Sorry, we could not read that document just now. Please type the details in.' }) }));
     await t.page.click('[data-read]'); await t.page.waitForSelector('text=could not read that document just now');
     check('read: if reading fails the person is told plainly and the page still works', (await t.page.locator('#f-due').count()) === 1);
+    // the server cannot read (no AI service set up): the text inside a PDF is read here in the browser instead, with plain rules
+    await t.page.route('**/api/read-document', (rt) => rt.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Automatic reading is not switched on yet. Please type the details in.' }) }));
+    await t.page.evaluate(() => { window.pdfjsLib = { getDocument: ({ data }) => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items: [{ str: new TextDecoder().decode(data) }] }) }) }) }) }; });
+    await t.page.fill('#f-cert', ''); await t.page.fill('#f-due', '2027-01-01');
+    await t.page.setInputFiles('#file', { name: 'gas-cert.pdf', mimeType: 'application/pdf', buffer: Buffer.from('Gas Safety Record. Certificate No: GS-776512. Date of inspection 03/11/2026. Next inspection due 03/11/2027.') }); await t.page.click('#upload'); await t.page.waitForSelector('text=read the text in your document');
+    check('read here: with no AI service, a PDF with real text is read in the browser and the dates and number are filled in for checking', (await t.page.inputValue('#f-due')) === '2027-11-03' && (await t.page.inputValue('#f-last')) === '2026-11-03' && (await t.page.inputValue('#f-cert')) === 'GS-776512' && (await t.page.locator('#f-due.autofilled').count()) === 1);
+    await t.page.evaluate(() => { const d = window.__calls.filter((c) => c[0] === 'upload').pop()[1].split(':')[1]; window.__mock.fileText = { [d]: 'Public Liability Insurance policy number PL/2026/5531 period of insurance from 1 March 2026 to 28 February 2027' }; });
+    await t.page.fill('#f-cert', ''); await t.page.fill('#f-due', '2027-01-01');
+    await t.page.click('[data-read] >> nth=-1'); await t.page.waitForSelector('text=read the text in your document');
+    check('read here: "Read details" on a stored PDF downloads it and reads it the same way', (await t.page.inputValue('#f-due')) === '2027-02-28' && (await t.page.inputValue('#f-cert')) === 'PL/2026/5531');
+    await t.page.setInputFiles('#file', { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not-a-real-photo') }); await t.page.click('#upload'); await t.page.waitForSelector('text=not switched on yet');
+    check('read here: a photo cannot be read in the browser, so the server\'s message is shown and the page still works', (await t.page.locator('#f-due').count()) === 1);
     // remove a check (its documents go with it)
     await t.page.setInputFiles('#file', { name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') }); await t.page.click('#upload'); await t.page.waitForSelector('.doc');
     await t.page.click('#remove-check'); await t.page.click('#remove-confirm'); await t.page.waitForSelector('text=Check removed');

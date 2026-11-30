@@ -98,7 +98,8 @@
     storage: { from(bucket) { return {
       async upload(path, file) { rec('upload', bucket + ':' + path); if (M().uploadError) return { data: null, error: { message: 'x' } }; (M().objects = M().objects || {})[path] = file.size; return { data: { path }, error: null }; },
       async remove(paths) { rec('remove', paths.join(',')); if (M().removeError) return { data: null, error: { message: 'x' } }; paths.forEach((p) => { delete (M().objects || {})[p]; }); return { data: [], error: null }; },
-      async createSignedUrl(path) { rec('signed', path); return { data: { signedUrl: location.origin + '/healthz?doc=' + encodeURIComponent(path) }, error: null }; }
+      async createSignedUrl(path) { rec('signed', path); return { data: { signedUrl: location.origin + '/healthz?doc=' + encodeURIComponent(path) }, error: null }; },
+      async download(path) { rec('download', path); const t = (M().fileText || {})[path]; if (t == null) return { data: null, error: { message: 'missing' } }; return { data: new Blob([t]), error: null }; }
     }; } },
     auth: {
       async getSession() { return { data: { session: current ? { access_token: 'tok-' + current, user: { id: 'user-' + current, email: current, user_metadata: (userRow() && userRow().meta) || {} } } : null } }; },

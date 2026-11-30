@@ -1071,7 +1071,24 @@
       };
       // Ask the server to read a stored document and suggest the dates and numbers. It only suggests; the person checks and saves.
       const READABLE = /\.(pdf|jpe?g|png)$/i;
-      const readDoc = async (docId, intro) => {
+      // Second-best reader, used when the server's AI reading is not available (not set up, or down): the text inside a PDF is read
+      // here in the browser with plain rules (certread.js, the same reader the bulk upload uses). Works for PDFs with real text,
+      // not for photos or scanned PDFs. It only suggests; the person checks every box before saving.
+      const readHere = async (docId, file) => {
+        let blob = file;
+        if (!blob) {
+          const d = docs.find((x) => x.id === docId); if (!d || !/\.pdf$/i.test(d.filename || '')) return null;
+          const dl = await sb.storage.from('documents').download(d.storage_path);
+          if (dl.error || !dl.data) return null;
+          blob = { name: d.filename, arrayBuffer: () => dl.data.arrayBuffer() };
+        }
+        if (!/\.pdf$/i.test(blob.name || '')) return null;
+        const text = await withTimeout(pdfText(blob), 20000);
+        if (!text || !window.TCCertRead) return null;
+        const r = window.TCCertRead.parse(text, blob.name);
+        return { found: !!(r.issue || r.expiry || r.number), issue_date: r.issue || null, expiry_date: r.expiry || null, certificate_number: r.number || null, provider: null, here: true };
+      };
+      const readDoc = async (docId, intro, file) => {
         message(msg, 'ok', 'Reading your document…');
         let reply = null, status = 0;
         try {
@@ -1082,6 +1099,12 @@
         const lead = intro ? intro + ' ' : '';
         if (reply && reply.reading && reply.reading.found) return viewItem(id, lead + 'We read your document and filled in the details below. Please check them, then press "Check and save".', reply.reading);
         if (reply && reply.reading) return viewItem(id, lead + 'We could not find dates or numbers in that document, so please type them in.');
+        // The server could not do it (not set up, or a server problem): try reading the PDF's text here instead.
+        if (!reply || status === 503 || status === 502) {
+          let here = null; try { here = await readHere(docId, file); } catch (e) { here = null; }
+          if (here && here.found) return viewItem(id, lead + 'We read the text in your document and filled in what we found below. Please check every box carefully, then press "Check and save".', here);
+          if (here) return viewItem(id, lead + 'We could not find dates or a certificate number in that document, so please type them in.');
+        }
         return viewItem(id, lead + ((reply && reply.error) || 'We could not read it just now, so please type the details in.'));
       };
       const fileIn = h('input', { id: 'file', type: 'file', accept: '.pdf,.jpg,.jpeg,.png,.doc,.docx' });
@@ -1099,7 +1122,7 @@
           let uid = null; try { uid = (await sb.auth.getSession()).data.session.user.id; } catch { uid = null; }
           const ins = await sb.from('documents').insert({ item_id: item.id, property_id: item.property_id, storage_path: path, filename: f.name, content_type: f.type || null, size_bytes: f.size, uploaded_by: uid }).select('id').maybeSingle();
           if (ins.error) { await sb.storage.from('documents').remove([path]); return message(msg, 'err', 'Sorry, the document could not be saved. Please try again.'); }
-          if (READABLE.test(f.name) && ins.data && ins.data.id) return readDoc(ins.data.id, 'Document added.');
+          if (READABLE.test(f.name) && ins.data && ins.data.id) return readDoc(ins.data.id, 'Document added.', f);
           viewItem(id, 'Document added.');
         });
       });

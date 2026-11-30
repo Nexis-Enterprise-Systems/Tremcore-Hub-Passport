@@ -372,3 +372,8 @@
 - Every document read on the live site had failed since 26 Nov: the Anthropic key in Railway is an organisation-wide key, and Anthropic now insists such requests name a workspace. The server already supports `ANTHROPIC_WORKSPACE_ID`; it was never set. Aaron to add it in Railway (Live environment) from the Anthropic Console (Settings > Workspaces; the ID starts `wrkspc_`), or replace the key with one made inside a workspace.
 - The default model name in the code (`claude-sonnet-5-5`) was not a real model and would have failed next. Default is now `claude-opus-5` (`READ_MODEL` still overrides).
 - Set-up problems (wrong key, missing workspace, unknown model) now give the person a message saying Tremcore has to fix the server, instead of implying the document was unreadable. 3 new web checks.
+
+## Reading certificates without an AI service (30 Nov 2026)
+- Anthropic refused Tremcore's API account, so the server's AI reading has no service behind it for now. The passport now has a second-best reader: when the server says reading is not set up (or fails), a PDF with real text is read in the browser with the plain rules in `certread.js` (the same reader the bulk upload uses) and the issue date, expiry date and certificate/policy number are filled in for checking. It works both on upload and on "Read details" for a stored PDF (downloaded with the person's own token).
+- Limits: it cannot read photos or scanned PDFs (no text inside), and it does not find the provider. Those need an AI service; the server code is ready for one (Claude through Amazon Bedrock, Google Vertex or Microsoft Foundry would need only the client swapped). Aaron to decide which account to open.
+- sw.js cache v90. 3 new web checks (749).
