@@ -65,6 +65,14 @@ const USERS = {
   const csp = rootRes.headers.get('content-security-policy') || '';
   check('CSP forbids inline scripts and framing', csp.includes("script-src 'self' https://cdn.jsdelivr.net") && csp.includes("frame-ancestors 'none'") && !csp.includes('unsafe-inline'));
   check('security headers present', rootRes.headers.get('x-content-type-options') === 'nosniff' && !!rootRes.headers.get('strict-transport-security'));
+  // the phone app calls the server from its own origin; nobody else gets cross-origin access
+  { const pre = await fetch(base + '/api/prices', { method: 'OPTIONS', headers: { Origin: 'capacitor://localhost', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' } });
+    const got = await fetch(base + '/api/prices', { headers: { Origin: 'capacitor://localhost' } });
+    const cfgN = await fetch(base + '/config.json', { headers: { Origin: 'https://localhost' } });
+    const other = await fetch(base + '/api/prices', { headers: { Origin: 'https://evil.example' } });
+    const otherPre = await fetch(base + '/api/prices', { method: 'OPTIONS', headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' } });
+    check('phone app: the server answers cross-origin calls from the app itself (preflight and real) with the Authorization header allowed', pre.status === 204 && pre.headers.get('access-control-allow-origin') === 'capacitor://localhost' && /authorization/i.test(pre.headers.get('access-control-allow-headers') || '') && got.headers.get('access-control-allow-origin') === 'capacitor://localhost' && cfgN.headers.get('access-control-allow-origin') === 'https://localhost');
+    check('phone app: any other website gets no cross-origin access', other.headers.get('access-control-allow-origin') === null && otherPre.status === 403 && otherPre.headers.get('access-control-allow-origin') === null); }
   check('health check works', (await fetch(base + '/healthz')).status === 200);
   check('POST to pages is refused', (await fetch(base + '/', { method: 'POST' })).status === 405);
   const siteCsp = (await fetch(base + '/')).headers.get('content-security-policy') || '';
@@ -86,7 +94,7 @@ const USERS = {
   let myExtrasReply = { status: 200, rows: [{ code: 'posters', owned: true }, { code: 'toolbox_talks', owned: false }] };
   const stripeCalls = [], applied = []; let extraReply = { status: 200, rows: [{ company_id: 'co-1', sites: 3, email: 'pat@acme.example', stripe_customer_id: 'cus_1', name: 'Staff Clock In / Out', price_pence: 599, charged_per: 'site', quantity: 3 }] }; let billingRows = [{ company_id: 'co-1', sites: 3, billing_interval: 'monthly', email: 'pat@acme.example', subscription: 'trial' }], stripeFail = false, applyStatus = 200, applyResult = 'applied', billingAuthOk = true;
   const launchCalls = []; let launchOpen = true; let launchPeople = [{ id: '11111111-1111-1111-1111-111111111111', name: 'pat prospect', email: 'pat@shop.example', business_name: 'Pat Shop Ltd' }];
-  let remPeople = [], taskPeople = []; const cancelCalls = []; let linkOk = true, linkSub = 'sub_live1', linkStatus = 403;
+  let remPeople = [], taskPeople = [], pushTargets = []; const cancelCalls = [], fcmCalls = []; let linkOk = true, linkSub = 'sub_live1', linkStatus = 403;
   const cpCalls = []; let cpReply = { status: 200, plan: null }, cpStripeFail = false;
   const cpSubs = {
     sub_main: { items: { data: [{ id: 'si_first', price: { unit_amount: 1599, recurring: { interval: 'month' }, product: { id: 'prod_first', name: 'Compliance Passport: first site' } } }, { id: 'si_extra', price: { unit_amount: 899, recurring: { interval: 'month' }, product: { id: 'prod_extra', name: 'Compliance Passport: extra site' } } }] } },
@@ -146,6 +154,10 @@ const USERS = {
       const hit = PC[decodeURIComponent(url.split('/').pop()).replace(/\s/g, '')];
       return Promise.resolve(hit ? new Response(JSON.stringify({ status: 200, result: hit }), { status: 200 }) : new Response('{"status":404}', { status: 404 }));
     }
+    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/push_targets') { cancelCalls.push({ k: 'push-targets', b: JSON.parse(o.body), auth: o.headers.Authorization }); return Promise.resolve(new Response(JSON.stringify(pushTargets), { status: 200 })); }
+    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/push_disable') { cancelCalls.push({ k: 'push-disable', b: JSON.parse(o.body), auth: o.headers.Authorization }); return Promise.resolve(new Response('1', { status: 200 })); }
+    if (url === 'https://fcm-token.test/token') { fcmCalls.push({ k: 'token', body: String(o.body) }); return Promise.resolve(new Response(JSON.stringify({ access_token: 'fcm-access-token', expires_in: 3600 }), { status: 200 })); }
+    if (url.startsWith('https://fcm.test/v1/projects/tremcore-test/messages:send')) { const b = JSON.parse(o.body); fcmCalls.push({ k: 'send', b, auth: o.headers.Authorization }); return Promise.resolve(b.message.token === 'dead-android-token' ? new Response('{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}', { status: 404 }) : new Response('{"name":"projects/x/messages/1"}', { status: 200 })); }
     if (url.startsWith(process.env.SUPABASE_URL)) {
       sent.push({ u: url, o });
       return Promise.resolve(url.endsWith('/rpc/managed_area') ? new Response(JSON.stringify([{ label: 'Medway (ME)', lat: 51.385, lng: 0.52, radius_miles: 30 }]), { status: 200 }) : new Response(null, { status: 201 }));
@@ -538,6 +550,40 @@ const USERS = {
     check('task alerts: after sending, each task alert is recorded as sent (with the service key) so it is never emailed twice', tmk.length === 1 && tmk[0].auth === 'Bearer SERVICE-SECRET-MUST-NEVER-LEAK' && tmk[0].b.p_items.map((i) => i.task_id + ':' + i.which).join() === 't1:1,t2:2');
     mailFail = true; cancelCalls.length = 0; mailCalls.length = 0; rr = await rem(); rjr = await rr.json(); mailFail = false;
     check('task alerts: if the email fails nothing is recorded, so it is tried again at the next check', rjr.tasks.failed === 1 && !cancelCalls.some((c) => c.k === 'task-mark')); taskPeople = [];
+    // phone notifications: after the emails, the same people's phones (Android through Firebase, iPhone through Apple); never counted as "sent"
+    { const crypto = require('crypto'), http2 = require('http2');
+      const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), ec = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const apnsHits = []; const apns = http2.createServer((rq, rs) => { let b = ''; rq.setEncoding('utf8'); rq.on('data', (c) => { b += c; }); rq.on('end', () => { apnsHits.push({ path: rq.url, headers: rq.headers, body: b }); if (rq.url.endsWith('/dead-ios-token')) { rs.writeHead(410, { 'content-type': 'application/json' }); rs.end('{"reason":"Unregistered"}'); } else { rs.writeHead(200); rs.end(); } }); });
+      await new Promise((r) => apns.listen(0, '127.0.0.1', r));
+      process.env.FCM_SERVICE_ACCOUNT = JSON.stringify({ client_email: 'svc@fcm.test', private_key: rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }), project_id: 'tremcore-test', token_uri: 'https://fcm-token.test/token' });
+      process.env.FCM_API_BASE = 'https://fcm.test'; process.env.APNS_KEY = ec.privateKey.export({ type: 'pkcs8', format: 'pem' }); process.env.APNS_KEY_ID = 'KEYID12345'; process.env.APNS_TEAM_ID = 'TEAM123456'; process.env.APNS_API_BASE = 'http://127.0.0.1:' + apns.address().port;
+      pushTargets = [{ profile_id: 'p1', platform: 'android', token: 'android-token-1' }, { profile_id: 'p1', platform: 'ios', token: 'ios-token-1' }, { profile_id: 'p2', platform: 'ios', token: 'dead-ios-token' }, { profile_id: 'p1', platform: 'android', token: 'dead-android-token' }];
+      remPeople = [
+        { profile_id: 'p1', email: 'pat@acme.example', name: 'pat jones', company_id: 'co-1', company: 'Acme Cafes Ltd', level: 1, items: [
+          { item_id: 'i1', title: 'Gas Safety', site: 'High Street', due_date: '2026-11-20', days_left: -3, stage: 'overdue', triggered: true, mark_stage: 'overdue' },
+          { item_id: 'i3', title: 'PAT Testing', site: 'Station Road', due_date: '2026-12-20', days_left: 27, stage: 'd30', triggered: true, mark_stage: 'd30' }] },
+        { profile_id: 'p2', email: 'boss@managed.example', name: 'sam boss', company_id: 'co-2', company: 'Managed Co', level: 2, items: [
+          { item_id: 'i9', title: 'EICR', site: 'Depot', due_date: '2026-12-10', days_left: 17, stage: 'd30', triggered: true, mark_stage: 'managed' }] }];
+      cancelCalls.length = 0; mailCalls.length = 0; fcmCalls.length = 0;
+      rr = await rem(); rjr = await rr.json();
+      const tgt = cancelCalls.find((c) => c.k === 'push-targets'), dis = cancelCalls.find((c) => c.k === 'push-disable');
+      check('push: the server asks for the phones of exactly the people it emailed, with the service key', tgt && tgt.auth === 'Bearer SERVICE-SECRET-MUST-NEVER-LEAK' && tgt.b.p_profile_ids.join() === 'p1,p2');
+      const fs1 = fcmCalls.find((c) => c.k === 'send' && c.b.message.token === 'android-token-1');
+      check('push: Android phones get a Firebase message with the overdue summary, sent with an access token the service account signed for', fcmCalls.some((c) => c.k === 'token' && /assertion=/.test(c.body)) && fcmCalls.filter((c) => c.k === 'send').length === 2 && fs1 && fs1.auth === 'Bearer fcm-access-token' && /overdue/.test(fs1.b.message.notification.title) && /Gas Safety and 1 more/.test(fs1.b.message.notification.body) && fs1.b.message.android.notification.channel_id === 'reminders');
+      const ap1 = apnsHits.find((a) => a.path.endsWith('/ios-token-1')), ap2 = apnsHits.find((a) => a.path.endsWith('/dead-ios-token'));
+      check('push: iPhones get the same through Apple, with the app id as the topic and a signed bearer', apnsHits.length === 2 && apnsHits.every((a) => a.headers['apns-topic'] === 'co.uk.tremcore.passport' && a.headers['apns-push-type'] === 'alert' && /^bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(a.headers.authorization)) && /overdue/.test(JSON.parse(ap1.body).aps.alert.title) && /Renewal coming up/.test(JSON.parse(ap2.body).aps.alert.title) && JSON.parse(ap2.body).aps.alert.body.includes('Tremcore is on it'));
+      check('push: phones the makers reject are switched off and the counts are reported', dis && dis.auth === 'Bearer SERVICE-SECRET-MUST-NEVER-LEAK' && dis.b.p_tokens.slice().sort().join() === 'dead-android-token,dead-ios-token' && rjr.push && rjr.push.sent === 2 && rjr.push.failed === 2 && rjr.sent === 2);
+      check('push: the emails are still recorded exactly as before (a notification never counts as sent)', cancelCalls.filter((c) => c.k === 'rem-mark').length === 2);
+      taskPeople = [{ profile_id: 'p1', email: 'pat@acme.example', name: 'pat jones', company: 'Acme Cafes Ltd', items: [{ task_id: 't1', which: 1, title: 'Fire door check', site: 'High Street', due_date: '2026-12-03', due_time: '14:30:00', all_day: false, location: 'Back store', priority: 'urgent', minutes: 60 }] }];
+      pushTargets = [{ profile_id: 'p1', platform: 'android', token: 'android-token-1' }]; remPeople = []; cancelCalls.length = 0; mailCalls.length = 0; fcmCalls.length = 0;
+      rr = await rem(); rjr = await rr.json(); const ft = fcmCalls.find((c) => c.k === 'send');
+      check('push: task alerts reach the phone too, with the task name, time and urgency', ft && ft.b.message.notification.title === 'Task reminder: Fire door check' && /Due Thu 3 Dec at 14:30/.test(ft.b.message.notification.body) && /URGENT/.test(ft.b.message.notification.body) && rjr.tasks.push && rjr.tasks.push.sent === 1);
+      for (const k of ['FCM_SERVICE_ACCOUNT', 'FCM_API_BASE', 'APNS_KEY', 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_API_BASE']) delete process.env[k];
+      require('../push.js')._reset();
+      remPeople = [{ profile_id: 'p1', email: 'pat@acme.example', name: 'pat jones', company_id: 'co-1', company: 'Acme Cafes Ltd', level: 1, items: [{ item_id: 'i1', title: 'Gas Safety', site: 'High Street', due_date: '2026-11-20', days_left: -3, stage: 'overdue', triggered: true, mark_stage: 'overdue' }] }];
+      taskPeople = []; cancelCalls.length = 0; mailCalls.length = 0; rr = await rem(); rjr = await rr.json();
+      check('push: with no phone settings on the server nothing is attempted and the emails still go', rjr.sent === 1 && !rjr.push && !cancelCalls.some((c) => c.k === 'push-targets'));
+      remPeople = []; pushTargets = []; apns.close(); }
     applyStatus = 500; rr = await hook(paidBody, sign(paidBody)); check('webhook: if the database is down we answer with an error so Stripe tries again', rr.status === 500); applyStatus = 200;
     check('billing helpers: signature check accepts a good one and rejects junk', billing.verifySignature('x', sign('x'), 'whsec_testsecret') && !billing.verifySignature('x', 'garbage', 'whsec_testsecret') && !billing.verifySignature('x', sign('x'), ''));
     { const q = billing.managedCheckoutParams({ companyId: 'c1', sites: 3, perSitePence: 999, email: 'a@b.co', origin: 'https://x', welcome: true }); let bad = false; try { billing.managedCheckoutParams({ companyId: 'c1', sites: 3, perSitePence: 0, origin: 'https://x' }); } catch (e) { bad = true; }
@@ -1938,6 +1984,41 @@ const USERS = {
   await p.goto(base + '/app/'); await p.waitForSelector('h1');
   check('missing configuration shows a friendly message', (await h1(p)) === 'Not available');
   await ctx.close();
+
+  // ---- the phone app (Capacitor): the same code, told it is native by a pretend bridge
+  {
+    const nativeSeed = (cfg) => {
+      window.__mock.signupOpen = true; if (cfg.access) window.__mock.access = cfg.access;
+      window.TC_NATIVE_SITE = cfg.site; window.__opened = []; window.__pushCalls = [];
+      window.addEventListener('beforeunload', () => { try { sessionStorage.setItem('tc_test_calls', JSON.stringify(window.__calls)); } catch (e) { /* ignore */ } });
+      const listeners = {};
+      const push = { addListener: (ev, cb) => { listeners[ev] = cb; return Promise.resolve({ remove() {} }); }, createChannel: async (c) => { window.__pushCalls.push('channel:' + c.id); },
+        checkPermissions: async () => ({ receive: 'prompt' }), requestPermissions: async () => { window.__pushCalls.push('ask'); return { receive: 'granted' }; },
+        register: async () => { window.__pushCalls.push('register'); setTimeout(() => listeners.registration && listeners.registration({ value: 'test-device-token-1234567890abcdef' }), 10); } };
+      const browser = { open: async (o) => { window.__opened.push(o.url); } };
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: (n) => n === 'PushNotifications' ? push : n === 'Browser' ? browser : {} };
+    };
+    const calls = (p, name) => p.evaluate((n) => window.__calls.filter((c) => c[0] === n).map((c) => c[1]), name);
+    let t = await newPage(nativeSeed, { site: base });
+    check('phone app: the bridge knows it is native, sends server calls to the website address and uses that address for links', await t.page.evaluate((b) => window.TCNative.native && window.TCNative.platform === 'android' && window.TCNative.api('/api/prices') === b + '/api/prices' && window.TCNative.origin() === b, base));
+    check('phone app: no "Create an account" even while self sign-up is open (nothing is sold in the app)', (await h1(t.page)) === 'Sign in' && (await t.page.locator('text=Create an account').count()) === 0);
+    check('phone app: no service worker is installed inside the app', (await t.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) === 0);
+    await t.page.goto(base + '/app/?signup=1'); await t.page.waitForSelector('h1');
+    check('phone app: the sign-up address shows the sign-in page instead', (await h1(t.page)) === 'Sign in');
+    await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');
+    await t.page.waitForFunction(() => window.__calls.some((c) => c[0] === 'rpc:push_register'));
+    const reg = await calls(t.page, 'rpc:push_register');
+    check('phone app: after sign-in the phone is registered for reminders (channel made, permission asked once, token saved through the database function)', reg.length === 1 && reg[0].p_platform === 'android' && reg[0].p_token === 'test-device-token-1234567890abcdef' && (await t.page.evaluate(() => window.__pushCalls.join())) === 'channel:reminders,ask,register');
+    check('phone app: home shows no add-on cards, no bundle and no Buy Now', (await t.page.locator('.aoc').count()) === 0 && (await t.page.locator('[data-bundle]').count()) === 0 && !(await t.page.locator('#app').innerText()).includes('Buy Now'));
+    await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('#set-logout'); await t.page.click('#set-logout'); await t.page.waitForSelector('h1');
+    const before = await t.page.evaluate(() => JSON.parse(sessionStorage.getItem('tc_test_calls') || '[]').filter((c) => c[0] === 'rpc:push_forget').map((c) => c[1]));
+    check('phone app: signing out forgets this phone first, so the next person to sign in does not get these reminders', (await h1(t.page)) === 'Sign in' && before.length === 1 && before[0].p_token === 'test-device-token-1234567890abcdef');
+    check('phone app: no errors in the browser console', t.problems.length === 0);
+    await t.ctx.close();
+    t = await newPage(nativeSeed, { site: base, access: { state: 'awaiting_payment', is_head: true } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#native-notpaid');
+    check('phone app: an account that has not paid is told to finish on the website; there is no Pay now button', (await t.page.locator('#pay-now').count()) === 0 && (await t.page.locator('#native-notpaid').innerText()).includes('Tremcore website'));
+    await t.ctx.close();
+  }
 
   // mobile layout: no sideways scroll
   t = await newPage(); const sw = await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

@@ -1,0 +1,13 @@
+{
+  "appId": "co.uk.tremcore.passport",
+  "appName": "Tremcore Passport",
+  "webDir": "www",
+  "backgroundColor": "#0a0a0a",
+  "ios": { "contentInset": "automatic", "backgroundColor": "#0a0a0a" },
+  "android": { "backgroundColor": "#0a0a0a" },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": true, "launchShowDuration": 800, "backgroundColor": "#0a0a0a", "androidScaleType": "CENTER_CROP", "showSpinner": false },
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#0a0a0a" }
+  }
+}

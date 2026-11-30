@@ -353,3 +353,11 @@
 - Add-on prices set for a client also apply if they buy that add-on later (`company_extra_prices`); yearly add-on price = 12 months less 15%.
 - The client's app shows their own prices (`my_prices`). The monthly value in the hub uses them (`base_monthly_value`, used by the Stripe event handler).
 - Changing the standard prices never changes what existing subscribers already pay in Stripe.
+
+## Phone app (iPhone and Android), first build (migration 0047, 30 Nov 2026)
+- Decided: the native app is the web app wrapped with Capacitor, in `native/` (its own npm packages; `web/` stays build-free). See `docs/NATIVE-APP-PLAN.md` for the reasons, costs and Aaron's to-do list. The app copies `web/public/app`, images and fonts in at build time and talks to the website's server (test site when built from `setup`, live site from `live`).
+- The phone app sells nothing (store rules): no sign-up, no add-on cards, no Pay now / Buy Now; an unpaid account is told to finish on the website. Cancelling stays available. `web/public/app/native.js` is the bridge; the app code asks `TCN().native`.
+- Push notifications: reminders and task alerts also go to the person's phone(s) when the server has the Firebase (Android) / Apple (iPhone) settings; otherwise email only. `push_tokens` has no policies; `push_register` / `push_forget` work on the signed-in person's own rows, `push_targets` / `push_disable` are service-key only. `task_alerts_pending` now includes `profile_id`.
+- Server: cross-origin calls are allowed from the app's own origins only (`capacitor://localhost`, `https://localhost`), for the `/api/...` and `/config.json` calls; the add-on pages may be framed by the app.
+- Builds happen on GitHub (`.github/workflows/native.yml`): Android APK on every push to `setup`/`live`; signed store builds once the secrets are set. Aaron's Mac cannot run a current Xcode.
+- The test Supabase project ("TREMCORE Test") was found to be missing migrations 0032-0046 (live has them all); they must be run before 0047.

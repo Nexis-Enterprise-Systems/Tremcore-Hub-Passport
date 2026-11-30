@@ -3,6 +3,8 @@
 // decides what is allowed; nothing here is trusted. Text is only ever inserted as text, never as HTML.
 (function () {
   'use strict';
+  // Native bridge (native.js): the same code runs on the website and inside the phone app; this says which, and gives the website address for server calls.
+  const TCN = () => window.TCNative;
 
   const LEVELS = { 1: 'Self-Managed', 2: 'Managed Service', 3: 'Property & Compliance Managed' };
   const BILLING = { monthly: 'Monthly', annual: 'Yearly (15% off)' };
@@ -286,7 +288,7 @@
       await busy(save, async () => {
         try {
           const { data } = await ctx.sb.auth.getSession();
-          const r = await fetch('/api/client-price', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify({ company: id, mf: v.mf, me: v.me, af: v.af, ae: v.ae, extras: xs }) });
+          const r = await fetch(TCN().api('/api/client-price'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify({ company: id, mf: v.mf, me: v.me, af: v.af, ae: v.ae, extras: xs }) });
           const j = await r.json().catch(() => ({}));
           if (!r.ok) return note(out, 'err', j.error || 'Not saved.');
           note(out, 'ok', 'Saved. ' + (j.stripe_lines_changed ? 'Their Stripe subscription has been updated too, so their next invoice uses these prices.' : (j.note || 'Nothing needed changing in Stripe.')));
@@ -503,7 +505,7 @@
     };
     const call = async (body) => {
       const { data } = await ctx.sb.auth.getSession();
-      const r = await fetch('/api/send-offer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(body) });
+      const r = await fetch(TCN().api('/api/send-offer'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'That did not work.');
       return j;
@@ -560,7 +562,7 @@
           const [kind, label] = stateOf(c), rowOut = h('span', { class: 'muted', role: 'status' }), live = kind === 'amber' || (c.reusable && c.status === 'active');
           const resend = live && !c.reusable ? h('button', { class: 'btn ghost small', onclick: async () => { await busy(resend, async () => { try { const j = await call({ id: c.id }); rowOut.replaceChildren(j.sent ? 'Sent again' : (j.note || 'Not sent')); } catch (err) { rowOut.replaceChildren(err.message); } }); } }, c.sent_at ? 'Resend' : 'Send') : null;
           const off = live ? h('button', { class: 'btn ghost small', onclick: async () => { await busy(off, async () => { try { await q(ctx.sb.rpc('cancel_offer_code', { p_id: c.id })); await pageOffers(++token); } catch (err) { rowOut.replaceChildren('Not switched off: ' + err.message); } }); } }, 'Switch off') : null;
-          const copyLink = live ? h('button', { class: 'btn ghost small', onclick: async () => { const l = location.origin + '/app/?signup=1&code=' + encodeURIComponent(c.code); try { await navigator.clipboard.writeText(l); rowOut.replaceChildren('Link copied'); } catch (e) { rowOut.replaceChildren(l); } } }, 'Copy link') : null;
+          const copyLink = live ? h('button', { class: 'btn ghost small', onclick: async () => { const l = TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(c.code); try { await navigator.clipboard.writeText(l); rowOut.replaceChildren('Link copied'); } catch (e) { rowOut.replaceChildren(l); } } }, 'Copy link') : null;
           const cc = c.used_company && co[c.used_company];
           return h('tr', { 'data-code': c.code }, h('td', {}, h('strong', {}, c.code), c.kind === 'free' ? h('div', { class: 'muted small' }, 'Free access') : c.discount_pence ? h('div', { class: 'muted small' }, 'First site £' + ((1499 - c.discount_pence) / 100).toFixed(2)) : null), h('td', {}, [c.prospect_name, c.prospect_email].filter(Boolean).join(' · ')), h('td', {}, badge(kind, label)),
             h('td', {}, c.reusable ? 'Flyers' : c.sent_at ? day(c.sent_at) : 'Not emailed'), h('td', {}, c.reusable ? 'Never expires' : day(c.expires_at)),
@@ -611,7 +613,7 @@
         const em = email.value.trim(), pc = toP(price.value);
         if (!EMAIL.test(em)) return note(out, 'err', 'Please enter the client\u2019s email address.');
         if (pc == null) return note(out, 'err', 'Please enter the price per site as pounds, for example 9.99.');
-        await busy(make, async () => { try { const r = await q(ctx.sb.rpc('create_managed_code', { p_email: em, p_name: titleCase(name.value.trim()), p_days: Number(days.value), p_price_pence: pc })); await pageManaged(++token, { code: r.code, link: location.origin + '/app/?signup=1&code=' + encodeURIComponent(r.code) }); } catch (err) { note(out, 'err', 'The code was not made: ' + err.message); } });
+        await busy(make, async () => { try { const r = await q(ctx.sb.rpc('create_managed_code', { p_email: em, p_name: titleCase(name.value.trim()), p_days: Number(days.value), p_price_pence: pc })); await pageManaged(++token, { code: r.code, link: TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(r.code) }); } catch (err) { note(out, 'err', 'The code was not made: ' + err.message); } });
       } }, 'Create managed code');
       const pickCo = select(Object.fromEntries([['', 'Choose a client\u2026']].concat(companies.filter((c) => c.level < 2 && c.subscription !== 'cancelled').map((c) => [c.id, c.name]))), '');
       const mprice = text('0.00', { id: 'mm-price', inputmode: 'decimal', autocomplete: 'off' }), mout = h('div', { id: 'make-out' });
@@ -634,7 +636,7 @@
         h('div', { class: 'tablewrap' }, h('table', { id: 'managed-codes' }, h('thead', {}, h('tr', {}, ['Code', 'Prospect', 'Price per site', 'Status', 'Valid until', ''].map((x) => h('th', {}, x)))),
           h('tbody', {}, codes.length ? codes.map((c) => {
             const cc = c.used_company && companies.find((x) => x.id === c.used_company), live = c.status === 'active' && new Date(c.expires_at) > new Date(), msg = h('span', { class: 'muted', role: 'status' });
-            const link = location.origin + '/app/?signup=1&code=' + encodeURIComponent(c.code);
+            const link = TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(c.code);
             const copy = live ? h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); msg.replaceChildren('Link copied'); } catch (e) { msg.replaceChildren(link); } } }, 'Copy link') : null;
             const off = live ? h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await q(ctx.sb.rpc('cancel_offer_code', { p_id: c.id })); await pageManaged(++token); } catch (err) { msg.replaceChildren('Not switched off'); } } }, 'Switch off') : null;
             return h('tr', { 'data-mcode': c.code }, h('td', {}, h('strong', {}, c.code)), h('td', {}, c.prospect_name || c.prospect_email || ''), h('td', { class: 'num' }, money(c.managed_price_pence)),
@@ -687,12 +689,12 @@
           if (!rows.length) { await q(ctx.sb.from('floor_plans').insert({ property_id: floorProp, data: [] })); rows = await q(ctx.sb.from('floor_plans').select('data,public_key').eq('property_id', floorProp)); }
           const row = rows[0]; if (!row) throw new Error('the plan could not be created');
           const { data: { session } } = await ctx.sb.auth.getSession();
-          const r = await fetch('/api/addon-ticket', { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'floorplan' }) });
+          const r = await fetch(TCN().api('/api/addon-ticket'), { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'floorplan' }) });
           const j = await r.json().catch(() => ({}));
           if (!r.ok || !j.url) return note(area, 'err', j.error || 'Sorry, the floor plan could not be opened. Please try again.');
-          const pr = props.find((x) => x.id === floorProp), link = location.origin + '/f/' + row.public_key;
+          const pr = props.find((x) => x.id === floorProp), link = TCN().origin() + '/f/' + row.public_key;
           const f = h('iframe', { class: 'posterframe', id: 'floor-frame', title: 'Floor plan', sandbox: 'allow-scripts allow-downloads allow-modals allow-popups', referrerpolicy: 'no-referrer',
-            name: JSON.stringify({ site: { id: row.public_key.slice(0, 6), name: pr ? pr.name : '' }, plans: Array.isArray(row.data) ? row.data : [], planUrl: link }), src: j.url });
+            name: JSON.stringify({ site: { id: row.public_key.slice(0, 6), name: pr ? pr.name : '' }, plans: Array.isArray(row.data) ? row.data : [], planUrl: link }), src: TCN().api(j.url) });
           floorFrame = { el: f, prop: floorProp };
           area.replaceChildren(h('p', { class: 'hint', id: 'floor-status', role: 'status' }, 'Changes save by themselves.'), f,
             h('p', { class: 'hint' }, 'The QR code on the poster points to ', h('a', { href: link, target: '_blank', rel: 'noopener', id: 'floor-link' }, link), '. It shows each floor as it was when you last pressed Finish, and nothing else. The address is private and cannot be guessed.'));
@@ -1139,7 +1141,7 @@
         try {
           let point = base ? { lat: base.lat, lng: base.lng } : null;
           if (pc.value.trim()) {
-            const r = await fetch('/api/postcode?postcode=' + encodeURIComponent(pc.value.trim()), { headers: { Accept: 'application/json' } });
+            const r = await fetch(TCN().api('/api/postcode?postcode=' + encodeURIComponent(pc.value.trim())), { headers: { Accept: 'application/json' } });
             const j = await r.json();
             if (!j.ok) throw new Error(j.error || 'postcode not found');
             point = { lat: j.lat, lng: j.lng };

@@ -8,6 +8,8 @@
     client_super: 'Head office (all sites)', client_site: 'Site user'
   };
   const MIN_PASSWORD = 12;
+  // Native bridge (native.js): the same code runs on the website and inside the phone app; this says which, and gives the website address for server calls.
+  const TCN = () => window.TCNative;
   const root = document.getElementById('app');
   let sb = null;
   let recovering = false;   // true while the user is on a password-reset link
@@ -84,7 +86,7 @@
       newRow);
     // The "create an account" link appears only while Tremcore has Self-Managed sign-up switched on.
     Promise.resolve(sb.rpc('signup_open')).then((r) => {
-      if (r && r.data === true) newRow.append(h('span', { class: 'muted' }, 'New to Tremcore?'), h('button', { type: 'button', class: 'linkbtn', onclick: () => viewSignup() }, 'Create an account'));
+      if (r && r.data === true && !TCN().native) newRow.append(h('span', { class: 'muted' }, 'New to Tremcore?'), h('button', { type: 'button', class: 'linkbtn', onclick: () => viewSignup() }, 'Create an account'));
     }).catch(() => {});
     if (note) message(box, 'ok', note);
     show(h('div', { class: 'card' }, h('h1', {}, 'Sign in'), h('p', { class: 'muted' }, 'Tremcore Compliance Passport'), form));
@@ -98,7 +100,7 @@
       e.preventDefault();
       if (!email.value.trim()) return message(box, 'err', 'Enter your email address.');
       await busy(btn, async () => {
-        await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.origin + '/app/' });
+        await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: TCN().origin() + '/app/' });
         // Same answer whether or not the address has an account, so the page can't be used to find out who is a client.
         message(box, 'ok', 'If that email has an account, a reset link is on its way. Check your inbox and spam folder.');
       });
@@ -261,9 +263,9 @@
       await busy(e.target, async () => {
         try {
           const { data: { session } } = await sb.auth.getSession();
-          const r = await fetch('/api/checkout', { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || '') } });
+          const r = await fetch(TCN().api('/api/checkout'), { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || '') } });
           const j = await r.json().catch(() => ({}));
-          if (r.ok && j.url) { location.href = j.url; return; }
+          if (r.ok && j.url) { if (TCN().native) { await TCN().openExternal(j.url); return; } location.href = j.url; return; }
           message(box, 'err', j.error || 'Sorry, we could not start the payment. Please try again, or contact Tremcore.');
         } catch { message(box, 'err', 'Sorry, we could not start the payment. Please try again, or contact Tremcore.'); }
       });
@@ -297,7 +299,7 @@
   async function cancellation(action) {
     try {
       const { data: { session } } = await sb.auth.getSession();
-      const r = await fetch('/api/cancellation', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((session && session.access_token) || '') }, body: JSON.stringify({ action }) });
+      const r = await fetch(TCN().api('/api/cancellation'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((session && session.access_token) || '') }, body: JSON.stringify({ action }) });
       const j = await r.json().catch(() => ({}));
       return r.ok ? { ok: true } : { ok: false, error: j.error };
     } catch (e) { return { ok: false, error: 'Sorry, that did not go through. Please check your connection and try again.' }; }
@@ -409,7 +411,7 @@
       const ids = picked(isites); if (!iname.value.trim() || !imail.value.trim() || !ids.length) return message(box, 'err', 'Please add their name, email and at least one site.');
       const r = await sb.rpc('team_invite', { p_email: imail.value.trim(), p_full_name: iname.value.trim(), p_perm: iperm.value, p_property_ids: ids });
       if (r.error) return message(box, 'err', TEAM_ERR(r.error));
-      viewTeam('Invitation saved for ' + imail.value.trim() + '. Send them this link: ' + location.origin + '/app/?invite=1 . They must sign up with that same email address.');
+      viewTeam('Invitation saved for ' + imail.value.trim() + '. Send them this link: ' + TCN().origin() + '/app/?invite=1 . They must sign up with that same email address.');
     } }, h('h3', {}, 'Add a person'), full && h('p', { class: 'muted' }, 'All ' + s.allowed + ' users in your plan are in use. Each extra site includes one more user.'),
       h('label', { for: 'inv-name' }, 'Their name'), iname, h('label', { for: 'inv-email' }, 'Their email address'), imail,
       h('label', { for: 'inv-perm' }, 'What they can do'), iperm, h('p', { class: 'muted small' }, 'Which sites can they see?'), isites,
@@ -442,7 +444,7 @@
       if (pass.value.length < MIN_PASSWORD) return message(box, 'err', 'Use at least ' + MIN_PASSWORD + ' characters for your password.');
       if (!terms.checked) return message(box, 'err', 'Please tick the box to agree to the terms and privacy notice.');
       await busy(btn, async () => {
-        const { data, error } = await sb.auth.signUp({ email: email.value.trim(), password: pass.value, options: { emailRedirectTo: location.origin + '/app/', data: { invited: true, signup_full_name: name.value.trim(), terms_accepted_at: new Date().toISOString() } } });
+        const { data, error } = await sb.auth.signUp({ email: email.value.trim(), password: pass.value, options: { emailRedirectTo: TCN().origin() + '/app/', data: { invited: true, signup_full_name: name.value.trim(), terms_accepted_at: new Date().toISOString() } } });
         if (error) return message(box, 'err', /already/i.test(error.message || '') ? 'That email already has a login. Try signing in.' : 'Sorry, we could not create the login: ' + error.message);
         pass.value = '';
         if (data && data.session) return route();
@@ -505,7 +507,7 @@
       if (!terms.checked) return message(box, 'err', 'Please tick the box to agree to the terms and privacy notice.');
       await busy(btn, async () => {
         const { data, error } = await sb.auth.signUp({ email: v.email, password: pass.value, options: {
-          emailRedirectTo: location.origin + '/app/',
+          emailRedirectTo: TCN().origin() + '/app/',
           data: { signup_company: v.company, signup_full_name: v.name, signup_sites: v.sites, terms_accepted_at: new Date().toISOString(), signup_billing: (form.querySelector('input[name=su-billing]:checked') || {}).value === 'annual' && !codeValue() ? 'annual' : 'monthly', signup_offer_code: codeValue() || undefined } } });
         if (error) {
           const m = error.message || '';
@@ -522,7 +524,7 @@
         const billingChoice = (form.querySelector('input[name=su-billing]:checked') || {}).value === 'annual' && !codeValue() ? 'annual' : 'monthly';
         let pay = null, why = '';
         try {
-          const r = await fetch('/api/signup-checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: v.email, company: v.company, name: v.name, sites: v.sites, billing: billingChoice, code: codeValue() }) });
+          const r = await fetch(TCN().api('/api/signup-checkout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: v.email, company: v.company, name: v.name, sites: v.sites, billing: billingChoice, code: codeValue() }) });
           const j = await r.json().catch(() => ({})); if (r.ok && j.url) pay = j.url; else why = j.error || '';
         } catch { why = ''; }
         if (pay) { try { sessionStorage.setItem('tc_signup_email', v.email); } catch (e) { /* ignore */ } location.href = pay; return; }
@@ -548,7 +550,7 @@
   function resendButton(email) {
     const note = h('div', { id: 'resend-msg' });
     return h('div', {}, h('button', { class: 'linkbtn', id: 'resend', type: 'button', onclick: async (e) => { await busy(e.target, async () => {
-      const r = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + '/app/' } });
+      const r = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: TCN().origin() + '/app/' } });
       message(note, r.error ? 'err' : 'ok', r.error ? (r.error.status === 429 ? 'Please wait a minute before asking for another email.' : 'Sorry, that did not send. Please try again, or contact Tremcore.') : 'Sent again. Please check your inbox and spam folder.');
     }); } }, 'Send the email again'), note);
   }
@@ -589,14 +591,14 @@
       h('button', { class: 'btn ghost', onclick: signOut }, 'Sign out')));
   }
 
-  async function signOut() { wantEnroll = false; recovering = false; await sb.auth.signOut(); viewLogin(); }
+  async function signOut() { wantEnroll = false; recovering = false; try { await TCN().pushForget(sb); } catch (e) { /* ignore */ } await sb.auth.signOut(); viewLogin(); }
 
   // ---------- routing: decide which screen the current session should see ----------
   async function route() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { const q = new URLSearchParams(location.search);
       if (q.get('welcome') === '1' || q.get('welcome') === '0') { const paid = q.get('welcome') === '1', free = q.get('free') === '1'; history.replaceState(null, '', '/app/'); return viewWelcome(paid, free); }
-      return q.has('invite') ? viewInviteSignup() : q.has('signup') ? viewSignup() : viewLogin(); }
+      return q.has('invite') ? viewInviteSignup() : (q.has('signup') && !TCN().native) ? viewSignup() : viewLogin(); }
     if (recovering) return viewReset();
     let { data: rows, error } = await sb.rpc('auth_requirements');
     let req = rows && rows[0];
@@ -627,7 +629,7 @@
     // A client may have their own prices (set by Tremcore); show them what they really pay.
     try { const mp = await sb.rpc('my_prices'); const v = mp && mp.data; if (v && Array.isArray(v.monthly) && Array.isArray(v.annual) && [...v.monthly, ...v.annual].every((n) => Number.isInteger(n) && n > 0)) { PRICE.monthly = v.monthly.slice(); PRICE.annual = v.annual.slice(); } } catch (e) { /* standard prices stay */ }
     // Money first: a new, unpaid account goes to the payment step before 2FA set-up (2FA comes right after the payment is confirmed).
-    try { const ac = await sb.rpc('my_access'); if (ac && ac.data && ac.data[0] && ac.data[0].state === 'awaiting_payment') return viewHome(req, false); } catch (e) { /* the normal path below decides */ }
+    try { const ac = await sb.rpc('my_access'); if (ac && ac.data && ac.data[0] && ac.data[0].state === 'awaiting_payment') return TCN().native ? viewNotPaidNative() : viewHome(req, false); } catch (e) { /* the normal path below decides */ }
     const aal = (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data || {};
     const factors = (await sb.auth.mfa.listFactors()).data || {};
     const verified = factors.totp || [];
@@ -635,19 +637,27 @@
     let enforced = true; try { const en = await sb.rpc('mfa_enforced'); if (en && en.data === false) enforced = false; } catch (e) { enforced = true; }
     if (verified.length && aal.currentLevel !== 'aal2' && (enforced || req.mfa_required)) return viewVerify(verified[0].id);
     if ((req.mfa_required && !verified.length) || wantEnroll) return viewEnroll(req.mfa_required);
+    if (TCN().native) TCN().pushRegister(sb).catch(() => {});   // phone app: reminders also arrive as notifications
     return viewHome(req, verified.length > 0);
+  }
+
+  // Phone app only: the account has not paid yet. Payment is taken on the website (store rules), so the app does not offer it.
+  function viewNotPaidNative() {
+    show(h('div', { class: 'card', id: 'native-notpaid' }, h('h1', {}, 'Nearly there'),
+      h('p', {}, 'Your Tremcore Passport account is not set up yet. Please finish setting it up on the Tremcore website, then sign in here.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'linkbtn', onclick: () => signOut() }, 'Sign out'))));
   }
 
   // ---------- start ----------
   async function start() {
     let cfg;
-    try { cfg = await (await fetch('/config.json', { cache: 'no-store' })).json(); } catch { cfg = {}; }
+    try { cfg = await (await fetch(TCN().api('/config.json'), { cache: 'no-store' })).json(); } catch { cfg = {}; }
     if (!cfg.url || !cfg.anonKey || !window.supabase) {
       return show(h('div', { class: 'card' }, h('h1', {}, 'Not available'),
         h('p', { class: 'muted' }, 'The sign-in service is not configured yet. Please try again later.')));
     }
     try {   // standard prices from the hub; if anything is wrong the built-in ones stay
-      const pr = await (await fetch('/api/prices', { headers: { Accept: 'application/json' } })).json();
+      const pr = await (await fetch(TCN().api('/api/prices'), { headers: { Accept: 'application/json' } })).json();
       const ok = (a, max) => Array.isArray(a) && a.length === 2 && a.every((n) => Number.isInteger(n) && n >= 100 && n <= max);
       if (ok(pr.monthly, 100000) && ok(pr.annual, 1000000)) { PRICE.monthly = pr.monthly.slice(); PRICE.annual = pr.annual.slice(); }
     } catch (e) { /* keep the built-in prices */ }
@@ -699,10 +709,11 @@
 
   // "Update now": when a new version of the site has been deployed, a bar appears so people choose when to refresh (nothing reloads under them).
   (function watchForUpdates() {
+    if (TCN().native) return;   // the phone app carries its own copy of the code; a website deploy does not change it
     let loaded = null, shown = false;
     const check = async () => {
       try {
-        const r = await fetch('/api/version', { cache: 'no-store' }); if (!r.ok) return;
+        const r = await fetch(TCN().api('/api/version'), { cache: 'no-store' }); if (!r.ok) return;
         const v = (await r.json()).v; if (!v) return;
         if (loaded === null) { loaded = v; return; }
         if (v !== loaded && !shown) {
@@ -720,6 +731,6 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   })();
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !TCN().native) navigator.serviceWorker.register('/app/sw.js').catch(() => {});
   start();
 })();

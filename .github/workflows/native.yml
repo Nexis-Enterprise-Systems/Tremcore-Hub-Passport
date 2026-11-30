@@ -1,0 +1,86 @@
+# Builds the phone app (native/) in the cloud, because an App Store build needs a newer Mac than Aaron's.
+# Every push to `setup` or `live` makes an Android APK you can install straight on a phone (test site build on setup, live site on live).
+# Signed store builds (Android AAB and the iOS archive) only happen when the signing secrets are set in GitHub.
+name: Native app
+
+on:
+  push:
+    branches: [setup, live]
+    paths: ['native/**', 'web/public/app/**', 'web/public/img/**', 'web/public/fonts/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: native/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install
+        run: cd native && npm ci
+      - name: Bundle the web app
+        run: cd native && node scripts/build-www.js --site ${{ github.ref_name == 'live' && 'https://www.tremcore.co.uk' || 'https://tremcore-hub-passport-production.up.railway.app' }} && npx cap sync android
+      - name: Firebase settings (push notifications)
+        if: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
+        env: { GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }} }
+        run: echo "$GOOGLE_SERVICES_JSON" > native/android/app/google-services.json
+      - name: Build debug APK (installable on any Android phone with "unknown sources" allowed)
+        run: cd native/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: tremcore-passport-android-debug, path: native/android/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Signed release bundle for Google Play (only when the keystore secrets are set)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > native/android/release.keystore
+          cd native/android && ./gradlew bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file=$PWD/release.keystore \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+      - uses: actions/upload-artifact@v4
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        with: { name: tremcore-passport-android-release, path: native/android/app/build/outputs/bundle/release/app-release.aab }
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: native/package-lock.json }
+      - name: Install
+        run: cd native && npm ci
+      - name: Bundle the web app
+        run: cd native && node scripts/build-www.js --site ${{ github.ref_name == 'live' && 'https://www.tremcore.co.uk' || 'https://tremcore-hub-passport-production.up.railway.app' }} && npx cap sync ios
+      - name: Build for the simulator (proves the project compiles; no Apple account needed)
+        run: cd native/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -20
+      - name: Signed archive for TestFlight / the App Store (only when the Apple secrets are set)
+        if: ${{ secrets.IOS_P12_BASE64 != '' }}
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROVISION_BASE64: ${{ secrets.IOS_PROVISION_BASE64 }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: |
+          KEYCHAIN=$RUNNER_TEMP/build.keychain
+          security create-keychain -p tmp "$KEYCHAIN" && security set-keychain-settings -lut 1800 "$KEYCHAIN" && security unlock-keychain -p tmp "$KEYCHAIN"
+          echo "$IOS_P12_BASE64" | base64 -d > $RUNNER_TEMP/cert.p12
+          security import $RUNNER_TEMP/cert.p12 -k "$KEYCHAIN" -P "$IOS_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k tmp "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$IOS_PROVISION_BASE64" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/tremcore.mobileprovision
+          cd native/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -archivePath $RUNNER_TEMP/App.xcarchive DEVELOPMENT_TEAM="$IOS_TEAM_ID" archive | tail -20
+          cat > $RUNNER_TEMP/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>$IOS_TEAM_ID</string></dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/export | tail -5
+      - uses: actions/upload-artifact@v4
+        if: ${{ secrets.IOS_P12_BASE64 != '' }}
+        with: { name: tremcore-passport-ios, path: ${{ runner.temp }}/export/*.ipa }

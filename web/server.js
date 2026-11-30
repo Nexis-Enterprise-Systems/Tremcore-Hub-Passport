@@ -109,6 +109,7 @@ async function handleEnquiry(req, res) {
 }
 
 const { complianceReminder, taskAlert, managedNotice, fromLines, interestThanks, welcomeReceipt, paymentFailed, COMPANY } = require('./mail-template');
+const { sendPush, pushConfigured, reminderPush, taskPush } = require('./push.js');
 // Changes every time the site is deployed (Railway gives the commit; otherwise the time this copy started). The app compares it to show "Update now".
 const BUILD_ID = String(process.env.RAILWAY_GIT_COMMIT_SHA || process.env.BUILD_ID || Date.now());
 const interestHits = new Map();
@@ -204,6 +205,21 @@ async function handleSendLaunch(req, res) {
 // ---- Daily certificate reminders. The database says who needs an email today (and never repeats one); this sends them and then records them.
 // Runs once a day by itself when REMINDERS_ON=1 is set (live only), and can be started by hand with the secret in REMINDER_SECRET.
 const SITE_URL = (process.env.SITE_URL || 'https://www.tremcore.co.uk').replace(/\/+$/, '');
+// The phone app (native/) runs from these origins and calls this server from there. Nobody else gets cross-origin access.
+const APP_ORIGINS = new Set(['capacitor://localhost', 'https://localhost']);
+// Phone app: after the emails, the same people get a notification on their phones (never instead of the email, and never
+// counted as "sent" for the records). Tokens the phone makers reject are switched off so they are not tried again.
+async function pushFor(list, svc, out) {
+  const want = new Map(list.filter((x) => x.profile_id && x.msg).map((x) => [String(x.profile_id), x.msg]));
+  if (!want.size || !pushConfigured()) return;
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/push_targets', { method: 'POST', headers: svc, body: JSON.stringify({ p_profile_ids: [...want.keys()] }), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) { console.error('push_targets failed', r.status); return; }
+    const res = await sendPush(await r.json(), (id) => want.get(String(id)));
+    out.push = { sent: res.sent, failed: res.failed };
+    if (res.dead.length) { const d = await fetch(SUPABASE_URL + '/rest/v1/rpc/push_disable', { method: 'POST', headers: svc, body: JSON.stringify({ p_tokens: res.dead }), signal: AbortSignal.timeout(10000) }); if (!d.ok) console.error('push_disable failed', d.status); }
+  } catch (e) { console.error('push error', e.message); }
+}
 let remindersRunning = false;
 async function runReminders() {
   if (remindersRunning) return { skipped: 'already running' };
@@ -228,6 +244,7 @@ async function runReminders() {
         if (mr.ok) out.marked += mark.length; else console.error('reminders_mark failed', mr.status);
       } catch (e) { out.failed++; console.error('reminder error', e.message); }
     }
+    await pushFor(people.map((p) => ({ profile_id: p.profile_id, msg: reminderPush(p) })), svc, out);
   } catch (e) { console.error('reminders error', e.message); out.skipped = 'error'; }
   finally { remindersRunning = false; }
   console.log('reminders: ' + JSON.stringify(out));
@@ -260,6 +277,7 @@ async function runTaskAlerts() {
       const mr = await fetch(SUPABASE_URL + '/rest/v1/rpc/task_alerts_mark', { method: 'POST', headers: svc, body: JSON.stringify({ p_items: [...done.values()] }), signal: AbortSignal.timeout(10000) });
       if (mr.ok) out.marked = done.size; else console.error('task_alerts_mark failed', mr.status);
     }
+    await pushFor(people.map((p) => ({ profile_id: p.profile_id, msg: taskPush(p) })), svc, out);
   } catch (e) { console.error('task alerts error', e.message); out.skipped = 'error'; }
   finally { taskAlertsRunning = false; }
   if (out.people) console.log('task alerts: ' + JSON.stringify(out));
@@ -771,7 +789,7 @@ function handleAddonPage(req, res, params) {
     const headers = Object.assign(securityHeaders('site'), {
       'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': ["default-src 'none'", "script-src 'unsafe-inline' https://cdn.jsdelivr.net", "style-src 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com',
-        "img-src data: blob:", "connect-src data: blob:", "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'"].join('; ') });
+        "img-src data: blob:", "connect-src data: blob:", "frame-ancestors 'self' capacitor://localhost https://localhost", "base-uri 'none'", "form-action 'none'", "object-src 'none'"].join('; ') });
     res.writeHead(200, headers); res.end(buf);
   });
 }
@@ -980,6 +998,12 @@ async function handleClock(req, res, searchParams) {
 const server = http.createServer((req, res) => {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, 'Bad request'); }
+  const origin = String(req.headers.origin || '');
+  if (APP_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'); res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept'); res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') { res.writeHead(APP_ORIGINS.has(origin) ? 204 : 403); return res.end(); }
   if (req.method === 'POST' && pathname === '/api/enquiry') return handleEnquiry(req, res);
   if (req.method === 'POST' && pathname === '/api/checkout') return handleCheckout(req, res);
   if (req.method === 'POST' && pathname === '/api/signup-checkout') return handleSignupCheckout(req, res);

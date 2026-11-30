@@ -1604,3 +1604,68 @@ do $$ declare e text; begin
   reset role; end $$;
 select 'client prices: blank puts a client back on the standard prices, and the monthly value follows' as test,
   (client_prices('10000000-0000-0000-0000-00000000000b') -> 'monthly' = '[1599,899]'::jsonb and not exists (select 1 from company_extra_prices)) as ok;
+
+-- Push tokens for the phone app (0047) -------------------------------------------------------------
+do $$ begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  perform push_register('android', 'phone-token-A-0123456789abcdef0123456789');
+  perform push_register('android', 'phone-token-A-0123456789abcdef0123456789');   -- the app asks again on every sign-in
+  perform push_register('ios', 'phone-token-A-ios-0123456789abcdef01234567');
+  reset role; end $$;
+select 'push: a signed-in person registers their phones once each, however often the app asks' as test,
+  (select count(*) = 2 from push_tokens where profile_id = '00000000-0000-0000-0000-0000000000a2' and active) as ok;
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform * from push_tokens; e := 'allowed'; exception when others then e := sqlstate; end;
+  reset role;
+  if e = 'allowed' then raise exception 'a client could read the push token table'; end if; end $$;
+select 'push: nobody signed in can read the token table directly' as test, true as ok;
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform * from push_targets(array['00000000-0000-0000-0000-0000000000a2'::uuid]); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '42501' then raise exception 'push_targets was allowed for a signed-in user: %', e; end if;
+  begin perform push_disable(array['phone-token-A-0123456789abcdef0123456789']); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '42501' then raise exception 'push_disable was allowed for a signed-in user: %', e; end if;
+  begin perform push_register('windows', 'phone-token-odd-0123456789abcdef0123456789'); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'an unknown platform was accepted: %', e; end if;
+  reset role; end $$;
+select 'push: only the server can list tokens or switch them off, and odd platforms are refused' as test, true as ok;
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','', true); perform set_config('request.jwt.claims','{}', true);
+  set local role anon;
+  begin perform push_register('android', 'phone-token-anon-0123456789abcdef0123456789'); e := 'allowed'; exception when others then e := sqlstate; end;
+  reset role;
+  if e not in ('42501', '42883') then raise exception 'a visitor could register a token: %', e; end if; end $$;
+select 'push: a visitor who is not signed in cannot register a token' as test, (select count(*) = 0 from push_tokens where token like 'phone-token-anon%') as ok;
+do $$ begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  perform push_register('android', 'phone-token-A-0123456789abcdef0123456789');   -- a shared phone signs in as someone else
+  reset role; end $$;
+select 'push: a shared phone follows whoever signed in last' as test,
+  (select count(*) = 1 from push_tokens where token = 'phone-token-A-0123456789abcdef0123456789' and profile_id = '00000000-0000-0000-0000-0000000000b1')
+  and (select count(*) = 1 from push_tokens where profile_id = '00000000-0000-0000-0000-0000000000a2') as ok;
+do $$ declare n int; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  n := push_forget('phone-token-A-0123456789abcdef0123456789');   -- not theirs any more: nothing happens
+  if n <> 0 then raise exception 'someone forgot another person''s token'; end if;
+  n := push_forget('phone-token-A-ios-0123456789abcdef01234567');
+  if n <> 1 then raise exception 'own token was not forgotten'; end if;
+  reset role; end $$;
+select 'push: signing out forgets only your own token' as test,
+  (select count(*) = 1 from push_tokens) and (select profile_id = '00000000-0000-0000-0000-0000000000b1' from push_tokens limit 1) as ok;
+do $$ declare c int; begin
+  set local role service_role;
+  select count(*) into c from push_targets(array['00000000-0000-0000-0000-0000000000b1'::uuid, '00000000-0000-0000-0000-0000000000a2'::uuid]);
+  if c <> 1 then raise exception 'push_targets listed % tokens, expected 1', c; end if;
+  if push_disable(array['phone-token-A-0123456789abcdef0123456789']) <> 1 then raise exception 'push_disable did not switch the token off'; end if;
+  select count(*) into c from push_targets(array['00000000-0000-0000-0000-0000000000b1'::uuid]);
+  if c <> 0 then raise exception 'a dead token is still listed'; end if;
+  reset role; end $$;
+select 'push: the server lists active tokens and switches dead ones off' as test, (select count(*) = 1 from push_tokens where not active) as ok;
+select 'push: task alerts now say who each person is, so the phone can be told too' as test,
+  (select bool_and(p ? 'profile_id') from jsonb_array_elements(task_alerts_pending()) p) is distinct from false as ok;

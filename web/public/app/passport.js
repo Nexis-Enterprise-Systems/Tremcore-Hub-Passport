@@ -3,6 +3,8 @@
 // view-only user who calls the API directly still cannot change anything.
 (function () {
   'use strict';
+  // Native bridge (native.js): the same code runs on the website and inside the phone app; this says which, and gives the website address for server calls.
+  const TCN = () => window.TCNative;
 
   const ST = {
     red: { label: 'Overdue', rank: 0 }, missing: { label: 'No date', rank: 1 },
@@ -204,7 +206,8 @@
         ik ? icon(ik) : null, h('strong', {}, label), h('span', { class: 'muted small' }, sub), locked ? h('span', { class: 'tag add' }, 'Add') : null);
       const tt = extraOf('toolbox_talks'), ss = extraOf('staff_signin'), pg = extraOf('posters');
       // Add-on promo cards: bold gold, so the two paid extras are not overlooked (only for Self-Managed accounts that do not have them yet)
-      const isL1 = !company || (company.level || 1) === 1;
+      // The phone app sells nothing (Apple and Google store rules): add-ons are bought on the website, so the cards are not shown there.
+      const isL1 = (!company || (company.level || 1) === 1) && !TCN().native;
       // Add-on cards, 2 across: icon with a lock until bought, price a month, Buy Now. Reviews and Poster Generator are announced only (Coming soon, nothing to buy).
       const aoc = (o) => h('button', { class: 'aoc' + (o.soon ? ' soon' : '') + (o.owned ? ' owned' : ''), type: 'button', [o.soon ? 'data-soon' : 'data-promo']: o.code, onclick: o.go },
         h('span', { class: 'aoc-i', 'aria-hidden': 'true' }, 'i'),
@@ -603,9 +606,9 @@
       await ctx.busy(btn, async () => {
         try {
           const { data: { session } } = await sb.auth.getSession();
-          const r = await fetch('/api/checkout-extra', { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ code, interval: interval === 'year' ? 'year' : 'month' }) });
+          const r = await fetch(TCN().api('/api/checkout-extra'), { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ code, interval: interval === 'year' ? 'year' : 'month' }) });
           const j = await r.json().catch(() => ({}));
-          if (r.ok && j.url) { location.href = j.url; return; }
+          if (r.ok && j.url) { if (TCN().native) { await TCN().openExternal(j.url); return; } location.href = j.url; return; }
           ctx.message(box, 'err', j.error || 'Sorry, we could not start the payment. Please try again, or contact Tremcore.');
         } catch { ctx.message(box, 'err', 'Sorry, we could not start the payment. Please try again, or contact Tremcore.'); }
       });
@@ -657,12 +660,12 @@
         h('p', { class: 'muted center', id: 'poster-loading' }, 'Opening the Poster Generator\u2026')));
       try {
         const { data: { session } } = await sb.auth.getSession();
-        const r = await fetch('/api/addon-ticket', { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'posters' }) });
+        const r = await fetch(TCN().api('/api/addon-ticket'), { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'posters' }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.url) return ctx.message(box, 'err', j.error || 'Sorry, we could not open the Poster Generator. Please try again.');
         let saved = null; try { saved = JSON.parse(localStorage.getItem('tc-poster-' + (company && company.id)) || 'null'); } catch (e) { saved = null; }
         const f = h('iframe', { class: 'posterframe', id: 'poster-frame', title: 'Poster Generator', sandbox: 'allow-scripts allow-downloads allow-modals allow-popups', referrerpolicy: 'no-referrer',
-          name: JSON.stringify({ state: saved, brand: { name: (company && company.name) || '' } }), src: j.url });
+          name: JSON.stringify({ state: saved, brand: { name: (company && company.name) || '' } }), src: TCN().api(j.url) });
         posterFrame = f;
         const ld = document.getElementById('poster-loading'); if (ld) ld.remove();
         box.appendChild(f);
@@ -690,10 +693,11 @@
           ? h('div', { class: 'msg ok', role: 'status' }, 'This add-on is active on your account.')
           : state === 'confirming' ? null : [h('p', { class: 'big goldbox' }, priceText(e)),
             e.charged_per === 'site' ? h('p', { class: 'muted' }, 'This is charged for each site. You have ' + sites + (sites === 1 ? ' site' : ' sites') + ': ' + sites + ' × ' + money(e.price_pence) + ' = ' + money(total) + ' + VAT per month, or ' + money(yearlyPence(e) * qty) + ' + VAT for 12 months paid upfront.') : null,
-            isHead && ((company && company.level) || 1) === 1 ? h('fieldset', { class: 'payway', id: 'extra-way' }, h('legend', {}, 'How would you like to pay?'),
+            isHead && ((company && company.level) || 1) === 1 && !TCN().native ? h('fieldset', { class: 'payway', id: 'extra-way' }, h('legend', {}, 'How would you like to pay?'),
               h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'extra-way', value: 'year', checked: true }), h('span', {}, h('strong', {}, 'Yearly upfront'), ' ' + money(yearlyPence(e) * qty) + ' + VAT a year \u00b7 save 15%')),
               h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'extra-way', value: 'month' }), h('span', {}, h('strong', {}, 'Monthly'), ' ' + money(total) + ' + VAT a month'))) : null,
-            isHead && ((company && company.level) || 1) === 1
+            TCN().native && ((company && company.level) || 1) === 1 ? h('p', { class: 'muted', id: 'extra-native' }, 'Add-ons are added from your account on the Tremcore website, and then appear here.')
+            : isHead && ((company && company.level) || 1) === 1
               ? [h('button', { class: 'btn', id: 'extra-add', type: 'button', onclick: (ev) => { const w = document.querySelector('input[name=extra-way]:checked'); startExtraPayment(code, ev.target, box, w && w.value); } }, 'Add ' + e.name + ' · pay now'),
                 h('p', { class: 'muted small' }, 'You will be taken to our secure payment page. The add-on starts as soon as your payment is confirmed. Monthly add-ons are added to your monthly subscription; a yearly add-on is one payment for 12 months.'),
                 h('p', { class: 'muted small', id: 'extra-terms' }, 'Add-ons run on a 12-month rolling contract: it renews for a further 12 months unless you request cancellation at least 30 days before the renewal date.')]
@@ -821,7 +825,7 @@
     }
 
     // ---------- Staff Clock In / Out: the QR code, who is on site now, and the attendance record ----------
-    const clockUrl = (token) => location.origin + '/clock/' + token;
+    const clockUrl = (token) => TCN().origin() + '/clock/' + token;
     const londonTime = (iso) => iso ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }).format(new Date(iso)) : '';
     const londonDay = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }).format(new Date(iso));
     const hoursText = (a, b) => { const m = Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000)); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min'; };
@@ -983,7 +987,7 @@
         svg('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg('path', { d })),
         h('span', { class: 'setlabel' }, label), h('span', { class: 'setchev', 'aria-hidden': 'true' }, '\u203A'));
       shell('settings', h('div', { class: 'card' }, h('h1', {}, 'Settings'), ...heading(note), box), h('div', { class: 'setmenu' }, ...PARTS.map(row),
-          h('button', { class: 'setrow', type: 'button', id: 'set-logout', onclick: async () => { try { await sb.auth.signOut(); } finally { window.location.reload(); } } },
+          h('button', { class: 'setrow', type: 'button', id: 'set-logout', onclick: async () => { try { await TCN().pushForget(sb); } catch (e) { /* ignore */ } try { await sb.auth.signOut(); } finally { window.location.reload(); } } },
             svg('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg('path', { d: 'M9 4H5v16h4 M16 8l4 4-4 4 M20 12H9' })),
             h('span', { class: 'setlabel' }, 'Log Out'))),
         h('div', { class: 'setfoot' }, h('img', { src: '/img/logo-full.png', alt: 'Tremcore', width: 150 }), h('p', { class: 'muted small' }, 'The smarter way to stay compliant')));
@@ -1051,9 +1055,11 @@
 
       // Certificates and documents: private storage, opened through a short-lived link.
       const openDoc = async (d) => {
-        const w = window.open('about:blank', '_blank');
+        // On the website a tab is opened first (pop-up rules); the phone app hands the link to the phone's browser once it has it.
+        const w = TCN().native ? null : window.open('about:blank', '_blank');
         const s = await sb.storage.from('documents').createSignedUrl(d.storage_path, 120);
         if (s.error || !s.data) { if (w) w.close(); return message(msg, 'err', 'Sorry, that document could not be opened.'); }
+        if (TCN().native) { if (!(await TCN().openExternal(s.data.signedUrl))) message(msg, 'err', 'Sorry, that document could not be opened.'); return; }
         if (w) { w.opener = null; w.location.href = s.data.signedUrl; } else message(msg, 'err', 'Please allow pop-ups for this site, then try again.');
       };
       const delDoc = async (d) => {
@@ -1070,7 +1076,7 @@
         let reply = null, status = 0;
         try {
           const tok = (await sb.auth.getSession()).data.session.access_token;
-          const r = await fetch('/api/read-document', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: docId }) });
+          const r = await fetch(TCN().api('/api/read-document'), { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: docId }) });
           status = r.status; reply = await r.json().catch(() => ({}));
         } catch (e) { reply = null; }
         const lead = intro ? intro + ' ' : '';

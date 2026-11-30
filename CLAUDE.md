@@ -62,10 +62,12 @@ Invite-only, never advertised, free to the landlord. Tremcore sets one **fixed p
 - Record each decision or finished piece in `docs/DECISIONS.md`.
 - Plain, friendly English for Aaron; he is not a developer. Say what changed and what he needs to do, no jargon.
 
-## Native app (to build — not started)
-Aaron wants a **native phone app** (iPhone and Android, for the app stores) as well as the web app. Today the client app is an installable web app (PWA: `manifest.webmanifest` and `sw.js`); there is no native app yet.
-- Planned store name "Tremcore Passport" with the gold T-in-circle logo (placeholder); Apple Developer and Google Play accounts are needed.
-- It must be **one system**: the native app uses the same Supabase database, sign-in, 2FA, row-level security, Stripe billing and server endpoints as the web app. No separate rules, and no shortcut that skips the database permissions.
-- No secrets in the app. The service role key and the Stripe secret key never go into it. Payments for subscriptions and add-ons need checking against Apple and Google's in-app purchase rules before building anything.
-- It needs the same Level 1 / Level 2 rules, the traffic light, and the look of the app prototype. Push notifications for reminders are a main reason to go native.
-- The way to build it (wrapping the existing web app versus a fully native build) is **not decided**. Before starting, write a short plan in `docs/` for Aaron to approve, covering the option, the cost, and what it means for the no-build web app. The native project will likely need package downloads, so it should live in its own folder (for example `native/`) and not change how `web/` is built.
+## Native app (built 30 Nov 2026, not yet in the stores)
+The phone app is the web app wrapped with Capacitor, in `native/` (own npm packages; `web/` stays build-free). Plan, reasons, costs and Aaron's to-do list: `docs/NATIVE-APP-PLAN.md`.
+
+* One system: it copies `web/public/app` in at build time and uses the same Supabase sign-in, 2FA, row-level security, server endpoints and (on the server) Stripe. `web/public/app/native.js` is the bridge; app code asks `TCN().native`.
+* The phone app sells nothing (Apple / Google rules): no sign-up, add-on cards, Pay now or Buy Now in native mode; unpaid accounts are told to finish on the website. Do not add purchases to the app without checking the store rules.
+* Push notifications: reminders and task alerts also go to phones (migration 0047 `push_tokens`; `web/push.js`; Firebase for Android, Apple APNs for iPhone; both optional server settings in `.env.example`).
+* The server allows cross-origin calls only from the app's own origins (`capacitor://localhost`, `https://localhost`).
+* Builds run on GitHub Actions (`.github/workflows/native.yml`): Android APK on every push to `setup`/`live`; signed store builds once the secrets exist. Aaron's Mac cannot run a current Xcode. Store name "Tremcore Passport", id `co.uk.tremcore.passport`; Apple Developer and Google Play accounts still needed.
+* Keep bumping `sw.js` for the web; raise the store version numbers in `native/` for every store upload.
