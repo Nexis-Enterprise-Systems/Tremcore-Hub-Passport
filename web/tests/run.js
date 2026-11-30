@@ -18,6 +18,8 @@ process.env.EMAIL_API_KEY = 'mail-key-MUST-NOT-LEAK';
 process.env.REMINDER_SECRET = 'reminder-secret-for-tests';
 process.env.EMAIL_FROM = 'Tremcore <info@tremcore.co.uk>';
 process.env.EMAIL_API_BASE = 'https://mail.test';
+process.env.APP_STORE_URL = 'https://apps.apple.com/gb/app/tremcore-passport/id000';
+process.env.PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=co.uk.tremcore.passport';
 const server = require('../server.js');
 const mockJs = fs.readFileSync(path.join(__dirname, 'mock-supabase.js'), 'utf8');
 
@@ -56,7 +58,7 @@ const USERS = {
 
   // --- server checks ---
   const cfg = await (await fetch(base + '/config.json')).json();
-  check('config exposes only the public URL and anon key', cfg.url === process.env.SUPABASE_URL && cfg.anonKey === 'anon-public-key' && Object.keys(cfg).length === 2);
+  check('config exposes only the public URL, anon key and the app store links', cfg.url === process.env.SUPABASE_URL && cfg.anonKey === 'anon-public-key' && cfg.appStore === process.env.APP_STORE_URL && cfg.playStore === process.env.PLAY_STORE_URL && Object.keys(cfg).length === 4);
   const everything = await Promise.all(['/', '/app/', '/app/app.js', '/site.js', '/contact/', '/config.json'].map(async (p) => (await fetch(base + p)).text()));
   check('service-role secret never appears in anything served', !everything.join('').includes('SERVICE-SECRET'));
   const trav = await fetch(base + '/..%2fserver.js'); check('path traversal is blocked', trav.status === 403 || trav.status === 404);
@@ -509,6 +511,7 @@ const USERS = {
     mailCalls.length = 0; const ew = evt('checkout.session.completed', { payment_status: 'paid', client_reference_id: 'co-1', customer: 'cus_1', subscription: 'sub_1' }, 'evt_welcome');
     rr = await hook(ew, sign(ew));
     check('welcome email: the first payment sends one welcome and receipt to the customer', rr.status === 200 && mailCalls.length === 1 && mailCalls[0].body.to[0] === 'pat@acme.example' && /Welcome|Payment received/.test(mailCalls[0].body.subject) && mailCalls[0].body.text.includes('Hi Pat,') && mailCalls[0].body.reply_to === 'info@tremcore.co.uk');
+    check('welcome email: it tells them to get the phone app, with the store links', mailCalls[0].body.text.includes('iPhone ' + process.env.APP_STORE_URL) && mailCalls[0].body.text.includes('Android ' + process.env.PLAY_STORE_URL) && mailCalls[0].body.html.includes('apps.apple.com'));
     mailCalls.length = 0; const rn = evt('invoice.paid', { customer: 'cus_1', subscription: 'sub_1' }, 'evt_renew'); rr = await hook(rn, sign(rn));
     check('welcome email: later renewals send no welcome', mailCalls.length === 0);
     mailCalls.length = 0; const fl = evt('invoice.payment_failed', { customer: 'cus_1', subscription: 'sub_1' }, 'evt_fail2'); rr = await hook(fl, sign(fl));
@@ -1215,8 +1218,17 @@ const USERS = {
     await t.ctx.close();
     t = await newPage(null); await t.page.goto(base + '/app/?welcome=1'); await t.page.waitForSelector('#welcome');
     check('pay first: coming back from Stripe says the payment is received and the email still needs confirming', (await t.page.locator('#welcome').innerText()).includes('Payment received') && (await t.page.locator('#welcome').innerText()).includes('confirm your address'));
+    check('get the app: the welcome page hands over to the phone app with both store buttons on a desktop, and no "open the app" link there', (await t.page.locator('#get-the-app h2').innerText()) === 'Get the app' && (await t.page.getAttribute('#get-ios', 'href')) === process.env.APP_STORE_URL && (await t.page.getAttribute('#get-android', 'href')) === process.env.PLAY_STORE_URL && (await t.page.locator('#open-app').count()) === 0 && (await t.page.locator('#get-soon').count()) === 0);
+    await t.ctx.close();
+    { const ph = await browser.newContext({ viewport: { width: 390, height: 800 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36' });
+      const pp = await ph.newPage(); await pp.route('**/cdn.jsdelivr.net/**', (route) => route.fulfill({ contentType: 'text/javascript', body: mockJs })); await pp.addInitScript((u) => { window.__mock = { users: JSON.parse(JSON.stringify(u)) }; }, USERS);
+      await pp.goto(base + '/app/?welcome=1'); await pp.waitForSelector('#get-the-app');
+      check('get the app: on an Android phone only the Google Play button shows, plus "Open the app" for a phone that already has it', (await pp.locator('#get-android').count()) === 1 && (await pp.locator('#get-ios').count()) === 0 && (await pp.getAttribute('#open-app', 'href')) === 'co.uk.tremcore.passport://app');
+      await ph.close(); }
+    t = await newPage(null);
     await t.page.goto(base + '/app/?welcome=0'); await t.page.waitForSelector('#welcome');
     check('pay first: backing out of Stripe says nothing was charged and nothing opens until paid', (await t.page.locator('#welcome').innerText()).includes('not been charged') && (await t.page.locator('#welcome').innerText()).includes('nothing opens until you pay'));
+    check('get the app: not offered to someone who has not paid', (await t.page.locator('#get-the-app').count()) === 0);
     await t.ctx.close();
     t = await newPage(() => { window.__mock.signupOpen = true; });
     await t.page.goto(base + '/app/?signup=1'); await t.page.waitForSelector('#su-email');

@@ -361,3 +361,9 @@
 - Server: cross-origin calls are allowed from the app's own origins only (`capacitor://localhost`, `https://localhost`), for the `/api/...` and `/config.json` calls; the add-on pages may be framed by the app.
 - Builds happen on GitHub (`.github/workflows/native.yml`): Android APK on every push to `setup`/`live`; signed store builds once the secrets are set. Aaron's Mac cannot run a current Xcode.
 - The test Supabase project ("TREMCORE Test") was found to be missing migrations 0032-0046 (live has them all); they must be run before 0047.
+
+## "Get the app" hand-off after sign-up (30 Nov 2026)
+- Sign-up and payment stay on the website (store rules). After a successful payment the welcome page (`/app/?welcome=1`) now ends with a "Get the app" section: App Store / Google Play buttons (only the right one on a phone), and an "Open the app" link (`co.uk.tremcore.passport://app`) for a phone that already has it. Not shown after a cancelled payment, and never inside the app itself.
+- The welcome email carries the same store links. Until the apps are published both say "coming soon" and point to `/app/` on the phone.
+- The links are two server settings, `APP_STORE_URL` and `PLAY_STORE_URL` (Railway), served to the browser through `/config.json`. Aaron fills them in once the store listings exist; nothing else changes.
+- The native projects register the `co.uk.tremcore.passport` link scheme (Android manifest and iOS Info.plist) so the "Open the app" link works. Web checks: 743.

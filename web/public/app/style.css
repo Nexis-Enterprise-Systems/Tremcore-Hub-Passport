@@ -65,6 +65,12 @@ body.hub{padding:0 0 60px}
 .hubuser{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .hubuser-row{display:flex;align-items:center;gap:8px}
 .hubmain{padding:18px 16px 0;min-width:0}
+/* "Get the app" hand-off after sign-up */
+.getapp { margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(212,175,55,.35); }
+.getapp h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.getapp .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.getapp .storebtn { text-decoration: none; text-align: center; }
+
 @media (min-width:960px){
   body.hub main{display:grid;grid-template-columns:260px minmax(0,1fr);align-items:start}
   .hubbar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;border-bottom:0;border-right:1px solid var(--line)}

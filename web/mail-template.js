@@ -78,11 +78,19 @@ function simpleMail(title, paras, siteUrl, why, subject) {
   return { subject: subject || title, text, html: shell({ title, bodyHtml, siteUrl, why }) };
 }
 
+// The "get the app" line for emails: store links once the phone app is published, "coming soon" until then.
+function getTheApp(links, siteUrl) {
+  const a = links && links.appStore, g = links && links.playStore;
+  if (a || g) return 'Get the Tremcore Passport app on your phone, with reminders as notifications: ' + [a ? 'iPhone ' + a : '', g ? 'Android ' + g : ''].filter(Boolean).join(' or ') + '. Sign in with the same email and password.';
+  return 'The Tremcore Passport phone app is coming to the App Store and Google Play soon. Until then, sign in at ' + siteUrl + '/app/ on your phone and add it to your home screen.';
+}
+
 // Sent once, after the first successful payment.
-function welcomeReceipt(person, siteUrl) {
+function welcomeReceipt(person, siteUrl, links) {
   const first = firstName(person.name), hi = first ? 'Hi ' + first + ',' : 'Hi,';
   const paras = [hi, 'Thank you. We have received your payment and your Tremcore Passport account is now active' + (person.company ? ' for ' + person.company : '') + '.',
     'You can sign in at ' + siteUrl + '/app/ to add your sites and compliance records. Stripe will email you a separate receipt for this payment, and you can see your plan in the app under Your account.',
+    getTheApp(links, siteUrl),
     'If you have any questions, just reply to this email and one of the team will be in touch.'];
   return simpleMail('Welcome to the Tremcore Passport', paras, siteUrl, 'You are receiving this email because you signed up for the Tremcore Passport.', 'Welcome to the Tremcore Passport. Payment received');
 }

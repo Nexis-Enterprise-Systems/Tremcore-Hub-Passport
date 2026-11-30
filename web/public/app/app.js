@@ -16,6 +16,7 @@
   let finishingSignup = false;   // stops the sign-up step running twice at once
   let suppressSignedOut = false; // true while we sign out on purpose and show our own message afterwards
   let wantEnroll = false;   // true when an optional user chose "Set up 2FA"
+  let appLinks = { appStore: '', playStore: '' };   // store links for the phone app (from the server; empty until it is published)
 
   // Capital letter at the start of every word (after a space, hyphen or apostrophe); other letters are left as typed. The database does the same on save.
   const titleCase = (t) => String(t || '').replace(/(^|[\s\-'])([a-z])/g, (m, a, b) => a + b.toUpperCase());
@@ -563,7 +564,22 @@
         : h('p', {}, 'You have not been charged. Your sign-up is saved but nothing opens until you pay. Open the link we emailed you to confirm your address, sign in, and you will be taken to the payment step.'),
       h('p', { class: 'muted' }, 'You will be asked to set up 2FA with an authenticator app the first time you sign in. Nothing arrived? Check your spam folder.'),
       email ? resendButton(email) : null,
-      h('button', { class: 'btn', onclick: () => viewLogin() }, 'Go to sign in')));
+      h('button', { class: 'btn', onclick: () => viewLogin() }, 'Go to sign in'),
+      paid ? getTheApp() : null));
+  }
+
+  // After sign-up: the hand-off to the phone app. Store buttons once it is published ("coming soon" until then), and an
+  // "open the app" link for a phone that already has it. Not shown inside the app itself.
+  function getTheApp() {
+    if (TCN().native) return null;
+    const ua = navigator.userAgent || '', onIos = /iPhone|iPad|iPod/i.test(ua), onAndroid = /Android/i.test(ua), onPhone = onIos || onAndroid;
+    const store = (href, id, label) => h('a', { class: 'btn ghost storebtn', id, href, target: '_blank', rel: 'noopener' }, label);
+    const buttons = [appLinks.appStore && (!onPhone || onIos) ? store(appLinks.appStore, 'get-ios', 'Download on the App Store') : null,
+                     appLinks.playStore && (!onPhone || onAndroid) ? store(appLinks.playStore, 'get-android', 'Get it on Google Play') : null].filter(Boolean);
+    return h('div', { class: 'getapp', id: 'get-the-app' }, h('h2', {}, 'Get the app'),
+      h('p', { class: 'muted' }, 'The Tremcore Passport app for iPhone and Android gives you your reminders as notifications and your passport in your pocket. Sign in with the same email and password.'),
+      buttons.length ? h('div', { class: 'row' }, ...buttons) : h('p', { class: 'muted', id: 'get-soon' }, 'Coming soon to the App Store and Google Play. Until then, sign in here on your phone and add this page to your home screen.'),
+      onPhone ? h('p', { class: 'muted small' }, 'Already installed? ', h('a', { id: 'open-app', href: 'co.uk.tremcore.passport://app' }, 'Open the app')) : null);
   }
 
   function viewCheckEmail(email, extra) {
@@ -661,6 +677,7 @@
       const ok = (a, max) => Array.isArray(a) && a.length === 2 && a.every((n) => Number.isInteger(n) && n >= 100 && n <= max);
       if (ok(pr.monthly, 100000) && ok(pr.annual, 1000000)) { PRICE.monthly = pr.monthly.slice(); PRICE.annual = pr.annual.slice(); }
     } catch (e) { /* keep the built-in prices */ }
+    appLinks = { appStore: String(cfg.appStore || ''), playStore: String(cfg.playStore || '') };
     sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     // Never call Supabase directly inside this callback (it can deadlock); hand off to the next tick.
     sb.auth.onAuthStateChange((event) => {

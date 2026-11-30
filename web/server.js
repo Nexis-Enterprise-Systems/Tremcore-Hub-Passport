@@ -205,6 +205,8 @@ async function handleSendLaunch(req, res) {
 // ---- Daily certificate reminders. The database says who needs an email today (and never repeats one); this sends them and then records them.
 // Runs once a day by itself when REMINDERS_ON=1 is set (live only), and can be started by hand with the secret in REMINDER_SECRET.
 const SITE_URL = (process.env.SITE_URL || 'https://www.tremcore.co.uk').replace(/\/+$/, '');
+// Where the phone app can be downloaded, once it is in the stores (empty until then: the pages say "coming soon").
+const APP_LINKS = { appStore: String(process.env.APP_STORE_URL || '').trim(), playStore: String(process.env.PLAY_STORE_URL || '').trim() };
 // The phone app (native/) runs from these origins and calls this server from there. Nobody else gets cross-origin access.
 const APP_ORIGINS = new Set(['capacitor://localhost', 'https://localhost']);
 // Phone app: after the emails, the same people get a notification on their phones (never instead of the email, and never
@@ -926,7 +928,7 @@ async function webhookEmails(act, ev, req) {
       body: JSON.stringify({ from: EMAIL_FROM, to: [to], reply_to: COMPANY.email, subject: mail.subject, text: mail.text, html: mail.html }), signal: AbortSignal.timeout(8000) });
     if (!er.ok) console.error('webhook email failed', er.status);
   };
-  if (first) { if (c.contact_email) await send1(c.contact_email, welcomeReceipt(person, site)); return; }
+  if (first) { if (c.contact_email) await send1(c.contact_email, welcomeReceipt(person, site, APP_LINKS)); return; }
   if (c.contact_email) await send1(c.contact_email, paymentFailed(person, site, false));
   await send1(COMPANY.email, paymentFailed(person, site, true));
 }
@@ -1027,7 +1029,7 @@ const server = http.createServer((req, res) => {
   if (pathname === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
   if (pathname === '/api/version') return send(res, 200, JSON.stringify({ v: BUILD_ID }), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   if (pathname === '/config.json') {
-    return send(res, 200, JSON.stringify({ url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY }),
+    return send(res, 200, JSON.stringify({ url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, appStore: APP_LINKS.appStore, playStore: APP_LINKS.playStore }),
       { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   }
 

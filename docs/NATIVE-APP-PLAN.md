@@ -47,6 +47,9 @@ The web app stays exactly as it is: no build step, no npm packages in `web/`. Th
 - Level 1 / Level 2 rules, the traffic light and the look are the web app's own, because it is the web app.
 - Updates: app code changes reach phones with the next store release (the web app updates instantly). Keep bumping `sw.js` for the web as before; the store version number lives in `native/android/app/build.gradle` and `native/ios/App/App.xcodeproj` and must go up on every store upload.
 
+## Hand-off from the website (built 30 Nov 2026)
+After paying, the welcome page and the welcome email offer the phone app: store buttons once `APP_STORE_URL` and `PLAY_STORE_URL` are set in Railway, "coming soon" until then, and an "Open the app" link for phones that already have it.
+
 ## Not done yet / later
 
 - Store listings (screenshots, description, privacy answers) and the first uploads, once the accounts exist.

@@ -51,5 +51,16 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>co.uk.tremcore.passport</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>co.uk.tremcore.passport</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
