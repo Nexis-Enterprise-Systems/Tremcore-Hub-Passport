@@ -18,7 +18,7 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const ANTHROPIC_API = (process.env.ANTHROPIC_API_BASE || 'https://api.anthropic.com').replace(/\/+$/, '');
 const ANTHROPIC_WORKSPACE_ID = process.env.ANTHROPIC_WORKSPACE_ID || '';   // only needed when the key is not tied to one workspace
-const READ_MODEL = process.env.READ_MODEL || 'claude-sonnet-5-5';
+const READ_MODEL = process.env.READ_MODEL || 'claude-opus-5';   // the Claude model that reads certificates (the old default 'claude-sonnet-5-5' was not a real model name)
 const STRIPE_API = (process.env.STRIPE_API_BASE || 'https://api.stripe.com').replace(/\/+$/, '');
 const STRIPE_METHODS = (process.env.STRIPE_PAYMENT_METHODS || '').split(',').map((x) => x.trim()).filter(Boolean);   // normally empty: Stripe uses the methods switched on in its Dashboard
 const EMAIL_API_KEY = process.env.EMAIL_API_KEY || '';
@@ -671,7 +671,13 @@ async function handleReadDocument(req, res) {
     const ar = await fetch(ANTHROPIC_API + '/v1/messages', { method: 'POST',
       headers: Object.assign({ 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, ANTHROPIC_WORKSPACE_ID ? { 'anthropic-workspace-id': ANTHROPIC_WORKSPACE_ID } : {}),
       body: JSON.stringify({ model: READ_MODEL, max_tokens: 600, messages: [{ role: 'user', content: [block, { type: 'text', text: READ_PROMPT(title.replace(/"/g, "'"), new Date().toISOString().slice(0, 10)) }] }] }), signal: AbortSignal.timeout(45000) });
-    if (!ar.ok) { const ej = await ar.json().catch(() => ({})); console.error('read-document: Anthropic refused', ar.status, (ej && ej.error && (ej.error.type + ': ' + ej.error.message) || '').slice(0, 200), 'model=' + READ_MODEL); return out(502, { error: 'Sorry, we could not read that document just now. Please type the details in.' }); }
+    if (!ar.ok) {
+      const ej = await ar.json().catch(() => ({})); const why = (ej && ej.error && (ej.error.type + ': ' + ej.error.message)) || '';
+      console.error('read-document: Anthropic refused', ar.status, why.slice(0, 200), 'model=' + READ_MODEL);
+      // A set-up problem (wrong key, missing workspace, unknown model) is Tremcore's to fix, so say so instead of blaming the document.
+      if (ar.status === 401 || ar.status === 403 || /workspace|not_found_error|model/i.test(why)) return out(503, { error: 'Automatic reading is not set up correctly on the server (Tremcore has been told). Please type the details in for now.' });
+      return out(502, { error: 'Sorry, we could not read that document just now. Please type the details in.' });
+    }
     const aj = await ar.json().catch(() => ({}));
     const text = (aj.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
     const jm = /\{[\s\S]*\}/.exec(text); let parsed = null; try { parsed = jm ? JSON.parse(jm[0]) : null; } catch { parsed = null; }

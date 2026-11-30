@@ -367,3 +367,8 @@
 - The welcome email carries the same store links. Until the apps are published both say "coming soon" and point to `/app/` on the phone.
 - The links are two server settings, `APP_STORE_URL` and `PLAY_STORE_URL` (Railway), served to the browser through `/config.json`. Aaron fills them in once the store listings exist; nothing else changes.
 - The native projects register the `co.uk.tremcore.passport` link scheme (Android manifest and iOS Info.plist) so the "Open the app" link works. Web checks: 743.
+
+## Reading certificates: live site was failing (fixed 30 Nov 2026)
+- Every document read on the live site had failed since 26 Nov: the Anthropic key in Railway is an organisation-wide key, and Anthropic now insists such requests name a workspace. The server already supports `ANTHROPIC_WORKSPACE_ID`; it was never set. Aaron to add it in Railway (Live environment) from the Anthropic Console (Settings > Workspaces; the ID starts `wrkspc_`), or replace the key with one made inside a workspace.
+- The default model name in the code (`claude-sonnet-5-5`) was not a real model and would have failed next. Default is now `claude-opus-5` (`READ_MODEL` still overrides).
+- Set-up problems (wrong key, missing workspace, unknown model) now give the person a message saying Tremcore has to fix the server, instead of implying the document was unreadable. 3 new web checks.
