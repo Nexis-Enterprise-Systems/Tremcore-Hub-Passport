@@ -61,6 +61,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: native/package-lock.json }
+      - name: Use a current Xcode (Apple refuses uploads built with an old iOS SDK)
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app && xcodebuild -version
       - name: Install
         run: cd native && npm ci
       - name: Bundle the web app
