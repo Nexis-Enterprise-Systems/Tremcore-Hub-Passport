@@ -1899,11 +1899,19 @@ const USERS = {
     check('staff: each site has its own list', (await t.page.locator('[data-staff]').count()) === 0);
     await t.ctx.close();
 
-    // 0048: add-ons only, no passport
-    t = await newPage(appSeed, { owned: true, rights: { can_edit: true, can_manage: true, can_edit_compliance: false, can_manage_compliance: false, has_passport: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#addons-home');
-    check('add-ons only: the menu has Home and Settings only, the home page shows the add-ons owned and offers the passport, and there is no compliance ring', (await t.page.locator('.appnav [data-nav]').allInnerTexts()).join() === 'Home,Settings' && (await t.page.locator('#addons-home [data-q]').count()) >= 1 && (await t.page.locator('#passport-upsell a[href^="mailto:"]').count()) === 1 && (await t.page.locator('#view-full').count()) === 0 && (await t.page.locator('.summary').count()) === 0);
-    await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('[data-set=plan]'); await t.page.click('[data-set=plan]'); await t.page.waitForSelector('#plan-name');
-    check('add-ons only: Settings says the plan is add-ons only', (await t.page.locator('#plan-name').innerText()) === 'Add-ons only');
+    // 0048: add-ons only, no passport: Home plus a tab per add-on, cards marked Unlocked, account button, nothing for sale
+    t = await newPage(appSeed, { owned: 'both', rights: { can_edit: true, can_manage: true, can_edit_compliance: false, can_manage_compliance: false, has_passport: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#addons-home');
+    check('add-ons only: the bar is Home plus one tab per add-on owned (no Settings tab, no Compliance), a card per add-on marked Unlocked, an account button, and no bell, ring or upsell', (await t.page.locator('.appnav [data-nav]').allInnerTexts()).join() === 'Home,Talks,Clock In' && (await t.page.locator('[data-addon-card]').count()) === 2 && (await t.page.locator('[data-addon-card=staff_signin]').innerText()).includes('Unlocked') && (await t.page.locator('#home-account').count()) === 1 && (await t.page.locator('#home-bell').count()) === 0 && (await t.page.locator('#passport-upsell').count()) === 0 && (await t.page.locator('#view-full').count()) === 0 && (await t.page.locator('.summary').count()) === 0);
+    await t.page.click('[data-addon-info=staff_signin]'); await t.page.waitForSelector('[data-addon-info-page=staff_signin]');
+    check('add-ons only: the i on a card explains the add-on, says it is unlocked and offers to open it', (await t.page.locator('[data-addon-info-page=staff_signin]').innerText()).includes('unlocked on your account') && (await t.page.locator('#addon-open').count()) === 1);
+    await t.page.click('#addon-open'); await t.page.waitForSelector('#s-name');
+    check('add-ons only: Open goes straight into Staff Clock In / Out', (await t.page.locator('#s-name').count()) === 1);
+    await t.page.click('[data-back]'); await t.page.waitForSelector('#addons-home');
+    await t.page.click('[data-nav=talks]'); await t.page.waitForSelector('[data-back]');
+    check('add-ons only: the Talks tab opens Toolbox Talks', (await t.page.locator('#app').innerText()).includes('Toolbox Talks'));
+    await t.page.click('[data-back]'); await t.page.waitForSelector('#home-account');
+    await t.page.click('#home-account'); await t.page.waitForSelector('[data-set=plan]'); await t.page.click('[data-set=plan]'); await t.page.waitForSelector('#plan-name');
+    check('add-ons only: the account button opens Settings, where the plan says add-ons only', (await t.page.locator('#plan-name').innerText()) === 'Add-ons only');
     check('add-ons only: no errors in the browser console', t.problems.length === 0);
     await t.ctx.close();
     t = await newPage(appSeed, { owned: true, role: 'client_site', rights: { can_edit: false, can_manage: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');

@@ -166,11 +166,14 @@
 
     // ---------- shell: bottom menu on a phone, left-hand menu on a computer ----------
     const TABS = [['home', 'Home'], ['compliance', 'Compliance'], ['tasks', 'Tasks'], ['settings', 'Settings']];
-    const go = (k) => { tab = k; if (k === 'home') viewHome(); else if (k === 'compliance') viewList(); else if (k === 'tasks') viewTasks(); else viewSettings(); };
+    // Add-ons only (no passport): Home plus one tab per add-on owned; Settings is reached from the account button at the top of Home.
+    const ADDON_TABS = [['toolbox_talks', 'talks', 'Talks', 'chat'], ['staff_signin', 'clockin', 'Clock In', 'clock'], ['posters', 'posters', 'Posters', 'poster']];
+    const tabsFor = () => rights.has_passport ? TABS : [['home', 'Home']].concat(ADDON_TABS.filter(([code]) => { const e = extraOf(code); return e && e.owned; }).map(([, k, l, ik]) => [k, l, ik]));
+    const go = (k) => { tab = k; if (k === 'home') viewHome(); else if (k === 'compliance') viewList(); else if (k === 'tasks') viewTasks(); else if (k === 'talks') viewExtra('toolbox_talks'); else if (k === 'clockin') viewClock(); else if (k === 'posters') viewPosters(); else viewSettings(); };
     // The menu sits in a left-hand column; on the home page the add-ons and tools sit in that column too, underneath the menu.
     const shellWith = (cur, side, nodes) => page('dash', h('div', { class: 'appshell appshell-' + cur },
       h('div', { class: 'appleft' },
-        h('nav', { class: 'appnav', 'aria-label': 'Main menu' }, ...TABS.filter(([k]) => rights.has_passport || k === 'home' || k === 'settings').map(([k, l]) => h('button', { type: 'button', class: 'navbtn' + (cur === k ? ' on' : ''), 'data-nav': k, 'aria-current': cur === k ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', {}, l)))),
+        (() => { const ts = tabsFor(); const nav = h('nav', { class: 'appnav', 'aria-label': 'Main menu' }, ...ts.map(([k, l, ik]) => h('button', { type: 'button', class: 'navbtn' + (cur === k ? ' on' : ''), 'data-nav': k, 'aria-current': cur === k ? 'page' : null, onclick: () => go(k) }, icon(ik || k), h('span', {}, l)))); if (ts.length !== 4) nav.style.gridTemplateColumns = 'repeat(' + ts.length + ',1fr)'; return nav; })(),
         ...side),
       h('div', { class: 'appbody view-' + cur }, ...nodes)));
     const shell = (cur, ...nodes) => shellWith(cur, [], nodes);
@@ -246,16 +249,18 @@
       const sideCards = [
         promos.length || soons.length ? h('div', { class: 'card addons' }, h('div', { class: 'titlerow' }, h('h2', {}, 'Add-ons'), h('span', { class: 'muted small' }, 'Unlock extra tools')), h('div', { class: 'promos' }, ...promos, ...soons), bundleCard()) : null
       ].filter(Boolean);
-      if (!rights.has_passport) {   // add-ons only: no compliance, tasks or emergency information
-        const tiles = [tt.owned ? q('toolbox_talks', 'Toolbox Talks', '30+ available', () => viewExtra('toolbox_talks'), false, 'chat') : null,
-          ss.owned ? q('staff_signin', 'Staff Clock In / Out', 'QR code per site', () => viewExtra('staff_signin'), false, 'clock') : null,
-          pg && pg.owned ? q('posters', 'Poster Generator', '17 templates', () => viewExtra('posters'), false, 'poster') : null].filter(Boolean);
+      if (!rights.has_passport) {   // add-ons only: no compliance, tasks, emergency information, bell or selling; one card per add-on owned
+        const BLURB = { toolbox_talks: '30 talks, bespoke talks \u00a31.99 each', staff_signin: 'QR clock-in and attendance log', posters: '17 templates for print & social' };
+        const owned = ADDON_TABS.filter(([code]) => { const e = extraOf(code); return e && e.owned; });
+        // The card opens the add-on; the small "i" (a separate button, so it is not nested inside another) explains it.
+        const card = ([code, k, , ik]) => { const e = extraOf(code); return h('div', { class: 'aoc owned unlocked', role: 'button', tabindex: '0', 'data-addon-card': code, onclick: () => go(k), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(k); } } },
+          h('button', { class: 'aoc-i', type: 'button', 'data-addon-info': code, 'aria-label': 'About ' + e.name, onclick: (ev) => { ev.stopPropagation(); viewAddonInfo(code); } }, 'i'),
+          h('span', { class: 'aoc-ic', 'aria-hidden': 'true' }, icon(ik)), h('strong', { class: 'aoc-name' }, e.name), h('span', { class: 'aoc-blurb' }, BLURB[code] || e.description || ''), h('span', { class: 'aoc-unlocked' }, 'Unlocked')); };
         return shellWith('home', sideCards, [
-          h('div', { class: 'homehead' }, h('img', { class: 'homelogo', src: '/img/logo-full.png', alt: 'Tremcore' }), h('h1', { class: 'sr-only' }, 'Welcome')),
-          h('div', { class: 'card tools', id: 'addons-home' }, ...heading(note), h('h2', {}, 'Your add-ons'),
-            tiles.length ? h('div', { class: 'qtiles' }, ...tiles) : h('p', { class: 'muted' }, 'Your add-ons will appear here as soon as your payment is confirmed.')),
-          h('div', { class: 'card', id: 'passport-upsell' }, h('h2', {}, 'Add the Compliance Passport'),
-            h('p', { class: 'muted' }, 'Every certificate, date and reminder in one place, with tasks and emergency information for each site. Email ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20the%20Compliance%20Passport' }, 'info@tremcore.co.uk'), ' and we will add it to your account.'))]);
+          h('div', { class: 'homehead' }, h('button', { class: 'homeacct', id: 'home-account', type: 'button', 'aria-label': 'Account and settings', onclick: () => viewSettings() }, icon('settings')),
+            h('img', { class: 'homelogo', src: '/img/logo-full.png', alt: 'Tremcore' }), h('h1', { class: 'sr-only' }, 'Welcome'), h('p', { class: 'tagline' }, 'the smarter way to stay compliant')),
+          h('div', { id: 'addons-home', class: 'addonsonly' }, ...heading(note),
+            owned.length ? h('div', { class: 'promos' }, ...owned.map(card)) : h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Your add-ons will appear here as soon as your payment is confirmed.')))]);
       }
       const toolsCard =
         h('div', { class: 'card tools' }, h('h2', {}, 'Quick Access'),
@@ -718,6 +723,14 @@
                 h('p', { class: 'muted small', id: 'extra-terms' }, 'Add-ons run on a 12-month rolling contract: it renews for a further 12 months unless you request cancellation at least 30 days before the renewal date.')]
               : h('p', { class: 'muted' }, 'Ask your head-office user to add this to your account.'), box]));
       onExtra = code;
+    }
+
+    // The "i" on an add-on card: what it is, then open it.
+    function viewAddonInfo(code) {
+      const e = extraOf(code), t = ADDON_TABS.find((x) => x[0] === code);
+      page('form', h('div', { class: 'card form', 'data-addon-info-page': code }, backTo('Back to home'), h('h1', {}, e.name),
+        h('p', {}, e.description), h('p', { class: 'msg ok', role: 'status' }, 'This add-on is unlocked on your account.'),
+        h('button', { class: 'btn', type: 'button', id: 'addon-open', onclick: () => go(t ? t[1] : 'home') }, 'Open ' + e.name)));
     }
 
     // ---------- Staff Clock In / Out: who uses it ----------
