@@ -17,8 +17,8 @@
   const ROLE = { client_super: 'Head office', client_site: 'Site user', tremcore_admin: 'Tremcore administrator', tremcore_staff: 'Tremcore staff' };
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const NAV = [['dashboard', 'Dashboard'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['prices', 'Prices'], ['settings', 'Settings']];
-  const navFor = () => NAV.filter((n) => (n[0] !== 'settings' && n[0] !== 'prices') || (ctx && ctx.req.role_name === 'tremcore_admin'));
+  const NAV = [['dashboard', 'Dashboard'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['packages', 'Packages'], ['prices', 'Prices'], ['settings', 'Settings']];
+  const navFor = () => NAV.filter((n) => !['settings', 'prices', 'packages'].includes(n[0]) || (ctx && ctx.req.role_name === 'tremcore_admin'));
 
   let ctx = null, token = 0;
 
@@ -87,7 +87,7 @@
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Customers', ['clients', 'subscriptions', 'managed', 'renewals']], ['Growth', ['interest', 'offers', 'revenue', 'enquiries']], ['System', ['activity', 'prices', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Customers', ['clients', 'subscriptions', 'managed', 'renewals']], ['Growth', ['interest', 'offers', 'revenue', 'enquiries']], ['System', ['activity', 'packages', 'prices', 'settings']]];
   function chrome(active, ...content) {
     const r = ctx.req;
     document.body.classList.add('hub');
@@ -328,10 +328,13 @@
     addSite.append(sn, sa, sp, h('button', { class: 'btn small', type: 'submit' }, 'Add site'));
     const saved = h('div');
     const pricesCard = await clientPricesCard(c, id);
+    const pkg = c.package_code ? await q(ctx.sb.from('packages').select('code,name').eq('code', c.package_code).maybeSingle()) : null;
     if (my !== token) return;
+    const planText = c.has_passport === false ? 'Add-ons only (no Compliance Passport)' : (c.level === 2 ? 'Managed Compliance' : c.level === 3 ? 'Property & Compliance Managed' : 'Self-Managed') + (pkg ? ' · package: ' + pkg.name : c.package_code ? ' · package: ' + c.package_code : '');
     chrome('clients',
       h('p', {}, h('a', { href: '#/clients' }, '← All clients')),
       h('div', { class: 'titlerow' }, h('h1', {}, c.name), badge('sub-' + c.subscription, SUBS[c.subscription])),
+      h('p', { class: 'muted', id: 'client-plan' }, 'Plan: ' + planText + (c.level > 1 ? '. Tremcore maintains the compliance records; the client runs tasks, emergency information and any add-ons.' : '')),
       c.source === 'self_signup' ? h('div', { class: 'msg ok' }, 'This client signed themselves up online. They are on a trial: contact ' + (c.contact_name || 'them') + (c.contact_email ? ' at ' + c.contact_email : '') + ' to agree the plan, then set the subscription to Active. They chose ' + (c.billing_interval === 'annual' ? 'yearly billing (15% off)' : 'monthly billing') + '.') : null,
       h('section', { class: 'card' }, h('h2', {}, 'Client details'), clientForm(c, async (row, box) => {
         await q(ctx.sb.from('companies').update(row).eq('id', id)); Object.assign(c, row); note(box, 'ok', 'Saved.');
@@ -1077,6 +1080,72 @@
     if (flash && flash.saved) { const o = document.getElementById('prices-out'); if (o) note(o, 'ok', 'Saved. New prices are live for sign-ups and payment pages within a minute.'); }
   }
 
+  // ---------- Packages (administrators only): named bundles with their own price ----------
+  async function pagePackages(my, flash, editing) {
+    chrome('packages', h('h1', {}, 'Packages'), loading());
+    const [rows, extras] = await Promise.all([q(ctx.sb.from('packages').select('*').order('sort').order('name')), q(ctx.sb.from('extras').select('code,name,charged_per,price_pence').eq('active', true).order('code'))]);
+    if (my !== token) return;
+    const pounds = (p) => (p / 100).toFixed(2), toP = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) ? n : null; };
+    const yearly = (p) => Math.round(p * 12 * 0.85 / 10) * 10;
+    const cur = (editing && rows.find((r) => r.code === editing)) || null;
+    const out = h('div', { id: 'pk-out' });
+    const f = {
+      name: text(cur ? cur.name : '', { id: 'pk-name', maxlength: '80', placeholder: 'For example Self-Managed + Clock In / Out' }),
+      code: text(cur ? cur.code : '', { id: 'pk-code', maxlength: '40', placeholder: 'Made from the name if left blank', disabled: cur ? true : null }),
+      desc: h('textarea', { id: 'pk-desc', rows: '2', maxlength: '400' }, cur ? cur.description : ''),
+      passport: h('input', { id: 'pk-passport', type: 'checkbox', checked: cur ? (cur.includes_passport || null) : true }),
+      first: text(cur ? pounds(cur.monthly_first_pence) : '', { id: 'pk-first', inputmode: 'decimal', autocomplete: 'off' }),
+      extra: text(cur ? pounds(cur.monthly_extra_pence) : '0.00', { id: 'pk-extra', inputmode: 'decimal', autocomplete: 'off' }),
+      active: h('input', { id: 'pk-active', type: 'checkbox', checked: cur ? (cur.active || null) : true }),
+      sort: text(cur ? String(cur.sort) : '0', { id: 'pk-sort', inputmode: 'numeric' })
+    };
+    const xBoxes = extras.map((e) => ({ e, box: h('input', { type: 'checkbox', id: 'pk-x-' + e.code, checked: cur && (cur.extras || []).includes(e.code) ? true : null }) }));
+    const yearlyNote = h('p', { class: 'hint', id: 'pk-yearly' });
+    const showYearly = () => { const a = toP(f.first.value), b = toP(f.extra.value); yearlyNote.textContent = a != null ? 'Yearly (15% off): ' + money(yearly(a)) + ' first site' + (b ? ', ' + money(yearly(b)) + ' each extra site' : '') + ', before VAT.' : ''; };
+    f.first.addEventListener('input', showYearly); f.extra.addEventListener('input', showYearly); showYearly();
+    const slug = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const save = h('button', { class: 'btn', type: 'button', id: 'pk-save', onclick: async () => {
+      const code = cur ? cur.code : (f.code.value.trim() ? slug(f.code.value) : slug(f.name.value));
+      const first = toP(f.first.value), extra = toP(f.extra.value), xs = xBoxes.filter((x) => x.box.checked).map((x) => x.e.code);
+      if (!f.name.value.trim()) return note(out, 'err', 'Give the package a name.');
+      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(code)) return note(out, 'err', 'The code must be 2 to 40 letters, numbers or dashes.');
+      if (first == null || first < 100 || first > 100000) return note(out, 'err', 'Enter the monthly price for the first site as pounds, for example 17.00.');
+      if (extra == null || extra < 0 || extra > 100000) return note(out, 'err', 'Enter the monthly price for each extra site as pounds (0 if extra sites are not charged).');
+      if (!f.passport.checked && !xs.length) return note(out, 'err', 'A package must include the Compliance Passport or at least one add-on.');
+      await busy(save, async () => {
+        try { await q(ctx.sb.rpc('set_package', { p_code: code, p_name: titleCase(f.name.value.trim()), p_description: f.desc.value.trim(), p_includes_passport: f.passport.checked, p_extras: xs, p_monthly_first: first, p_monthly_extra: extra, p_active: f.active.checked, p_sort: parseInt(f.sort.value, 10) || 0 })); await pagePackages(++token, { saved: code }); }
+        catch (err) { note(out, 'err', 'Not saved: ' + (/unknown_extra/.test(err.message) ? 'one of the add-ons is not available.' : err.message)); }
+      });
+    } }, cur ? 'Save changes' : 'Add package');
+    const cancel = cur ? h('button', { class: 'btn ghost', type: 'button', id: 'pk-cancel', onclick: () => pagePackages(++token) }, 'Cancel') : null;
+    const includes = (r) => (r.includes_passport ? ['Compliance Passport'] : []).concat((r.extras || []).map((c) => (extras.find((e) => e.code === c) || { name: c }).name)).join(' + ') || '–';
+    const row = (r) => h('tr', { 'data-package': r.code },
+      h('td', {}, h('strong', {}, r.name), h('br'), h('span', { class: 'muted small' }, r.code + (r.description ? ' · ' + r.description : ''))),
+      h('td', {}, includes(r)),
+      h('td', {}, money(r.monthly_first_pence) + (r.monthly_extra_pence ? ' + ' + money(r.monthly_extra_pence) + ' per extra site' : '') + ' a month'),
+      h('td', {}, money(yearly(r.monthly_first_pence)) + (r.monthly_extra_pence ? ' + ' + money(yearly(r.monthly_extra_pence)) + ' per extra site' : '') + ' a year'),
+      h('td', {}, badge(r.active ? 'sub-active' : 'sub-cancelled', r.active ? 'On offer' : 'Switched off')),
+      h('td', {}, h('button', { class: 'btn small ghost', type: 'button', 'data-edit': r.code, onclick: () => pagePackages(++token, null, r.code) }, 'Edit'), ' ',
+        h('button', { class: 'btn small ghost', type: 'button', 'data-delete': r.code, onclick: async () => {
+          if (!window.confirm('Delete the package "' + r.name + '"? A package a client is already on cannot be deleted (switch it off instead).')) return;
+          try { await q(ctx.sb.rpc('delete_package', { p_code: r.code })); await pagePackages(++token, { deleted: r.name }); }
+          catch (err) { note(out, 'err', /in_use|23503/.test(err.message + ' ' + (err.code || '')) ? 'That package cannot be deleted because a client is on it. Switch it off instead.' : 'Not deleted: ' + err.message); }
+        } }, 'Delete')));
+    chrome('packages', h('h1', {}, 'Packages'),
+      h('section', { class: 'card' }, h('h2', {}, 'Packages on offer'),
+        h('p', { class: 'hint' }, 'A package is a bundle with its own price, before VAT: the Compliance Passport and/or add-ons. New sign-ups can choose a package instead of the standard passport. The add-ons in a package open at no extra charge when it is paid. Prices are a month for the first site and for each extra site; yearly is 15% off.'),
+        rows.length ? h('div', { class: 'tablewrap' }, h('table', { id: 'pk-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Package'), h('th', {}, 'Includes'), h('th', {}, 'Monthly'), h('th', {}, 'Yearly'), h('th', {}, 'Status'), h('th', {}, ''))), h('tbody', {}, ...rows.map(row)))) : h('p', { class: 'muted', id: 'pk-none' }, 'No packages yet.')),
+      h('section', { class: 'card', id: 'pk-form' }, h('h2', {}, cur ? 'Edit package: ' + cur.name : 'Add a package'),
+        field('pk-name', 'Name', f.name), field('pk-code', 'Code (used in records and links)', f.code, cur ? 'The code cannot change once made.' : null), field('pk-desc', 'Short description (shown at sign-up)', f.desc),
+        h('div', { class: 'f' }, h('label', { class: 'check' }, f.passport, h('span', {}, 'Includes the Compliance Passport (compliance records, tasks, emergency information)'))),
+        h('div', { class: 'f' }, h('label', {}, 'Add-ons included'), ...xBoxes.map((x) => h('label', { class: 'check' }, x.box, h('span', {}, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : ''))))),
+        h('div', { class: 'grid2' }, field('pk-first', 'Monthly: first site, £', f.first), field('pk-extra', 'Monthly: each extra site, £', f.extra)), yearlyNote,
+        h('div', { class: 'grid2' }, h('div', { class: 'f' }, h('label', { class: 'check' }, f.active, h('span', {}, 'On offer to new sign-ups'))), field('pk-sort', 'Order (lower first)', f.sort)),
+        h('div', { class: 'actions' }, save, cancel), out));
+    if (flash && flash.saved) note(document.getElementById('pk-out'), 'ok', 'Saved. The package is live for new sign-ups within a minute.');
+    if (flash && flash.deleted) note(document.getElementById('pk-out'), 'ok', 'Deleted "' + flash.deleted + '".');
+  }
+
   // ---------- Settings (administrators only) ----------
   async function pageSettings(my) {
     chrome('settings', h('h1', {}, 'Settings'), loading());
@@ -1185,6 +1254,7 @@
       else if (a === 'activity') await pageActivity(my);
       else if (a === 'enquiries') await pageEnquiries(my);
       else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pagePrices(my);
+      else if (a === 'packages' && ctx.req.role_name === 'tremcore_admin') await pagePackages(my);
       else if (a === 'settings' && ctx.req.role_name === 'tremcore_admin') await pageSettings(my);
       else await pageDashboard(my);
     } catch (e) { if (my === token) chrome(a === 'clients' || a === 'sites' ? 'clients' : (navFor().some((n) => n[0] === a) ? a : 'dashboard'), errorBox(e)); }

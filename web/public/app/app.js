@@ -24,6 +24,7 @@
   // Prices in pence, excluding VAT: first site then each extra site; yearly is 15% off.
   // The standard prices are set in the hub (Prices page) and read from the server when the app starts; these are the fallback if that fails.
   const PRICE = { monthly: [1499, 799], annual: [15290, 8150] };
+  let catalog = { packages: [], extras: [] };   // packages built in the hub and the add-ons, for the sign-up form (from the server at start)
   window.TC_PRICES = PRICE;
   const pounds = (p) => '\u00a3' + (p / 100).toFixed(2);
   const totalFor = (n, interval) => PRICE[interval][0] + PRICE[interval][1] * Math.max(0, n - 1);
@@ -488,10 +489,28 @@
     offerBox.addEventListener('input', () => { showOfferNote(); if (codeValue()) { const m = document.querySelector('input[name=su-billing][value=monthly]'); if (m) m.checked = true; } }); showOfferNote();
     const count = () => { const n = Math.floor(Number(sites.value)); return n >= 1 && n <= 100 ? n : 0; };
     const monthlyTxt = h('span', { id: 'su-monthly' }), annualTxt = h('span', { id: 'su-annual' });
-    const refresh = () => { const n = count();
-      monthlyTxt.textContent = n ? pounds(totalFor(n, 'monthly')) + ' a month' : 'Choose 1 to 100 sites';
-      annualTxt.textContent = n ? pounds(totalFor(n, 'annual')) + ' a year' : ''; };
-    sites.addEventListener('input', refresh); refresh();
+    // What to buy: the Compliance Passport (standard), a package built in the hub, or add-ons on their own.
+    const yearlyOf = (pence) => Math.round(pence * 12 * 0.85 / 10) * 10;
+    const planOpts = [['passport', 'Compliance Passport', 'Self-Managed: your compliance records, certificates, reminders, tasks and emergency information.']]
+      .concat(catalog.packages.map((pk) => ['package:' + pk.code, pk.name, (pk.description ? pk.description + ' ' : '') + 'Includes ' + (pk.includes_passport ? ['the Compliance Passport'] : []).concat(Array.isArray(pk.extra_names) ? pk.extra_names : []).join(', ') + '.']))
+      .concat(catalog.extras.length ? [['addons', 'Add-ons only', 'Just the tools you pick, without the Compliance Passport.']] : []);
+    const extraBoxes = catalog.extras.map((e) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'su-extra', value: e.code, id: 'su-extra-' + e.code }), h('span', {}, e.name + ': ' + pounds(e.price_pence) + (e.charged_per === 'site' ? ' per site' : '') + ' a month')));
+    const addonsBox = h('div', { id: 'su-addons', hidden: true }, h('p', { class: 'muted small' }, 'Choose the add-ons you want:'), ...extraBoxes);
+    const planBox = planOpts.length > 1 ? h('fieldset', { class: 'choices', id: 'su-plans' }, h('legend', {}, 'What would you like?'),
+      ...planOpts.map(([val, title, detail], i) => h('label', { class: 'check plan' }, h('input', { type: 'radio', name: 'su-plan', value: val, checked: i === 0 }), h('span', {}, h('strong', {}, title), ' ', h('span', { class: 'muted small' }, detail)))), addonsBox) : null;
+    const planValue = () => (planBox && (planBox.querySelector('input[name=su-plan]:checked') || {}).value) || 'passport';
+    const chosenExtras = () => [...addonsBox.querySelectorAll('input[name=su-extra]:checked')].map((x) => x.value);
+    const totals = (n, interval) => {
+      const v = planValue();
+      if (v.startsWith('package:')) { const pk = catalog.packages.find((x) => x.code === v.slice(8)); const pr = pk ? (interval === 'annual' ? pk.annual : pk.monthly) : [0, 0]; return (pr[0] || 0) + (pr[1] || 0) * Math.max(0, n - 1); }
+      if (v === 'addons') return chosenExtras().reduce((sum, c) => { const e = catalog.extras.find((x) => x.code === c); if (!e) return sum; return sum + (interval === 'annual' ? (e.yearly_pence || yearlyOf(e.price_pence)) : e.price_pence) * (e.charged_per === 'site' ? n : 1); }, 0);
+      return totalFor(n, interval);
+    };
+    const refresh = () => { const n = count(), none = planValue() === 'addons' && !chosenExtras().length;
+      addonsBox.hidden = planValue() !== 'addons';
+      monthlyTxt.textContent = !n ? 'Choose 1 to 100 sites' : none ? 'Choose at least one add-on' : pounds(totals(n, 'monthly')) + ' a month';
+      annualTxt.textContent = !n || none ? '' : pounds(totals(n, 'annual')) + ' a year'; };
+    sites.addEventListener('input', refresh); if (planBox) planBox.addEventListener('change', refresh); refresh();
     const bill = (val, checked, title, detail) => h('label', { class: 'check plan' }, h('input', { type: 'radio', name: 'su-billing', value: val, checked }), h('span', {}, h('strong', {}, title), ' ', detail));
     const billing = h('fieldset', { class: 'plans' }, h('legend', {}, 'How would you like to pay?'),
       bill('monthly', !!linkCode, 'Monthly', monthlyTxt),
@@ -506,10 +525,13 @@
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) return message(box, 'err', 'Please check your email address.');
       if (pass.value.length < MIN_PASSWORD) return message(box, 'err', 'Use at least ' + MIN_PASSWORD + ' characters for your password. A few random words work well.');
       if (!terms.checked) return message(box, 'err', 'Please tick the box to agree to the terms and privacy notice.');
+      if (planValue() === 'addons' && !chosenExtras().length) return message(box, 'err', 'Please choose at least one add-on, or pick the Compliance Passport.');
+      if (planValue() !== 'passport' && codeValue()) return message(box, 'err', 'Discount and access codes apply to the Compliance Passport on its own. Clear the code, or choose the Compliance Passport.');
       await busy(btn, async () => {
         const { data, error } = await sb.auth.signUp({ email: v.email, password: pass.value, options: {
           emailRedirectTo: TCN().origin() + '/app/',
-          data: { signup_company: v.company, signup_full_name: v.name, signup_sites: v.sites, terms_accepted_at: new Date().toISOString(), signup_billing: (form.querySelector('input[name=su-billing]:checked') || {}).value === 'annual' && !codeValue() ? 'annual' : 'monthly', signup_offer_code: codeValue() || undefined } } });
+          data: { signup_company: v.company, signup_full_name: v.name, signup_sites: v.sites, terms_accepted_at: new Date().toISOString(), signup_billing: (form.querySelector('input[name=su-billing]:checked') || {}).value === 'annual' && !codeValue() ? 'annual' : 'monthly', signup_offer_code: codeValue() || undefined,
+            signup_package: planValue().startsWith('package:') ? planValue().slice(8) : undefined, signup_extras: planValue() === 'addons' ? chosenExtras().join(',') : undefined } } });
         if (error) {
           const m = error.message || '';
           return message(box, 'err', error.status === 429 ? 'Too many attempts. Please wait a few minutes and try again.'
@@ -525,7 +547,7 @@
         const billingChoice = (form.querySelector('input[name=su-billing]:checked') || {}).value === 'annual' && !codeValue() ? 'annual' : 'monthly';
         let pay = null, why = '';
         try {
-          const r = await fetch(TCN().api('/api/signup-checkout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: v.email, company: v.company, name: v.name, sites: v.sites, billing: billingChoice, code: codeValue() }) });
+          const r = await fetch(TCN().api('/api/signup-checkout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: v.email, company: v.company, name: v.name, sites: v.sites, billing: billingChoice, code: codeValue(), plan: planValue().startsWith('package:') ? 'package' : planValue(), package: planValue().startsWith('package:') ? planValue().slice(8) : undefined, extras: planValue() === 'addons' ? chosenExtras() : undefined }) });
           const j = await r.json().catch(() => ({})); if (r.ok && j.url) pay = j.url; else why = j.error || '';
         } catch { why = ''; }
         if (pay) { try { sessionStorage.setItem('tc_signup_email', v.email); } catch (e) { /* ignore */ } location.href = pay; return; }
@@ -538,13 +560,14 @@
       h('p', { class: 'muted small' }, 'You can name your sites and add their addresses after you sign up.'),
       h('label', { for: 'su-email' }, 'Email address'), email,
       h('label', { for: 'su-pass' }, 'Password'), pass,
+      planBox,
       billing,
       h('label', { for: 'su-code' }, 'Discount or access code (if you have one)'), offerBox, offerNote,
       h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms and conditions'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '. (Both open in a new tab.)')),
       btn, box,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'linkbtn', onclick: () => viewLogin() }, 'I already have an account')));
     show(h('div', { class: 'card' }, h('h1', {}, 'Sign up'),
-      h('p', { class: 'muted' }, 'Self-Managed Compliance Passport, for businesses. You can add more sites and people after you sign in.'), form));
+      h('p', { class: 'muted' }, (catalog.packages.length || catalog.extras.length ? 'The Compliance Passport, a package, or add-ons on their own, for businesses. ' : 'Self-Managed Compliance Passport, for businesses. ') + 'You can add more sites and people after you sign in.'), form));
   }
 
   // "Send it again": the sign-up email is sometimes slow or lands in spam.
@@ -622,7 +645,7 @@
     if (!error && !req && meta.signup_company && !finishingSignup) {
       finishingSignup = true;
       try {
-        const made = await sb.rpc('signup_company', { p_company: meta.signup_company, p_full_name: meta.signup_full_name, p_sites: Number(meta.signup_sites) || 1, p_billing: meta.signup_billing === 'annual' ? 'annual' : 'monthly' });
+        const made = await sb.rpc('signup_company', { p_company: meta.signup_company, p_full_name: meta.signup_full_name, p_sites: Number(meta.signup_sites) || 1, p_billing: meta.signup_billing === 'annual' ? 'annual' : 'monthly', p_package: meta.signup_package || null, p_extras: meta.signup_extras ? String(meta.signup_extras).split(',').filter(Boolean) : null });
         if (made.error) return viewSignupProblem(made.error);
         if (meta.signup_offer_code) {
           let bad = true; try { const att = await sb.rpc('attach_my_offer', { p_code: meta.signup_offer_code }); bad = !!att.error; } catch (e) { bad = true; }
@@ -676,6 +699,7 @@
       const pr = await (await fetch(TCN().api('/api/prices'), { headers: { Accept: 'application/json' } })).json();
       const ok = (a, max) => Array.isArray(a) && a.length === 2 && a.every((n) => Number.isInteger(n) && n >= 100 && n <= max);
       if (ok(pr.monthly, 100000) && ok(pr.annual, 1000000)) { PRICE.monthly = pr.monthly.slice(); PRICE.annual = pr.annual.slice(); }
+      catalog = { packages: Array.isArray(pr.packages) ? pr.packages.filter((x) => x && x.code && Array.isArray(x.monthly) && Array.isArray(x.annual)) : [], extras: Array.isArray(pr.extras) ? pr.extras.filter((x) => x && x.code && Number.isInteger(x.price_pence)) : [] };
     } catch (e) { /* keep the built-in prices */ }
     appLinks = { appStore: String(cfg.appStore || ''), playStore: String(cfg.playStore || '') };
     sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });

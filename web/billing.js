@@ -4,6 +4,8 @@
 const crypto = require('crypto');
 
 const PRICES = { monthly: [1499, 799], annual: [15290, 8150] };   // [first site, each extra site]
+// The yearly price of an add-on is 12 months less 15%, in whole 10p.
+const yearlyAddon = (monthlyPence) => Math.round(monthlyPence * 12 * 0.85 / 10) * 10;
 
 // The form fields Stripe wants for a subscription Checkout page. The prices are written into the request itself, so nothing needs setting up in the Stripe dashboard.
 // The introductory offer is a Stripe coupon: a fixed amount off every monthly invoice for a set number of months. When the months run out the
@@ -64,6 +66,57 @@ function managedCheckoutParams({ companyId, sites, perSitePence, email, origin, 
   return q;
 }
 
+// A package (built in the hub): the package's own price for the first site and each extra site, monthly or yearly. The add-ons it includes are opened by the database when it is paid.
+function packageCheckoutParams({ companyId, sites, interval, email, origin, methods, welcome, pkg }) {
+  if (!pkg || !pkg.code || !Array.isArray(pkg.monthly) || !Array.isArray(pkg.annual) || !companyId || !(sites >= 1 && sites <= 100)) throw new Error('bad checkout details');
+  const p = interval === 'annual' ? pkg.annual : pkg.monthly, per = interval === 'annual' ? 'year' : 'month';
+  if (!(p[0] >= 100)) throw new Error('bad checkout details');
+  const q = new URLSearchParams();
+  q.set('mode', 'subscription');
+  q.set('client_reference_id', companyId);
+  if (email) q.set('customer_email', email);
+  q.set('metadata[company_id]', companyId); q.set('metadata[package]', pkg.code);
+  q.set('subscription_data[metadata][company_id]', companyId); q.set('subscription_data[metadata][package]', pkg.code);
+  const lines = [[pkg.name + ': first site', p[0], 1]];
+  if (sites > 1 && p[1] > 0) lines.push([pkg.name + ': extra site', p[1], sites - 1]);
+  lines.forEach(([name, amount, qty], i) => {
+    q.set(`line_items[${i}][quantity]`, String(qty));
+    q.set(`line_items[${i}][price_data][currency]`, 'gbp');
+    q.set(`line_items[${i}][price_data][unit_amount]`, String(amount));
+    q.set(`line_items[${i}][price_data][recurring][interval]`, per);
+    q.set(`line_items[${i}][price_data][product_data][name]`, name);
+  });
+  (methods || []).forEach((m, i) => q.set(`payment_method_types[${i}]`, m));
+  q.set('success_url', origin + (welcome ? '/app/?welcome=1' : '/app/?paid=1'));
+  q.set('cancel_url', origin + (welcome ? '/app/?welcome=0' : '/app/?paid=0'));
+  return q;
+}
+
+// Add-ons only (no Compliance Passport): one line per add-on at its standard price, per site where it is charged per site, monthly or yearly.
+function addonsCheckoutParams({ companyId, sites, interval, email, origin, methods, welcome, extras }) {
+  if (!companyId || !(sites >= 1 && sites <= 100) || !Array.isArray(extras) || !extras.length) throw new Error('bad checkout details');
+  const per = interval === 'annual' ? 'year' : 'month';
+  const q = new URLSearchParams();
+  q.set('mode', 'subscription');
+  q.set('client_reference_id', companyId);
+  if (email) q.set('customer_email', email);
+  q.set('metadata[company_id]', companyId); q.set('metadata[addons_only]', '1');
+  q.set('subscription_data[metadata][company_id]', companyId); q.set('subscription_data[metadata][addons_only]', '1');
+  extras.forEach((e, i) => {
+    const unit = per === 'year' ? (e.yearly_pence || yearlyAddon(e.price_pence)) : e.price_pence;
+    if (!e.code || !(unit > 0)) throw new Error('bad checkout details');
+    q.set(`line_items[${i}][quantity]`, String(e.charged_per === 'site' ? sites : 1));
+    q.set(`line_items[${i}][price_data][currency]`, 'gbp');
+    q.set(`line_items[${i}][price_data][unit_amount]`, String(unit));
+    q.set(`line_items[${i}][price_data][recurring][interval]`, per);
+    q.set(`line_items[${i}][price_data][product_data][name]`, 'Add-on: ' + e.name + (e.charged_per === 'site' ? ' (per site)' : ''));
+  });
+  (methods || []).forEach((m, i) => q.set(`payment_method_types[${i}]`, m));
+  q.set('success_url', origin + (welcome ? '/app/?welcome=1' : '/app/?paid=1'));
+  q.set('cancel_url', origin + (welcome ? '/app/?welcome=0' : '/app/?paid=0'));
+  return q;
+}
+
 // An add-on is its own small subscription, charged monthly (default) or once a year upfront (12 months in one payment, renews every 12 months). The Stripe customer is reused when we already have one, so the card details carry over.
 function extraCheckoutParams({ companyId, code, name, unitPence, quantity, customerId, email, origin, interval }) {
   const every = interval === 'year' ? 'year' : 'month';
@@ -97,8 +150,6 @@ function itemPriceParams({ itemId, productId, interval, unitPence }) {
   q.set('items[0][price_data][recurring][interval]', interval);
   return q;
 }
-// The yearly price of an add-on is 12 months less 15%, in whole 10p.
-const yearlyAddon = (monthlyPence) => Math.round(monthlyPence * 12 * 0.85 / 10) * 10;
 
 // Stripe signs every message it sends us. Anything that does not verify is thrown away.
 function verifySignature(rawBody, header, secret, nowSeconds, toleranceSeconds) {
@@ -143,4 +194,4 @@ function eventToAction(ev) {
   }
 }
 
-module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, extraCheckoutParams, itemPriceParams, yearlyAddon, verifySignature, eventToAction };
+module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, itemPriceParams, yearlyAddon, verifySignature, eventToAction };

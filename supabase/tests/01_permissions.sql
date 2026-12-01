@@ -652,17 +652,17 @@ select * from chk('rights: a Level 1 head-office user can edit and manage', '000
 select * from chk('rights: a site user with update can edit but not manage', '00000000-0000-0000-0000-0000000000a3', 'aal1', $$select (select can_edit and not can_manage from passport_rights())$$);
 select * from chk('rights: a site user with full can edit and manage', '00000000-0000-0000-0000-0000000000a5', 'aal1', $$select (select can_edit and can_manage from passport_rights())$$);
 select * from chk('rights: a site user with view can do neither', '00000000-0000-0000-0000-0000000000a4', 'aal1', $$select (select not can_edit and not can_manage from passport_rights())$$);
-select * from chk('rights: a Level 2 client is view-only even as head office', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$select (select not can_edit and not can_manage from passport_rights())$$);
-select * from chk('rights: a Level 3 client is view-only even as head office', '00000000-0000-0000-0000-0000000000c1', 'aal2', $$select (select not can_edit and not can_manage from passport_rights())$$);
+select * from chk('rights: a Level 2 head-office user can run tasks and tools but not the compliance records (0048)', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$select (select can_edit and can_manage and not can_edit_compliance and not can_manage_compliance and has_passport and level = 2 from passport_rights())$$);
+select * from chk('rights: a Level 3 head-office user likewise: tools yes, compliance records no', '00000000-0000-0000-0000-0000000000c1', 'aal2', $$select (select can_edit and can_manage and not can_edit_compliance and not can_manage_compliance from passport_rights())$$);
 select * from chk('rights: a Level 2 client cannot edit a record even by calling the database directly', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$with u as (update compliance_items set notes='x' where id='30000000-0000-0000-0000-000000000006' returning 1) select count(*)=0 from u$$);
 -- tasks, emergency information, settings, extras
 select * from chk('tasks: a Level 1 head-office user can add a task', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$with i as (insert into tasks(property_id,title,due_date) values ('20000000-0000-0000-0000-0000000000a1','Check fire exit signage',current_date) returning 1) select count(*)=1 from i$$);
 select * from chk('tasks: a site user with update can add a task at their site', '00000000-0000-0000-0000-0000000000a3', 'aal1', $$with i as (insert into tasks(property_id,title) values ('20000000-0000-0000-0000-0000000000a1','Review COSHH sheets') returning 1) select count(*)=1 from i$$);
 select * from deny('tasks: a view-only site user cannot add a task', '00000000-0000-0000-0000-0000000000a4', 'aal1', $$insert into tasks(property_id,title) values ('20000000-0000-0000-0000-0000000000a1','Nope')$$);
 select * from deny('tasks: a site user cannot add a task at a site that is not theirs', '00000000-0000-0000-0000-0000000000a3', 'aal1', $$insert into tasks(property_id,title) values ('20000000-0000-0000-0000-0000000000a2','Nope')$$);
-select * from deny('tasks: a Level 2 client cannot add a task', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$insert into tasks(property_id,title) values ('20000000-0000-0000-0000-0000000000b1','Nope')$$);
+select * from chk('tasks: a Level 2 client CAN add a task now (0048: managed clients run everything except the compliance records)', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$with i as (insert into tasks(property_id,title) values ('20000000-0000-0000-0000-0000000000b1','Managed client task') returning 1) select count(*)=1 from i$$);
 select * from chk('tasks: a view-only user can read their site tasks but not another site''s', '00000000-0000-0000-0000-0000000000a4', 'aal1', $$select (select count(*)=2 from tasks) and (select count(*)=0 from tasks where property_id='20000000-0000-0000-0000-0000000000a2')$$);
-select * from chk('tasks: a Level 2 client sees none of Company A tasks', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$select (select count(*)=0 from tasks)$$);
+select * from chk('tasks: a Level 2 client sees none of Company A tasks', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$select (select count(*)=0 from tasks where property_id in ('20000000-0000-0000-0000-0000000000a1','20000000-0000-0000-0000-0000000000a2'))$$);
 select * from chk('tasks: a view-only user cannot change a task even directly', '00000000-0000-0000-0000-0000000000a4', 'aal1', $$with u as (update tasks set title='x' where property_id='20000000-0000-0000-0000-0000000000a1' returning 1) select count(*)=0 from u$$);
 -- repeating tasks: next one is created on completion; at most 10 live at once
 do $$ declare tid uuid; nid uuid; begin
@@ -938,7 +938,7 @@ select 'clock: when the add-on stops, the public page stops answering' as test, 
 -- ===== Pay before the email is confirmed =====
 insert into auth.users(id, email, email_confirmed_at) values ('00000000-0000-0000-0000-0000000000d1', 'new@pay.test', null), ('00000000-0000-0000-0000-0000000000d2', 'done@pay.test', now());
 insert into auth.users(id, email, email_confirmed_at, created_at) values ('00000000-0000-0000-0000-0000000000d3', 'old@pay.test', null, now() - interval '3 hours');
-create temp table pp(company_id uuid, sites int, billing_interval text, email text); grant all on pp to public;
+create temp table pp(company_id uuid, sites int, billing_interval text, email text, package_code text, has_passport boolean, extras text[]); grant all on pp to public;
 do $$ begin
   begin set local role authenticated; perform signup_prepare('new@pay.test', 'x', 'y', 1, 'monthly'); reset role; raise exception 'user could call it'; exception when insufficient_privilege then reset role; end;
   begin set local role anon; perform signup_prepare('new@pay.test', 'x', 'y', 1, 'monthly'); reset role; raise exception 'anon could call it'; exception when insufficient_privilege then reset role; end;
@@ -1669,3 +1669,89 @@ do $$ declare c int; begin
 select 'push: the server lists active tokens and switches dead ones off' as test, (select count(*) = 1 from push_tokens where not active) as ok;
 select 'push: task alerts now say who each person is, so the phone can be told too' as test,
   (select bool_and(p ? 'profile_id') from jsonb_array_elements(task_alerts_pending()) p) is distinct from false as ok;
+
+
+-- ===== 0048: managed clients run everything except the compliance records; packages; add-ons only =====
+select * from chk('0048 managed: head office cannot change a compliance record even directly', :'superB', 'aal2', $$with u as (update compliance_items set notes='nope' where id='30000000-0000-0000-0000-000000000006' returning 1) select count(*)=0 from u$$);
+select * from deny('0048 managed: head office cannot add a certificate', :'superB', 'aal2', $$insert into documents(item_id,property_id,storage_path,filename) values ('30000000-0000-0000-0000-000000000006','20000000-0000-0000-0000-0000000000b1','20000000-0000-0000-0000-0000000000b1/x/y.pdf','y.pdf')$$);
+select * from chk('0048 managed: head office can still read the record, so certificates can be opened', :'superB', 'aal2', $$select count(*)=1 from compliance_items where id='30000000-0000-0000-0000-000000000006'$$);
+select * from chk('0048 managed: head office can save emergency information', :'superB', 'aal2', $$with i as (insert into site_emergency(property_id, assembly_point) values ('20000000-0000-0000-0000-0000000000b1','Car park') on conflict (property_id) do update set assembly_point = excluded.assembly_point returning 1) select count(*)=1 from i$$);
+select * from chk('0048 managed: Tremcore staff still edit the managed client''s records', :'staff', 'aal2', $$with u as (update compliance_items set notes='by tremcore 2' where id='30000000-0000-0000-0000-000000000006' returning 1) select count(*)=1 from u$$);
+
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform set_package('starter', 'Starter', '', true, '{staff_signin}', 1700, 800); e := 'allowed'; exception when others then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'a client made a package: %', e; end if; end $$;
+select '0048 packages: a client cannot make one' as test, true as ok;
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform set_package('starter', 'Starter', '', true, '{nonsense}', 1700, 800); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'unknown add-on accepted: %', e; end if;
+  begin perform set_package('tools', 'Tools', '', false, '{}', 500, 0); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'an empty package was accepted: %', e; end if;
+  perform set_package('Starter', 'Self-Managed + Clock In / Out', 'The passport and Staff Clock In / Out', true, '{staff_signin,staff_signin}', 1700, 800);
+  perform set_package('tools-only', 'Tools only', 'Talks and clock in, no passport', false, '{toolbox_talks,staff_signin}', 900, 500, false);
+  reset role; end $$;
+select '0048 packages: an administrator makes packages; the code is tidied, add-ons de-duplicated, bad ones refused' as test,
+  (select name = 'Self-Managed + Clock In / Out' and extras = '{staff_signin}' and includes_passport and monthly_first_pence = 1700 from packages where code = 'starter')
+  and (select not active and not includes_passport from packages where code = 'tools-only') as ok;
+select '0048 packages: the public list shows only active packages, with yearly prices worked out (15% off, nearest 10p)' as test,
+  (select count(*) = 1 from jsonb_array_elements(packages_public()))
+  and (select p -> 'monthly' = '[1700,800]'::jsonb and p -> 'annual' = '[17340,8160]'::jsonb and jsonb_array_length(p -> 'extra_names') = 1 from jsonb_array_elements(packages_public()) p where p ->> 'code' = 'starter')
+  and (public_prices() -> 'packages' = packages_public()) as ok;
+select * from chk('0048 packages: a client sees the active packages only', :'superA', 'aal2', $$select count(*)=1 from packages$$);
+select * from chk('0048 packages: staff see switched-off packages too', :'staff', 'aal2', $$select count(*)=2 from packages$$);
+
+update app_settings set value = 'true'::jsonb where key = 'self_signup_open';   -- an earlier test closed sign-up
+create temp table pp2(company_id uuid, sites int, billing_interval text, email text, package_code text, has_passport boolean, extras text[]); grant all on pp2 to public;
+insert into auth.users(id, email, email_confirmed_at) values ('00000000-0000-0000-0000-0000000000d4', 'pkg@pay.test', null), ('00000000-0000-0000-0000-0000000000d5', 'tools@pay.test', null);
+do $$ declare e text; begin set local role service_role;
+  begin perform signup_prepare('pkg@pay.test', 'Pkg Ltd', 'Pat Pkg', 2, 'monthly', 'no-such-package'); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'unknown package accepted: %', e; end if;
+  begin perform signup_prepare('pkg@pay.test', 'Pkg Ltd', 'Pat Pkg', 2, 'monthly', 'tools-only'); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'switched-off package accepted: %', e; end if;
+  begin perform signup_prepare('tools@pay.test', 'Tools Ltd', 'Tom Tools', 1, 'monthly', null, '{nonsense}'); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '22023' then raise exception 'unknown add-on accepted at sign-up: %', e; end if;
+  delete from pp2; insert into pp2 select * from signup_prepare('pkg@pay.test', 'Pkg Ltd', 'Pat Pkg', 2, 'monthly', 'starter');
+  reset role; end $$;
+select '0048 sign-up: a package sign-up records the package and keeps the passport; unknown or switched-off packages and add-ons are refused' as test,
+  (select package_code = 'starter' and has_passport and extras is null from pp2) and (select package_code = 'starter' and has_passport from companies where name = 'Pkg Ltd') as ok;
+do $$ declare cid uuid; r text; begin select id into cid from companies where name = 'Pkg Ltd';
+  set local role service_role; r := apply_stripe_event('evt_pkg1','checkout.session.completed',cid,'cus_pkg','sub_pkg','paid'); reset role;
+  if r <> 'applied' then raise exception 'package payment not applied: %', r; end if; end $$;
+select '0048 sign-up: when the package is paid its add-on opens at no extra charge and the account is worth the package price (2 sites: 17.00 + 8.00)' as test,
+  (select subscription = 'active' and monthly_value_pence = 2500 from companies where name = 'Pkg Ltd')
+  and (select status = 'active' and price_pence = 0 and quantity = 2 from company_extras where company_id = (select id from companies where name = 'Pkg Ltd') and extra_code = 'staff_signin') as ok;
+select * from chk('0048 sign-up: the package client edits compliance records like any Self-Managed client', '00000000-0000-0000-0000-0000000000d4', 'aal2', $$select (select can_edit_compliance and has_passport from passport_rights()) and (select count(*)=2 from properties)$$);
+
+do $$ begin set local role service_role; delete from pp2; insert into pp2 select * from signup_prepare('tools@pay.test', 'Tools Ltd', 'Tom Tools', 2, 'annual', null, '{staff_signin,toolbox_talks,staff_signin}'); reset role; end $$;
+select '0048 add-ons only: the sign-up records the add-ons and no passport' as test,
+  (select not has_passport and package_code is null and extras = '{staff_signin,toolbox_talks}' from pp2)
+  and (select not has_passport and signup_extras = '{staff_signin,toolbox_talks}' from companies where name = 'Tools Ltd') as ok;
+do $$ declare cid uuid; r text; begin select id into cid from companies where name = 'Tools Ltd';
+  set local role service_role; r := apply_stripe_event('evt_tools1','checkout.session.completed',cid,'cus_tools','sub_tools','paid'); reset role;
+  if r <> 'applied' then raise exception 'add-ons payment not applied: %', r; end if; end $$;
+select '0048 add-ons only: when paid, the chosen add-ons open at their price (yearly, per site) and the account is worth their monthly value' as test,
+  (select subscription = 'active' and signup_extras is null from companies where name = 'Tools Ltd')
+  and (select count(*) = 2 and bool_and(x.status = 'active' and x.billing_interval = 'year' and x.quantity = 2 and x.price_pence = (select e.price_pence from extras e where e.code = x.extra_code)) from company_extras x where x.company_id = (select id from companies where name = 'Tools Ltd'))
+  and (select monthly_value_pence = (select sum(extra_monthly_value(price_pence, 'year') * 2) from extras where code in ('staff_signin','toolbox_talks')) from companies where name = 'Tools Ltd') as ok;
+select * from chk('0048 add-ons only: no compliance passport: no rights to it, no records, no tasks, no emergency information', '00000000-0000-0000-0000-0000000000d5', 'aal2',
+  $$select (select not has_passport and not can_edit_compliance and can_edit from passport_rights()) and (select count(*)=0 from compliance_items) and (select count(*)=0 from tasks) and (select count(*)=0 from site_emergency) and (select count(*)=2 from properties)$$);
+select * from deny('0048 add-ons only: they cannot add a compliance record', '00000000-0000-0000-0000-0000000000d5', 'aal2', $$insert into compliance_items(property_id,title) select id,'Nope' from properties limit 1$$);
+select * from deny('0048 add-ons only: they cannot add a task either', '00000000-0000-0000-0000-0000000000d5', 'aal2', $$insert into tasks(property_id,title) select id,'Nope' from properties limit 1$$);
+select * from chk('0048 add-ons only: but their add-ons work: they can add staff to the clock-in list', '00000000-0000-0000-0000-0000000000d5', 'aal2', $$with i as (insert into staff_members(property_id, full_name) select id, 'Jo Bloggs' from properties limit 1 returning 1) select count(*)=1 from i$$);
+
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform delete_package('starter'); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '23503' then raise exception 'a package in use was deleted: %', e; end if;
+  perform delete_package('tools-only');
+  reset role; end $$;
+select '0048 packages: a package a client is on cannot be deleted; an unused one can' as test, (select count(*) = 1 from packages) and (select package_code = 'starter' from companies where name = 'Pkg Ltd') as ok;
+update companies set has_passport = false where name = 'Pkg Ltd'; update companies set level = 2 where name = 'Pkg Ltd';
+select '0048 managed: making a client managed always gives them the passport' as test, (select has_passport from companies where name = 'Pkg Ltd') as ok;
+select * from chk('0048 pay later: the head-office user''s plan is readable by them (package, passport, add-ons chosen)', '00000000-0000-0000-0000-0000000000d5', 'aal2', $$select (billing_plan() ->> 'has_passport') = 'false' and (billing_plan() -> 'package_code') = 'null'::jsonb$$);
+select * from chk('0048 pay later: a site user gets nothing from billing_plan', :'siteAu', 'aal1', $$select billing_plan() is null$$);

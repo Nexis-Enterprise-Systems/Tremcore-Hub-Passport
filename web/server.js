@@ -540,8 +540,18 @@ async function handleCheckout(req, res) {
     let mprice = null;
     try { const cr = await fetch(SUPABASE_URL + '/rest/v1/companies?id=eq.' + encodeURIComponent(info.company_id) + '&select=offer_code', { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1] }, signal: AbortSignal.timeout(8000) }); mprice = cr.ok ? await managedPrice(((await cr.json())[0] || {}).offer_code) : null; } catch (e) { mprice = null; }
     if (offer && !mprice) await ensureOfferCoupon(offer);
+    // A package or add-ons-only sign-up that came back to pay later: the database remembers what they chose.
+    let planRow = null;
+    try { const plr = await fetch(SUPABASE_URL + '/rest/v1/rpc/billing_plan', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(8000) }); if (plr.ok) planRow = await plr.json(); } catch (e) { planRow = null; }
+    const catalog = await getPrices();
+    const pkg = planRow && planRow.package_code ? (catalog.packages || []).find((p) => p.code === planRow.package_code) : null;
+    if (planRow && planRow.package_code && !pkg) return out(409, { error: 'The package you chose is no longer on offer. Please contact Tremcore and we will sort it out.' });
+    const chosen = planRow && planRow.has_passport === false && Array.isArray(planRow.signup_extras) ? planRow.signup_extras.map((c) => (catalog.extras || []).find((e) => e.code === c)).filter(Boolean) : [];
+    if (planRow && planRow.has_passport === false && !chosen.length) return out(409, { error: 'The add-ons you chose are no longer on offer. Please contact Tremcore and we will sort it out.' });
     const params = mprice ? billing.managedCheckoutParams({ companyId: info.company_id, sites: info.sites, perSitePence: mprice, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS })
-      : billing.checkoutParams({ prices: await getPrices(), companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, offer });
+      : pkg ? billing.packageCheckoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, pkg })
+      : chosen.length ? billing.addonsCheckoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, extras: chosen })
+      : billing.checkoutParams({ prices: catalog, companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, offer });
     const sr = await fetch(STRIPE_API + '/v1/checkout/sessions', { method: 'POST',
       headers: { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
     const sj = await sr.json().catch(() => ({}));
@@ -563,6 +573,15 @@ async function handleSignupCheckout(req, res) {
   let d; try { d = JSON.parse(await readBody(req, 4000)); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
   const email = clip(d && d.email, 200), company = clip(d && d.company, 160), name = clip(d && d.name, 120), sites = Math.floor(Number(d && d.sites)), code = clip(d && d.code, 30).toUpperCase().replace(/[^A-Z0-9-]/g, ''), billingInterval = d && d.billing === 'annual' && !code ? 'annual' : 'monthly';   // the offer is for monthly billing only
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !company || !name || !(sites >= 1 && sites <= 100)) return out(422, { error: 'Some of the details were not accepted.' });
+  // What they are buying: the Compliance Passport (standard), a package built in the hub, or add-ons on their own.
+  const plan = d && d.plan === 'package' ? 'package' : d && d.plan === 'addons' ? 'addons' : 'passport';
+  const catalog = await getPrices();
+  const pkg = plan === 'package' ? (catalog.packages || []).find((p) => p.code === clip(d.package, 40).toLowerCase()) : null;
+  if (plan === 'package' && !pkg) return out(422, { error: 'That package is no longer on offer. Please choose another option.' });
+  const wantCodes = plan === 'addons' && Array.isArray(d.extras) ? [...new Set(d.extras.map((x) => String(x || '').slice(0, 40)).filter((x) => /^[a-z_]{1,40}$/.test(x)))] : [];
+  const chosen = wantCodes.map((c) => (catalog.extras || []).find((e) => e.code === c)).filter(Boolean);
+  if (plan === 'addons' && (!chosen.length || chosen.length !== wantCodes.length)) return out(422, { error: 'Please choose at least one add-on.' });
+  if (plan !== 'passport' && code) return out(422, { error: 'Discount and access codes apply to the Compliance Passport on its own. Leave the code blank to buy a package or add-ons.' });
   const svc = { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' };
   try {
     if (code) {
@@ -573,7 +592,7 @@ async function handleSignupCheckout(req, res) {
     }
     const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/signup_prepare', { method: 'POST',
       headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_email: email, p_company: company, p_full_name: name, p_sites: sites, p_billing: billingInterval }), signal: AbortSignal.timeout(8000) });
+      body: JSON.stringify({ p_email: email, p_company: company, p_full_name: name, p_sites: sites, p_billing: billingInterval, p_package: pkg ? pkg.code : null, p_extras: chosen.length ? chosen.map((e) => e.code) : null }), signal: AbortSignal.timeout(8000) });
     if (!r.ok) {
       const e = await r.json().catch(() => ({})), m = String(e.message || '');
       console.error('signup_prepare refused', r.status, m.slice(0, 120));
@@ -581,6 +600,7 @@ async function handleSignupCheckout(req, res) {
       if (/already_paid/.test(m)) return out(409, { error: 'This sign-up has already been paid for. Please confirm your email and sign in.' });
       if (/signup_closed/.test(m)) return out(403, { error: 'Sign-up is not open at the moment.' });
       if (/invalid_details/.test(m)) return out(422, { error: 'Some of the details were not accepted.' });
+      if (/unknown_package|unknown_extra/.test(m)) return out(422, { error: 'That package or add-on is no longer on offer. Please choose another option.' });
       return out(403, { error: 'We could not start your payment. If this email already has an account, please sign in instead. Otherwise contact Tremcore and we will help.' });
     }
     const info = (await r.json())[0];
@@ -599,7 +619,9 @@ async function handleSignupCheckout(req, res) {
     const mprice = code ? await managedPrice(code) : null;
     if (offer && !mprice) await ensureOfferCoupon(offer);
     const params = mprice ? billing.managedCheckoutParams({ companyId: info.company_id, sites: info.sites, perSitePence: mprice, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true })
-      : billing.checkoutParams({ prices: await getPrices(), companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true, offer });
+      : pkg ? billing.packageCheckoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true, pkg })
+      : chosen.length ? billing.addonsCheckoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true, extras: chosen })
+      : billing.checkoutParams({ prices: catalog, companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, welcome: true, offer });
     const sr = await fetch(STRIPE_API + '/v1/checkout/sessions', { method: 'POST',
       headers: { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
     const sj = await sr.json().catch(() => ({}));
@@ -744,7 +766,7 @@ async function getPrices() {
     const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/public_prices', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000) });
     const j = r.ok ? await r.json().catch(() => null) : null;
     if (j && Array.isArray(j.monthly) && Array.isArray(j.annual) && goodPence(j.monthly[0], 100000) && goodPence(j.monthly[1], 100000) && goodPence(j.annual[0], 1000000) && goodPence(j.annual[1], 1000000)) {
-      priceCache = { at: Date.now(), value: { monthly: [j.monthly[0], j.monthly[1]], annual: [j.annual[0], j.annual[1]], extras: Array.isArray(j.extras) ? j.extras : [] } };
+      priceCache = { at: Date.now(), value: { monthly: [j.monthly[0], j.monthly[1]], annual: [j.annual[0], j.annual[1]], extras: Array.isArray(j.extras) ? j.extras : [], packages: Array.isArray(j.packages) ? j.packages : [] } };
     } else priceCache.at = Date.now() - 50000;   // try again in 10 seconds
   } catch (e) { priceCache.at = Date.now() - 50000; }
   return priceCache.value;
@@ -1072,4 +1094,5 @@ if (require.main === module) {
   server.listen(PORT, () => console.log('Tremcore web listening on ' + PORT));
   if (process.env.REMINDERS_ON === '1') { startReminderTimer(); startTaskAlertTimer(); console.log('Daily reminder emails are ON.'); } else console.log('Daily reminder emails are off (set REMINDERS_ON=1 to switch them on).');
 }
+server.refreshPrices = () => { priceCache.at = 0; return getPrices(); };   // tests only
 module.exports = server;

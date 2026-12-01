@@ -96,7 +96,9 @@ const USERS = {
   let myExtrasReply = { status: 200, rows: [{ code: 'posters', owned: true }, { code: 'toolbox_talks', owned: false }] };
   const stripeCalls = [], applied = []; let extraReply = { status: 200, rows: [{ company_id: 'co-1', sites: 3, email: 'pat@acme.example', stripe_customer_id: 'cus_1', name: 'Staff Clock In / Out', price_pence: 599, charged_per: 'site', quantity: 3 }] }; let billingRows = [{ company_id: 'co-1', sites: 3, billing_interval: 'monthly', email: 'pat@acme.example', subscription: 'trial' }], stripeFail = false, applyStatus = 200, applyResult = 'applied', billingAuthOk = true;
   const launchCalls = []; let launchOpen = true; let launchPeople = [{ id: '11111111-1111-1111-1111-111111111111', name: 'pat prospect', email: 'pat@shop.example', business_name: 'Pat Shop Ltd' }];
-  let remPeople = [], taskPeople = [], pushTargets = []; const cancelCalls = [], fcmCalls = []; let linkOk = true, linkSub = 'sub_live1', linkStatus = 403;
+  let remPeople = [], taskPeople = [], pushTargets = []; const cancelCalls = [], fcmCalls = [];
+  const CATALOG = { monthly: [1499, 799], annual: [15290, 8150], extras: [{ code: 'toolbox_talks', name: 'Toolbox Talks', price_pence: 299, charged_per: 'site', yearly_pence: 3050 }, { code: 'staff_signin', name: 'Staff Clock In / Out', price_pence: 599, charged_per: 'site', yearly_pence: 6110 }, { code: 'posters', name: 'Poster Generator', price_pence: 499, charged_per: 'company', yearly_pence: 5090 }], packages: [{ code: 'starter', name: 'Self-Managed + Clock In / Out', description: 'The passport plus clock in', includes_passport: true, extras: ['staff_signin'], extra_names: ['Staff Clock In / Out'], monthly: [1700, 800], annual: [17340, 8160] }] };
+  let catalogReply = null, planReply = { package_code: null, has_passport: true, signup_extras: null }; let linkOk = true, linkSub = 'sub_live1', linkStatus = 403;
   const cpCalls = []; let cpReply = { status: 200, plan: null }, cpStripeFail = false;
   const cpSubs = {
     sub_main: { items: { data: [{ id: 'si_first', price: { unit_amount: 1599, recurring: { interval: 'month' }, product: { id: 'prod_first', name: 'Compliance Passport: first site' } } }, { id: 'si_extra', price: { unit_amount: 899, recurring: { interval: 'month' }, product: { id: 'prod_extra', name: 'Compliance Passport: extra site' } } }] } },
@@ -147,7 +149,7 @@ const USERS = {
       if (!m.at) return Promise.resolve(new Response(JSON.stringify({ status: 'already_out', name: m.name }), { status: 200 }));
       const since = m.at; m.at = null; return Promise.resolve(new Response(JSON.stringify({ status: 'out', name: m.name, at: now, since }), { status: 200 }));
     }
-    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/signup_prepare') { const b = JSON.parse(o.body); prepCalls.push({ o, b }); return Promise.resolve(prepReply.status === 200 ? new Response(JSON.stringify([{ company_id: 'co-new', sites: b.p_sites, billing_interval: b.p_billing, email: b.p_email }]), { status: 200 }) : new Response(JSON.stringify({ message: prepReply.message }), { status: prepReply.status })); }
+    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/signup_prepare') { const b = JSON.parse(o.body); prepCalls.push({ o, b }); return Promise.resolve(prepReply.status === 200 ? new Response(JSON.stringify([{ company_id: 'co-new', sites: b.p_sites, billing_interval: b.p_billing, email: b.p_email, package_code: b.p_package || null, has_passport: !(b.p_extras && b.p_extras.length), extras: b.p_extras || null }]), { status: 200 }) : new Response(JSON.stringify({ message: prepReply.message }), { status: prepReply.status })); }
     if (url.startsWith(process.env.SUPABASE_URL + '/rest/v1/documents?id=eq.')) { docCalls.push({ u: url, o }); return Promise.resolve(new Response(JSON.stringify(docRows), { status: docRows === null ? 401 : 200 })); }
     if (url.startsWith(process.env.SUPABASE_URL + '/storage/v1/object/documents/')) { docCalls.push({ u: url, o }); return Promise.resolve(new Response(Buffer.from('%PDF-1.4 fake'), { status: 200 })); }
     if (url === 'https://anthropic.test/v1/messages') { aiCalls.push({ u: url, o, body: JSON.parse(o.body) }); return Promise.resolve(aiFail === 'workspace' ? new Response('{"type":"error","error":{"type":"invalid_request_error","message":"This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header"}}', { status: 400 }) : aiFail === 'model' ? new Response('{"type":"error","error":{"type":"not_found_error","message":"model: claude-sonnet-5-5"}}', { status: 404 }) : aiFail ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ content: [{ type: 'text', text: aiText }] }), { status: 200 })); }
@@ -160,6 +162,8 @@ const USERS = {
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/push_disable') { cancelCalls.push({ k: 'push-disable', b: JSON.parse(o.body), auth: o.headers.Authorization }); return Promise.resolve(new Response('1', { status: 200 })); }
     if (url === 'https://fcm-token.test/token') { fcmCalls.push({ k: 'token', body: String(o.body) }); return Promise.resolve(new Response(JSON.stringify({ access_token: 'fcm-access-token', expires_in: 3600 }), { status: 200 })); }
     if (url.startsWith('https://fcm.test/v1/projects/tremcore-test/messages:send')) { const b = JSON.parse(o.body); fcmCalls.push({ k: 'send', b, auth: o.headers.Authorization }); return Promise.resolve(b.message.token === 'dead-android-token' ? new Response('{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}', { status: 404 }) : new Response('{"name":"projects/x/messages/1"}', { status: 200 })); }
+    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/public_prices' && catalogReply) return Promise.resolve(new Response(JSON.stringify(catalogReply), { status: 200 }));
+    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/billing_plan') return Promise.resolve(new Response(JSON.stringify(planReply), { status: 200 }));
     if (url.startsWith(process.env.SUPABASE_URL)) {
       sent.push({ u: url, o });
       return Promise.resolve(url.endsWith('/rpc/managed_area') ? new Response(JSON.stringify([{ label: 'Medway (ME)', lat: 51.385, lng: 0.52, radius_miles: 30 }]), { status: 200 }) : new Response(null, { status: 201 }));
@@ -308,6 +312,25 @@ const USERS = {
       prepReply = { status: 400, message: 'already_paid' }; rr = await sp(good); check('pay first: an already-paid sign-up is told so and not charged twice', rr.status === 409);
       prepReply = { status: 400, message: 'signup_closed' }; rr = await sp(good); check('pay first: closed sign-up is refused', rr.status === 403 && (await rr.json()).error.includes('not open'));
       prepReply = { status: 200 }; stripeFail = true; rr = await sp(good); check('pay first: if Stripe refuses, a plain message only', rr.status === 502 && !(JSON.stringify(await rr.json())).includes('boom')); stripeFail = false;
+      // ---- packages and add-ons only (0048)
+      stripeFail = false; catalogReply = CATALOG; await server.refreshPrices();
+      { const pj2 = await (await realFetch(base + '/api/prices')).json(); check('packages: /api/prices lists the packages built in the hub, with their yearly prices', Array.isArray(pj2.packages) && pj2.packages[0].code === 'starter' && pj2.packages[0].annual[0] === 17340); }
+      rr = await sp(Object.assign({}, good, { plan: 'package', package: 'starter', billing: 'monthly' }), { 'X-Forwarded-For': '198.51.100.48' }); let s2 = new URLSearchParams(stripeCalls[stripeCalls.length - 1].o.body);
+      check('packages: a package sign-up is priced at the package price (first site + 2 extra sites, monthly) and the database is told the package', rr.status === 200 && s2.get('line_items[0][price_data][unit_amount]') === '1700' && s2.get('line_items[0][price_data][product_data][name]').includes('Self-Managed + Clock In / Out') && s2.get('line_items[1][price_data][unit_amount]') === '800' && s2.get('line_items[1][quantity]') === '2' && s2.get('line_items[0][price_data][recurring][interval]') === 'month' && s2.get('metadata[package]') === 'starter' && prepCalls[prepCalls.length - 1].b.p_package === 'starter' && prepCalls[prepCalls.length - 1].b.p_extras === null);
+      rr = await sp(Object.assign({}, good, { plan: 'package', package: 'nope' }), { 'X-Forwarded-For': '198.51.100.48' }); check('packages: an unknown package is refused before anything is made', rr.status === 422 && (await rr.json()).error.includes('no longer on offer'));
+      rr = await sp(Object.assign({}, good, { plan: 'addons', extras: ['staff_signin', 'posters', 'staff_signin'], billing: 'annual' }), { 'X-Forwarded-For': '198.51.100.48' }); s2 = new URLSearchParams(stripeCalls[stripeCalls.length - 1].o.body);
+      check('add-ons only: the sign-up pays one line per add-on (per site x 3 sites where charged per site, yearly price) and the database is told there is no passport', rr.status === 200 && s2.get('line_items[0][price_data][unit_amount]') === '6110' && s2.get('line_items[0][quantity]') === '3' && s2.get('line_items[1][price_data][unit_amount]') === '5090' && s2.get('line_items[1][quantity]') === '1' && s2.get('line_items[2][quantity]') === null && s2.get('metadata[addons_only]') === '1' && JSON.stringify(prepCalls[prepCalls.length - 1].b.p_extras) === '["staff_signin","posters"]' && prepCalls[prepCalls.length - 1].b.p_package === null);
+      rr = await sp(Object.assign({}, good, { plan: 'addons', extras: [] }), { 'X-Forwarded-For': '198.51.100.48' }); check('add-ons only: at least one add-on is needed', rr.status === 422 && (await rr.json()).error.includes('at least one'));
+      rr = await sp(Object.assign({}, good, { plan: 'package', package: 'starter', code: 'TC-ABC234' }), { 'X-Forwarded-For': '198.51.100.48' }); check('packages: a discount code cannot be combined with a package', rr.status === 422 && (await rr.json()).error.includes('on its own') && prepCalls[prepCalls.length - 1].b.p_package !== 'starter');
+      // pay later (signed in, came back without paying): the choice made at sign-up is honoured
+      const savedBilling = billingRows; billingRows = [{ company_id: 'co-1', sites: 3, billing_interval: 'monthly', email: 'pat@acme.example', subscription: 'trial' }];
+      planReply = { package_code: 'starter', has_passport: true, signup_extras: null };
+      rr = await realFetch(base + '/api/checkout', { method: 'POST', headers: { Authorization: 'Bearer user-token', 'X-Forwarded-For': '198.51.100.49' } }); s2 = new URLSearchParams(stripeCalls[stripeCalls.length - 1].o.body);
+      check('packages: paying later still charges the package price', rr.status === 200 && s2.get('line_items[0][price_data][unit_amount]') === '1700' && s2.get('metadata[package]') === 'starter');
+      planReply = { package_code: null, has_passport: false, signup_extras: ['toolbox_talks'] };
+      rr = await realFetch(base + '/api/checkout', { method: 'POST', headers: { Authorization: 'Bearer user-token', 'X-Forwarded-For': '198.51.100.49' } }); s2 = new URLSearchParams(stripeCalls[stripeCalls.length - 1].o.body);
+      check('add-ons only: paying later still charges just the add-ons chosen', rr.status === 200 && s2.get('line_items[0][price_data][unit_amount]') === '299' && s2.get('line_items[0][price_data][product_data][name]').includes('Toolbox Talks') && s2.get('metadata[addons_only]') === '1');
+      planReply = { package_code: null, has_passport: true, signup_extras: null }; catalogReply = null; billingRows = savedBilling;
     }
     // ---- introductory offer codes
     {
@@ -793,6 +816,20 @@ const USERS = {
       const pc = await p.evaluate(() => ({ sp: window.__calls.filter((c) => c[0] === 'rpc:set_prices').map((c) => c[1]), xp: window.__calls.filter((c) => c[0] === 'rpc:set_extra_price').map((c) => c[1]) }));
       check('prices: saving sends the four Level 1 prices in pence, and only the add-on that changed', pc.sp.length === 1 && pc.sp[0].p_monthly_first === 1599 && pc.sp[0].p_monthly_extra === 849 && pc.sp[0].p_annual_first === 15290 && pc.xp.length === 1 && pc.xp[0].p_code === 'toolbox_talks' && pc.xp[0].p_pence === 425);
       check('prices: after saving the page shows the new prices', (await p.inputValue('#pr-mf')) === '15.99' && (await p.inputValue('#pr-x-toolbox_talks')) === '4.25');
+      // Packages page (administrators)
+      await p.evaluate(() => { window.__mock.tables.extras = [{ code: 'toolbox_talks', name: 'Toolbox Talks', charged_per: 'site', price_pence: 299, active: true }, { code: 'staff_signin', name: 'Staff Clock In / Out', charged_per: 'site', price_pence: 599, active: true }];
+        window.__mock.tables.packages = [{ code: 'starter', name: 'Self-Managed + Clock In / Out', description: 'Passport plus clock in', includes_passport: true, extras: ['staff_signin'], monthly_first_pence: 1700, monthly_extra_pence: 800, active: true, sort: 0 }]; });
+      await p.click('.hubnav >> text=Packages'); await p.waitForSelector('#pk-save');
+      check('packages (hub): the page lists each package with what it includes, its monthly and yearly prices and whether it is on offer', (await p.locator('[data-package=starter]').innerText()).includes('Compliance Passport + Staff Clock In / Out') && (await p.locator('[data-package=starter]').innerText()).includes('£17.00 + £8.00 per extra site a month') && (await p.locator('[data-package=starter]').innerText()).includes('£173.40') && (await p.locator('[data-package=starter]').innerText()).includes('On offer'));
+      await p.fill('#pk-name', 'tools only'); await p.uncheck('#pk-passport'); await p.fill('#pk-first', '9.00'); await p.click('#pk-save');
+      check('packages (hub): a package must include the passport or at least one add-on', (await p.locator('#pk-out .msg.err').innerText()).includes('at least one add-on'));
+      await p.check('#pk-x-toolbox_talks'); await p.fill('#pk-first', '9.00'); await p.fill('#pk-extra', '0'); await p.click('#pk-save'); await p.waitForSelector('#pk-out .msg.ok');
+      { const sp2 = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:set_package').map((c) => c[1]))).pop();
+        check('packages (hub): saving sends the tidied code, name, what it includes and the prices in pence', sp2 && sp2.p_code === 'tools-only' && sp2.p_name === 'Tools Only' && sp2.p_includes_passport === false && JSON.stringify(sp2.p_extras) === '["toolbox_talks"]' && sp2.p_monthly_first === 900 && sp2.p_monthly_extra === 0 && sp2.p_active === true); }
+      await p.click('[data-edit=starter]'); await p.waitForSelector('#pk-cancel');
+      check('packages (hub): editing fills the form and locks the code', (await p.inputValue('#pk-name')) === 'Self-Managed + Clock In / Out' && (await p.inputValue('#pk-first')) === '17.00' && (await p.isDisabled('#pk-code')) && (await p.isChecked('#pk-x-staff_signin')) && (await p.locator('#pk-yearly').innerText()).includes('£173.40'));
+      p.once('dialog', (d) => d.accept()); await p.click('[data-delete=starter]'); await p.waitForSelector('#pk-out .msg');
+      check('packages (hub): delete asks first, then calls the database', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:delete_package').map((c) => c[1]))).pop().p_code === 'starter');
       await p.click('.hubnav >> text=Tremcore Managed'); await p.waitForSelector('[data-mtab=landlords]');
     }
     {   // Tremcore Managed > Landlord sub-hubs
@@ -830,7 +867,7 @@ const USERS = {
       check('floor plan tab: odd messages are ignored', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'update').length)) === 1);
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Prices,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Packages,Prices,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
@@ -903,6 +940,7 @@ const USERS = {
 
     // client with sites + people
     await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('text=People with a login');
+    check('client page says which plan the client is on', (await p.locator('#client-plan').innerText()).includes('Plan: Self-Managed'));
     check('client page lists its sites with their compliance percentages', (await p.locator('section:has(h2:text("Sites"))').innerText()).includes('Harbour Cafe Ipswich') && (await p.locator('section:has(h2:text("Sites")) svg').count()) === 2);
     check('client page lists people and keeps invites for the next stage', (await p.locator('section:has(h2:text("People with a login"))').innerText()).includes('Leah Dunn') && (await p.locator('.hint:has-text("next stage")').count()) === 1);
     {   // prices for this client (administrators, Level 1 only)
@@ -1527,6 +1565,14 @@ const USERS = {
     t = await newPage(ppSeed, { rights: { can_edit: false, can_manage: false }, level: 2 }); await login(t.page, 'site@t'); await t.page.waitForSelector('.summary'); await t.page.click('[data-nav=compliance]'); await t.page.waitForSelector('[data-ctab]');
     check('managed client: told Tremcore manages the records', (await t.page.locator('.card').first().innerText()).includes('Tremcore manages your compliance records') && (await t.page.locator('#contact-tremcore').count()) === 0);
     await t.ctx.close();
+    // 0048: a managed client runs everything except the compliance records
+    t = await newPage(ppSeed, { rights: { can_edit: true, can_manage: true, can_edit_compliance: false, can_manage_compliance: false, has_passport: true, level: 2 }, level: 2 }); await login(t.page, 'site@t'); await t.page.waitForSelector('.summary'); await t.page.click('[data-nav=compliance]'); await t.page.waitForSelector('[data-ctab]');
+    check('managed client (0048): the compliance page has no add, bulk upload or manage buttons and says certificates can still be downloaded', (await t.page.locator('#add-check').count()) === 0 && (await t.page.locator('#bulk-upload').count()) === 0 && (await t.page.locator('#manage-sites').count()) === 0 && (await t.page.locator('.card').first().innerText()).includes('download every certificate'));
+    await t.page.click('.item >> nth=0'); await t.page.waitForSelector('[data-back]');
+    check('managed client (0048): a record opens read-only, with no date boxes, no upload and no remove button', (await t.page.locator('#f-due').count()) === 0 && (await t.page.locator('#file').count()) === 0 && (await t.page.locator('#remove-check').count()) === 0);
+    await t.page.click('[data-back]'); await t.page.waitForSelector('[data-ctab]'); await t.page.click('[data-nav=tasks]'); await t.page.waitForSelector('#add-task');
+    check('managed client (0048): but My Tasks can be added to', (await t.page.locator('#add-task').count()) === 1);
+    await t.ctx.close();
     t = await newPage(() => { window.__mock.tables = { properties: [{ id: 's1', name: 'Only Site' }], compliance_items: [] }; }); await login(t.page, 'site@t'); await t.page.waitForSelector('.summary'); await t.page.click('[data-nav=compliance]'); await t.page.waitForSelector('[data-ctab]');
     check('passport: with no checks yet there is no score, only an invitation to add one (no site picker for one site)', (await t.page.locator('.legend').innerText()).includes('No checks yet') && (await t.page.locator('#site-pick').count()) === 0 && (await t.page.locator('.sitecard').count()) === 0 && (await t.page.locator('#add-check').count()) === 1);
     await t.ctx.close();
@@ -1853,6 +1899,13 @@ const USERS = {
     check('staff: each site has its own list', (await t.page.locator('[data-staff]').count()) === 0);
     await t.ctx.close();
 
+    // 0048: add-ons only, no passport
+    t = await newPage(appSeed, { owned: true, rights: { can_edit: true, can_manage: true, can_edit_compliance: false, can_manage_compliance: false, has_passport: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#addons-home');
+    check('add-ons only: the menu has Home and Settings only, the home page shows the add-ons owned and offers the passport, and there is no compliance ring', (await t.page.locator('.appnav [data-nav]').allInnerTexts()).join() === 'Home,Settings' && (await t.page.locator('#addons-home [data-q]').count()) >= 1 && (await t.page.locator('#passport-upsell a[href^="mailto:"]').count()) === 1 && (await t.page.locator('#view-full').count()) === 0 && (await t.page.locator('.summary').count()) === 0);
+    await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('[data-set=plan]'); await t.page.click('[data-set=plan]'); await t.page.waitForSelector('#plan-name');
+    check('add-ons only: Settings says the plan is add-ons only', (await t.page.locator('#plan-name').innerText()) === 'Add-ons only');
+    check('add-ons only: no errors in the browser console', t.problems.length === 0);
+    await t.ctx.close();
     t = await newPage(appSeed, { owned: true, role: 'client_site', rights: { can_edit: false, can_manage: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');
     await t.page.click('[data-q=toolbox_talks]'); await t.page.waitForSelector('.talkrow'); await t.page.click('[data-talk=tt1]'); await t.page.waitForSelector('.points');
     check('toolbox talks: a view-only user can read a talk but cannot run one, and has no own-talks button', (await t.page.locator('#tb-deliver').count()) === 0 && (await t.page.locator('.card').innerText()).includes('can read the talk'));
@@ -2011,6 +2064,31 @@ const USERS = {
   await p.goto(base + '/app/'); await p.waitForSelector('h1');
   check('missing configuration shows a friendly message', (await h1(p)) === 'Not available');
   await ctx.close();
+
+  // ---- sign-up with a package or add-ons only (0048)
+  {
+    const openMock2 = () => { window.__mock.signupOpen = true; };
+    let t = await newPage(openMock2);
+    await t.page.route('**/api/prices', (rt) => rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CATALOG) }));
+    let sentBody = null; await t.page.route('**/api/signup-checkout', (rt) => { sentBody = JSON.parse(rt.request().postData()); rt.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Online payment is not switched on yet.' }) }); });   // stays on the page, so the recorded calls can be read
+    await t.page.goto(base + '/app/?signup=1'); await t.page.waitForSelector('#su-plans');
+    const p = t.page;
+    check('sign-up (0048): offers the Compliance Passport, each package and Add-ons only, passport first', (await p.locator('input[name=su-plan]').count()) === 3 && (await p.locator('input[name=su-plan][value=passport]').isChecked()) && (await p.locator('#su-plans').innerText()).includes('Self-Managed + Clock In / Out') && (await p.locator('#su-plans').innerText()).includes('Includes the Compliance Passport, Staff Clock In / Out') && (await p.isHidden('#su-addons')));
+    await p.fill('#su-sites', '3'); await p.check('input[name=su-plan][value="package:starter"]');
+    check('sign-up (0048): a package is priced at its own price for 3 sites, monthly and yearly', (await p.locator('#su-monthly').innerText()).includes('£33.00') && (await p.locator('#su-annual').innerText()).includes('£336.60'));
+    await p.check('input[name=su-plan][value=addons]');
+    check('sign-up (0048): add-ons only shows the add-on tick boxes and asks for at least one', (await p.isVisible('#su-addons')) && (await p.locator('input[name=su-extra]').count()) === 3 && (await p.locator('#su-monthly').innerText()).includes('at least one add-on'));
+    await p.check('#su-extra-staff_signin'); await p.check('#su-extra-posters');
+    check('sign-up (0048): the add-ons price follows the sites (clock in per site x 3, posters per business)', (await p.locator('#su-monthly').innerText()).includes('£22.96') && (await p.locator('#su-annual').innerText()).includes('£234.20'));
+    await p.fill('#su-name', 'pat jones'); await p.fill('#su-company', 'acme cafes Ltd'); await p.fill('#su-email', 'pat@acme.example'); await p.fill('#su-pass', 'a-long-enough-password'); await p.check('#su-terms');
+    await p.fill('#su-code', 'TC-ABC234'); await p.click('button[type=submit]');
+    check('sign-up (0048): a discount code cannot be used with add-ons only', (await p.locator('.msg.err').innerText()).includes('on its own'));
+    await p.fill('#su-code', ''); await p.click('button[type=submit]'); await p.waitForSelector('text=Check your email');
+    check('sign-up (0048): the server is told add-ons only with the add-ons picked', sentBody && sentBody.plan === 'addons' && JSON.stringify(sentBody.extras) === '["staff_signin","posters"]' && sentBody.package === undefined);
+    const su2 = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'signUp').map((c) => c[1]))).pop();
+    check('sign-up (0048): the login remembers the choice in case the email is confirmed before paying', su2 && su2.meta.signup_extras === 'staff_signin,posters' && su2.meta.signup_package === undefined);
+    await t.ctx.close();
+  }
 
   // ---- the phone app (Capacitor): the same code, told it is native by a pretend bridge
   {

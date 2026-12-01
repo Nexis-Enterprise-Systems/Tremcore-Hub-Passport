@@ -118,7 +118,9 @@
 
   async function mount(ctx) {
     const { sb, h, message, busy, fmtDate } = ctx;
-    let props = [], items = [], core = [], tasks = [], extras = [], company = null, rights = { can_edit: false, can_manage: false }, loadError = false;
+    let props = [], items = [], core = [], tasks = [], extras = [], company = null, pkg = null, loadError = false;
+    // can_edit / can_manage = tasks, emergency information and the add-on tools; the compliance pair = the records themselves (managed clients: no).
+    let rights = { can_edit: false, can_manage: false, can_edit_compliance: false, can_manage_compliance: false, has_passport: true };
     let site = 'all', filter = 'all', tab = 'home', ctab = 'overview', ttab = 'pending', cgroup = 'core', tview = 'list', calMonth = null, calDay = null;
     const isHead = !!(ctx.req && ctx.req.role_name === 'client_super');
     // 'dash' = the wide dashboard; 'form' = a medium-width page for one check or a form.
@@ -138,14 +140,16 @@
           sb.from('core_checks').select('code,label,grp,basis,frequency_months,sort').order('sort'),
           sb.from('tasks').select('id,property_id,title,notes,due_date,status,completed_at,location,all_day,due_time,repeat_freq,repeat_n,repeat_unit,repeat_until,repeat_start,priority,url,alert_minutes,alert2_minutes').order('due_date'),
           sb.rpc('my_extras'),
-          sb.from('companies').select('id,name,contact_phone,address,postcode,level,billing_interval,subscription,offer_code,offer_ends_at').limit(1)
+          sb.from('companies').select('id,name,contact_phone,address,postcode,level,billing_interval,subscription,offer_code,offer_ends_at,has_passport,package_code').limit(1)
         ]);
         if (p.error || i.error) throw new Error('load');
         props = p.data || []; items = i.data || []; core = (cc && cc.data) || [];
         tasks = (tk && tk.data) || [];
         extras = (ex && ex.data && ex.data.length) ? ex.data : EXTRA_DEFAULT;
         company = (co && co.data && co.data[0]) || null;
-        rights = (r && r.data && r.data[0]) || { can_edit: false, can_manage: false };
+        const rr = (r && r.data && r.data[0]) || {};
+        rights = { can_edit: !!rr.can_edit, can_manage: !!rr.can_manage, can_edit_compliance: rr.can_edit_compliance == null ? !!rr.can_edit : !!rr.can_edit_compliance, can_manage_compliance: rr.can_manage_compliance == null ? !!rr.can_manage : !!rr.can_manage_compliance, has_passport: rr.has_passport !== false };
+        pkg = null; if (company && company.package_code) { try { const pr = await sb.from('packages').select('code,name,monthly_first_pence,monthly_extra_pence,includes_passport').eq('code', company.package_code).maybeSingle(); pkg = (pr && pr.data) || null; } catch (e) { pkg = null; } }
         loadError = false;
       } catch { loadError = true; }
     }
@@ -166,7 +170,7 @@
     // The menu sits in a left-hand column; on the home page the add-ons and tools sit in that column too, underneath the menu.
     const shellWith = (cur, side, nodes) => page('dash', h('div', { class: 'appshell appshell-' + cur },
       h('div', { class: 'appleft' },
-        h('nav', { class: 'appnav', 'aria-label': 'Main menu' }, ...TABS.map(([k, l]) => h('button', { type: 'button', class: 'navbtn' + (cur === k ? ' on' : ''), 'data-nav': k, 'aria-current': cur === k ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', {}, l)))),
+        h('nav', { class: 'appnav', 'aria-label': 'Main menu' }, ...TABS.filter(([k]) => rights.has_passport || k === 'home' || k === 'settings').map(([k, l]) => h('button', { type: 'button', class: 'navbtn' + (cur === k ? ' on' : ''), 'data-nav': k, 'aria-current': cur === k ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', {}, l)))),
         ...side),
       h('div', { class: 'appbody view-' + cur }, ...nodes)));
     const shell = (cur, ...nodes) => shellWith(cur, [], nodes);
@@ -242,6 +246,17 @@
       const sideCards = [
         promos.length || soons.length ? h('div', { class: 'card addons' }, h('div', { class: 'titlerow' }, h('h2', {}, 'Add-ons'), h('span', { class: 'muted small' }, 'Unlock extra tools')), h('div', { class: 'promos' }, ...promos, ...soons), bundleCard()) : null
       ].filter(Boolean);
+      if (!rights.has_passport) {   // add-ons only: no compliance, tasks or emergency information
+        const tiles = [tt.owned ? q('toolbox_talks', 'Toolbox Talks', '30+ available', () => viewExtra('toolbox_talks'), false, 'chat') : null,
+          ss.owned ? q('staff_signin', 'Staff Clock In / Out', 'QR code per site', () => viewExtra('staff_signin'), false, 'clock') : null,
+          pg && pg.owned ? q('posters', 'Poster Generator', '17 templates', () => viewExtra('posters'), false, 'poster') : null].filter(Boolean);
+        return shellWith('home', sideCards, [
+          h('div', { class: 'homehead' }, h('img', { class: 'homelogo', src: '/img/logo-full.png', alt: 'Tremcore' }), h('h1', { class: 'sr-only' }, 'Welcome')),
+          h('div', { class: 'card tools', id: 'addons-home' }, ...heading(note), h('h2', {}, 'Your add-ons'),
+            tiles.length ? h('div', { class: 'qtiles' }, ...tiles) : h('p', { class: 'muted' }, 'Your add-ons will appear here as soon as your payment is confirmed.')),
+          h('div', { class: 'card', id: 'passport-upsell' }, h('h2', {}, 'Add the Compliance Passport'),
+            h('p', { class: 'muted' }, 'Every certificate, date and reminder in one place, with tasks and emergency information for each site. Email ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20the%20Compliance%20Passport' }, 'info@tremcore.co.uk'), ' and we will add it to your account.'))]);
+      }
       const toolsCard =
         h('div', { class: 'card tools' }, h('h2', {}, 'Quick Access'),
           h('div', { class: 'qtiles' },
@@ -332,14 +347,14 @@
       const summary = h('div', { class: 'card overview' },
         h('div', { class: 'welcome' }, h('h1', {}, 'Compliance'), h('p', { class: 'muted' }, 'Your compliance passport' + (site !== 'all' ? ' · ' + siteName(site) : ''))),
         ...heading(note), subtabs,
-        !rights.can_edit ? h('p', { class: 'muted' }, level > 1 ? 'Tremcore manages your compliance records for you. If anything looks wrong, use the contact button at the top.' : 'You can view the passport but not change it. Ask your head-office user if something needs updating.') : null,
+        !rights.can_edit_compliance ? h('p', { class: 'muted' }, level > 1 ? 'Tremcore manages your compliance records for you. You can open and download every certificate. If anything looks wrong, email info@tremcore.co.uk.' : 'You can view the passport but not change it. Ask your head-office user if something needs updating.') : null,
         ctab !== 'due' ? h('div', { class: 'summary' }, donut(cCore),
           h('div', { class: 'legend' }, h('strong', { class: 'big' }, cCore.pct == null ? 'No checks yet' : cCore.pct + '% in date'),
             h('div', { class: 'muted' }, cCore.total ? 'Checks with no date entered count against this figure, so a missing date is never shown as green.' : 'Add your checks below and enter the date each one is next due.'))) : null,
         ctab !== 'due' ? h('div', { class: 'btnrow reportrow' }, h('button', { class: 'btn small ghost', id: 'report-pdf', type: 'button', onclick: downloadReport }, 'Download full report (PDF)')) : null,
         ctab !== 'due' ? h('div', { class: 'subtabs groupswitch', role: 'tablist', 'aria-label': 'Core or Other' }, ...[['core', 'Core (' + nCore + ')'], ['other', 'Other (' + nOther + ')']].map(([k, l]) =>
           h('button', { type: 'button', class: 'subtab', role: 'tab', 'data-group': k, 'aria-selected': String(cgroup === k), onclick: () => { cgroup = k; filter = 'all'; viewList(); } }, l))) : null,
-        ctab !== 'due' ? h('p', { class: 'muted small', id: 'group-help' }, (cgroup === 'core' ? 'These items make up the score above.' : 'These items are tracked but not counted in the score.') + (rights.can_edit ? ' Open an item to move it between Core and Other.' : '')) : null,
+        ctab !== 'due' ? h('p', { class: 'muted small', id: 'group-help' }, (cgroup === 'core' ? 'These items make up the score above.' : 'These items are tracked but not counted in the score.') + (rights.can_edit_compliance ? ' Open an item to move it between Core and Other.' : '')) : null,
         ctab !== 'due' && grows.length ? h('div', { class: 'tiles5', role: 'group', 'aria-label': 'Show' }, ...tiles) : null);
 
       let body;
@@ -352,10 +367,10 @@
         const due = rows.filter((r) => r.status !== 'green').sort(byUrgency);
         body = due.length ? due.map((r) => itemRow(r, multi)) : [];
       } else body = shown.slice().sort(byUrgency).map((r) => itemRow(r, multi));
-      const empty = ctab === 'due' ? 'Nothing is due soon, overdue or missing a date. Well done.' : grows.length ? 'Nothing here.' : rows.length ? 'No ' + cgroup + ' compliance items here yet.' : rights.can_manage ? 'You have no checks yet. Add your first one with the button above.' : 'There are no checks to show yet.';
+      const empty = ctab === 'due' ? 'Nothing is due soon, overdue or missing a date. Well done.' : grows.length ? 'Nothing here.' : rows.length ? 'No ' + cgroup + ' compliance items here yet.' : rights.can_manage_compliance ? 'You have no checks yet. Add your first one with the button above.' : 'There are no checks to show yet.';
       const checksCard = h('div', { class: 'card' },
         h('div', { class: 'titlerow' }, h('h2', {}, ctab === 'due' ? 'Due Soon' : ctab === 'category' ? 'By Category' : (cgroup === 'core' ? 'Core Compliance' : 'Other Compliance')),
-          (rights.can_edit || rights.can_manage) && props.length ? h('div', { class: 'btnrow' }, h('button', { class: 'btn small ghost', id: 'bulk-upload', type: 'button', onclick: () => viewBulk() }, 'Bulk upload'), rights.can_manage ? h('button', { class: 'btn small ghost', id: 'manage-sites', type: 'button', onclick: () => viewSites() }, multi ? 'Checks by site' : 'Choose checks') : null, rights.can_manage ? h('button', { class: 'btn small', id: 'add-check', type: 'button', onclick: () => viewAdd() }, 'Add a check') : null) : null),
+          (rights.can_edit_compliance || rights.can_manage_compliance) && props.length ? h('div', { class: 'btnrow' }, h('button', { class: 'btn small ghost', id: 'bulk-upload', type: 'button', onclick: () => viewBulk() }, 'Bulk upload'), rights.can_manage_compliance ? h('button', { class: 'btn small ghost', id: 'manage-sites', type: 'button', onclick: () => viewSites() }, multi ? 'Checks by site' : 'Choose checks') : null, rights.can_manage_compliance ? h('button', { class: 'btn small', id: 'add-check', type: 'button', onclick: () => viewAdd() }, 'Add a check') : null) : null),
         body.length && ctab !== 'category' ? h('div', { class: 'thead' + (multi ? '' : ' nosite'), 'aria-hidden': 'true' }, h('span', {}, ''), h('span', {}, 'Check'), multi ? h('span', {}, 'Site') : null, h('span', {}, 'Next due'), h('span', {}, 'Status')) : null,
         ...(body.length ? body : [h('p', { class: 'muted' }, empty)]));
       // Business insurance missed at set-up: one tap adds the missing insurance checks to the sites being shown.
@@ -364,7 +379,7 @@
       const haveCheck = (pid, label) => items.some((i) => i.property_id === pid && String(i.title).toLowerCase() === String(label).toLowerCase());
       const insMissing = []; targetSites.forEach((p) => INS.forEach((c) => { if (!haveCheck(p.id, c.label)) insMissing.push({ pid: p.id, c }); }));
       let insHidden = false; try { insHidden = localStorage.getItem('tc_noins') === '1'; } catch (e) { insHidden = false; }
-      const insCard = rights.can_manage && INS.length && insMissing.length && !insHidden ? h('div', { class: 'card insprompt', id: 'ins-prompt' },
+      const insCard = rights.can_manage_compliance && INS.length && insMissing.length && !insHidden ? h('div', { class: 'card insprompt', id: 'ins-prompt' },
         h('h2', {}, 'Business insurance'),
         h('p', { class: 'muted' }, 'Employers\u2019 Liability, Public Liability and Buildings and contents insurance are not all on your list yet. Add them to keep your policy numbers, renewal dates and certificates here with everything else.'),
         h('button', { class: 'btn', id: 'ins-add', type: 'button', onclick: async (e) => { await busy(e.target, async () => {
@@ -925,9 +940,10 @@
       ] : [h('div', { class: 'kv' }, h('span', {}, 'Add-ons'), h('span', {}, 'None'))];
       const addLinks = lvl === 1 && isHead ? addonsNot.map((e) => h('button', { class: 'linkbtn', type: 'button', 'data-add-addon': e.code, onclick: () => viewExtra(e.code) }, 'Add ' + e.name + ' (' + money(e.price_pence) + (e.charged_per === 'site' ? ' per site' : '') + ' + VAT per month)')) : [];
       const plan = h('div', { class: 'card' }, h('h2', {}, 'Subscription Details'),
-        h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', {}, lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Managed Compliance' : 'Property & Compliance Managed')),
+        h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', { id: 'plan-name' }, !rights.has_passport ? 'Add-ons only' : pkg ? 'Package: ' + pkg.name : lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Managed Compliance' : 'Property & Compliance Managed')),
         h('div', { class: 'kv' }, h('span', {}, 'Sites'), h('span', {}, String(n))),
-        lvl === 1 ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(TCP().annual[0] + TCP().annual[1] * Math.max(n - 1, 0)) + ' + VAT per year' : money(TCP().monthly[0] + TCP().monthly[1] * Math.max(n - 1, 0)) + ' + VAT per month')) : null,
+        pkg ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, yearly ? money(yearlyPence({ price_pence: pkg.monthly_first_pence }) + yearlyPence({ price_pence: pkg.monthly_extra_pence }) * Math.max(n - 1, 0)) + ' + VAT per year' : money(pkg.monthly_first_pence + pkg.monthly_extra_pence * Math.max(n - 1, 0)) + ' + VAT per month')) :
+        lvl === 1 && rights.has_passport ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(TCP().annual[0] + TCP().annual[1] * Math.max(n - 1, 0)) + ' + VAT per year' : money(TCP().monthly[0] + TCP().monthly[1] * Math.max(n - 1, 0)) + ' + VAT per month')) : null,
         // The introductory offer, while it lasts: the first site is cheaper until the end date, then the normal price carries on by itself.
         lvl === 1 && !yearly && company && company.offer_ends_at && new Date(company.offer_ends_at) > new Date()
           ? h('div', { class: 'kv', id: 'offer-line' }, h('span', {}, 'Introductory offer'), h('span', {}, 'First site ' + money(799) + ' + VAT per month until ' + fmtDate(company.offer_ends_at.slice(0, 10)) + ', then ' + money(TCP().monthly[0]) + ' + VAT per month')) : null,
@@ -1005,7 +1021,7 @@
       if (note) message(msg, 'ok', note);
 
       let form;
-      if (rights.can_edit) {
+      if (rights.can_edit_compliance) {
         const last = h('input', { id: 'f-last', type: 'date', value: item.last_done || '' });
         const freq = h('input', { id: 'f-freq', type: 'number', min: '1', max: '120', inputmode: 'numeric', value: item.frequency_months || '' });
         const due = h('input', { id: 'f-due', type: 'date', value: item.due_date || '' });
@@ -1129,14 +1145,14 @@
       const docsBox = h('div', { class: 'docs' }, h('h3', {}, 'Certificates and documents'),
         ...(docs.length ? docs.map((d) => h('div', { class: 'doc' }, h('span', { class: 'fname' }, d.filename),
           h('button', { class: 'linkbtn', type: 'button', onclick: () => openDoc(d) }, 'Open'),
-          rights.can_edit && READABLE.test(d.filename || '') ? h('button', { class: 'linkbtn', type: 'button', 'data-read': d.id, onclick: () => readDoc(d.id) }, 'Read details') : null,
-          rights.can_manage ? h('button', { class: 'linkbtn', type: 'button', onclick: () => delDoc(d) }, 'Delete') : null))
+          rights.can_edit_compliance && READABLE.test(d.filename || '') ? h('button', { class: 'linkbtn', type: 'button', 'data-read': d.id, onclick: () => readDoc(d.id) }, 'Read details') : null,
+          rights.can_manage_compliance ? h('button', { class: 'linkbtn', type: 'button', onclick: () => delDoc(d) }, 'Delete') : null))
           : [h('p', { class: 'muted' }, 'No documents yet.')]),
-        rights.can_edit ? h('div', {}, h('label', { for: 'file' }, 'Add a certificate or document'), fileIn, upBtn, h('p', { class: 'muted small' }, 'For a PDF or a photo, we read it and fill in the dates and number for you to check. Nothing is saved until you press Save.')) : null);
+        rights.can_edit_compliance ? h('div', {}, h('label', { for: 'file' }, 'Add a certificate or document'), fileIn, upBtn, h('p', { class: 'muted small' }, 'For a PDF or a photo, we read it and fill in the dates and number for you to check. Nothing is saved until you press Save.')) : null);
 
       // Removing a check also removes its documents from storage, so nothing is left behind.
       let remove = null;
-      if (rights.can_manage) {
+      if (rights.can_manage_compliance) {
         const go = h('button', { class: 'btn ghost', type: 'button', id: 'remove-check' }, 'Remove this check');
         go.addEventListener('click', () => {
           const sure = h('button', { class: 'btn', type: 'button', id: 'remove-confirm' }, 'Yes, remove it and its documents');
@@ -1159,7 +1175,7 @@
         props.length > 1 ? h('p', { class: 'muted' }, siteName(item.property_id)) : null,
         h('div', { class: 'kv' }, h('span', {}, 'Basis'), h('span', {}, BASIS[item.basis] || 'Standard')),
         h('div', { class: 'kv grpline', id: 'core-line' }, h('span', {}, (isCore(item) ? 'Core' : 'Other') + ' Compliance'), h('span', { class: 'muted small' }, isCore(item) ? 'Counts towards the score' : 'Not counted in the score')),
-        rights.can_edit ? h('button', { class: 'btn small ghost', id: 'move-group', type: 'button', onclick: (e) => busy(e.target, async () => {
+        rights.can_edit_compliance ? h('button', { class: 'btn small ghost', id: 'move-group', type: 'button', onclick: (e) => busy(e.target, async () => {
           const u = await sb.from('compliance_items').update({ is_core: !isCore(item) }).eq('id', id);
           if (u.error) return message(msg, 'err', 'Sorry, that could not be changed. You may not have permission to change this check.');
           await reload(); viewItem(id, 'Moved to ' + (isCore(item) ? 'Other' : 'Core') + ' Compliance.');
