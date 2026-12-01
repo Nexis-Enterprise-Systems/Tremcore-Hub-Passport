@@ -56,6 +56,7 @@ jobs:
     runs-on: macos-15
     env:
       HAS_IOS_SIGNING: ${{ secrets.IOS_P12_BASE64 != '' }}
+      HAS_ASC_KEY: ${{ secrets.ASC_KEY_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -82,11 +83,22 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" login.keychain
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
           echo "$IOS_PROVISION_BASE64" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/tremcore.mobileprovision
-          cd native/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -archivePath $RUNNER_TEMP/App.xcarchive DEVELOPMENT_TEAM="$IOS_TEAM_ID" archive | tail -20
+          cd native/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -archivePath $RUNNER_TEMP/App.xcarchive DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="Tremcore Passport App Store" CODE_SIGN_IDENTITY="Apple Distribution" CURRENT_PROJECT_VERSION=${{ github.run_number }} archive | tail -20
           cat > $RUNNER_TEMP/export.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>$IOS_TEAM_ID</string></dict></plist>
           PLIST
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/export | tail -5
+      - name: Upload to TestFlight (only when the App Store Connect key secrets are set)
+        if: env.HAS_IOS_SIGNING == 'true' && env.HAS_ASC_KEY == 'true'
+        env:
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$ASC_KEY_BASE64" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          IPA=$(ls $RUNNER_TEMP/export/*.ipa | head -1)
+          xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tail -5
       - uses: actions/upload-artifact@v4
         if: env.HAS_IOS_SIGNING == 'true'
         with:
