@@ -75,6 +75,7 @@ jobs:
           IOS_PROVISION_BASE64: ${{ secrets.IOS_PROVISION_BASE64 }}
           IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: |
+          set -o pipefail
           KEYCHAIN=$RUNNER_TEMP/build.keychain
           security create-keychain -p tmp "$KEYCHAIN" && security set-keychain-settings -lut 1800 "$KEYCHAIN" && security unlock-keychain -p tmp "$KEYCHAIN"
           echo "$IOS_P12_BASE64" | base64 -d > $RUNNER_TEMP/cert.p12
@@ -85,7 +86,7 @@ jobs:
           echo "$IOS_PROVISION_BASE64" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/tremcore.mobileprovision
           cd native/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -archivePath $RUNNER_TEMP/App.xcarchive DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="Tremcore Passport App Store" CODE_SIGN_IDENTITY="Apple Distribution" CURRENT_PROJECT_VERSION=${{ github.run_number }} archive | tail -20
           cat > $RUNNER_TEMP/export.plist <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>$IOS_TEAM_ID</string></dict></plist>
+          <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>$IOS_TEAM_ID</string><key>signingStyle</key><string>manual</string><key>signingCertificate</key><string>Apple Distribution</string><key>provisioningProfiles</key><dict><key>co.uk.tremcore.passport</key><string>Tremcore Passport App Store</string></dict><key>uploadSymbols</key><true/></dict></plist>
           PLIST
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/export | tail -5
       - name: Upload to TestFlight (only when the App Store Connect key secrets are set)
@@ -95,6 +96,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
+          set -o pipefail
           mkdir -p ~/.appstoreconnect/private_keys
           echo "$ASC_KEY_BASE64" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
           IPA=$(ls $RUNNER_TEMP/export/*.ipa | head -1)
