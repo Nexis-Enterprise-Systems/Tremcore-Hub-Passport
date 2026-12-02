@@ -497,12 +497,15 @@ async function freeActivate(companyId, code, userToken) {
   try {
     let c = code;
     if (!c) {
-      const r = await fetch(SUPABASE_URL + '/rest/v1/companies?id=eq.' + encodeURIComponent(companyId) + '&select=offer_code', { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + userToken }, signal: AbortSignal.timeout(8000) });
+      // Read with the server key: the person's own token cannot see their company row until the account is open, which is exactly the moment this runs.
+      // companyId came from billing_info with their token, so this only ever reads the company they are head office of.
+      const r = await fetch(SUPABASE_URL + '/rest/v1/companies?id=eq.' + encodeURIComponent(companyId) + '&select=offer_code', { headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY }, signal: AbortSignal.timeout(8000) });
       c = r.ok ? ((await r.json())[0] || {}).offer_code : null;
+      if (!c) console.error('free activate: no offer code on company', companyId, 'read status', r.status);
     }
     if (!c) return { ok: false };
     const r2 = await fetch(SUPABASE_URL + '/rest/v1/rpc/free_activate', { method: 'POST', headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_company: companyId, p_code: c }), signal: AbortSignal.timeout(8000) });
-    if (!r2.ok) console.error('free_activate refused', r2.status);
+    if (!r2.ok) console.error('free_activate refused', r2.status, (await r2.text().catch(() => '')).slice(0, 200));
     return { ok: r2.ok };
   } catch (e) { console.error('free activate error', e.message); return { ok: false }; }
 }
