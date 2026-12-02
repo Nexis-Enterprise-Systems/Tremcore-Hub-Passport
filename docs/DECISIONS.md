@@ -403,3 +403,7 @@ Aaron asked for three changes on 1 Dec 2026. All three are enforced by the datab
 
 ## Free access codes: the pay-later route could not open the account (2 Dec 2026)
 - A person who signed up with a free code, confirmed their email and then signed in was told "we could not open your free access". The server read the company's offer code with the person's own token, and the database (rightly) hides an unopened company from its own head-office user. It now reads that one field with the server key; the company id still comes from the person's own token. The refusal reason is logged too. Test accounts on the test site: codes TC-TESTAPP (used), TC-TEST2, TC-TEST3.
+
+## TestFlight: new builds reach the public-link testers by themselves (2 Dec 2026)
+- Apple's internal TestFlight group gets every build automatically; an external (public link) group only gets builds that are added to it, and each needs a beta review submission. Testers on the public link were still on build 14 (the black screen) while builds up to 22 sat in the internal group. Build 22 was added by hand through the App Store Connect API.
+- `native/scripts/testflight-distribute.js` now runs in the build after the upload: it waits for Apple to process the build, adds it to every external group and submits it for beta review. It never fails the build. Longer term, a tester who should get every build instantly can be made an internal tester by adding them as a user in App Store Connect.

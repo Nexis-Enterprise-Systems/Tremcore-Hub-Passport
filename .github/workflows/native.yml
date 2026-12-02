@@ -105,6 +105,15 @@ jobs:
           echo "$ASC_KEY_BASE64" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
           IPA=$(ls $RUNNER_TEMP/export/*.ipa | head -1)
           xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tail -5
+      - name: Give the new build to the public-link testers (waits for Apple to process it; never fails the build)
+        if: env.HAS_IOS_SIGNING == 'true' && env.HAS_ASC_KEY == 'true'
+        env:
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_ID: "6841328925"
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: ASC_KEY="$(echo "$ASC_KEY_BASE64" | base64 -d)" node native/scripts/testflight-distribute.js
       - uses: actions/upload-artifact@v4
         if: env.HAS_IOS_SIGNING == 'true'
         with:
