@@ -30,6 +30,8 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: echo "$GOOGLE_SERVICES_JSON" > native/android/app/google-services.json
+      - name: Number this build (versionCode rises on every run so the Play Store always accepts it)
+        run: sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" native/android/app/build.gradle
       - name: Build debug APK (installable on any Android phone with "unknown sources" allowed)
         run: cd native/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
