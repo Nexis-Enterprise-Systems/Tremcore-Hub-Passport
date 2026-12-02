@@ -2073,6 +2073,24 @@ const USERS = {
   check('missing configuration shows a friendly message', (await h1(p)) === 'Not available');
   await ctx.close();
 
+  // ---- the start-up safety net (boot.js): a plain message instead of a blank screen when the app cannot start
+  {
+    let t = await newPage();
+    check('boot: on a normal start the safety net stays silent', (await t.page.locator('#tc-boot-detail').count()) === 0 && (await h1(t.page)) === 'Sign in');
+    await t.ctx.close();
+    const ctx2 = await browser.newContext({ viewport: { width: 390, height: 800 } }); const p2 = await ctx2.newPage();
+    await p2.route('**/cdn.jsdelivr.net/**', (route) => route.fulfill({ contentType: 'text/javascript', body: mockJs }));
+    await p2.route('**/app/app.js', (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' }));   // the file that starts everything fails to load, so nothing else can take over
+    await p2.goto(base + '/app/'); await p2.waitForSelector('#tc-boot-detail');
+    const txt = await p2.locator('#app').innerText();
+    check('boot: if one of the app\'s files fails to load, the screen says so plainly, names the file, and offers Try again', txt.includes('Sorry, something went wrong') && txt.includes('Could not load the script') && txt.includes('app.js') && (await p2.locator('#app button').innerText()) === 'Try again');
+    await ctx2.close();
+    t = await newPage();
+    await t.page.evaluate(() => { setTimeout(() => { throw new Error('pretend crash'); }, 0); }); await t.page.waitForSelector('#tc-boot-detail');
+    check('boot: a crash after start is shown with its reason', (await t.page.locator('#tc-boot-detail').innerText()).includes('pretend crash'));
+    await t.ctx.close();
+  }
+
   // ---- sign-up with a package or add-ons only (0048)
   {
     const openMock2 = () => { window.__mock.signupOpen = true; };

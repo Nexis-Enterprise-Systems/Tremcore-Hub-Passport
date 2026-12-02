@@ -44,6 +44,9 @@ html = html.replace('<link rel="manifest" href="/app/manifest.webmanifest">\n', 
 html = html.replace('<main id="app"', '<script>window.TC_NATIVE_SITE = ' + JSON.stringify(site) + ';</script>\n<main id="app"');
 fs.writeFileSync(idx, html);
 
-// Capacitor opens www/index.html; the app lives at /app/, so send it straight there.
-fs.writeFileSync(path.join(out, 'index.html'), '<!doctype html>\n<meta charset="utf-8">\n<meta http-equiv="refresh" content="0; url=/app/">\n<script>location.replace("/app/");</script>\n');
+// Capacitor opens www/index.html, and its built-in file server answers ANY address without a file extension (such as /app/,
+// or /app/?welcome=1) with that same root index.html. So the app page itself must be the root page: a redirect to /app/ would
+// only be answered with the redirect again, for ever, and the phone would show a blank screen (that is what happened on 2 Dec 2026).
+// Every file the page needs is referenced by an absolute path with an extension (/app/app.js, /img/..., /vendor/...), so it works from the root.
+fs.writeFileSync(path.join(out, 'index.html'), html);
 console.log('www built for ' + site);
