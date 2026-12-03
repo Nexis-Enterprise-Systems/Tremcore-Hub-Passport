@@ -12,7 +12,23 @@
   const platform = native ? String(cap.getPlatform()) : 'web';
   // The website the app talks to is written into index.html by native/scripts/build-www.js (https only, no path).
   const site = native ? String(window.TC_NATIVE_SITE || '').replace(/\/+$/, '') : '';
-  const plugin = (name) => { try { return native && cap.registerPlugin ? cap.registerPlugin(name) : null; } catch (e) { return null; } };
+  // A native plugin (Browser, PushNotifications, Purchases). The phone's own bridge publishes each one as window.Capacitor.Plugins.<name>
+  // (registerPlugin only exists in @capacitor/core, which this no-build app does not load). If a plugin has no ready-made object, one
+  // is built from its header, exactly as @capacitor/core would.
+  const plugin = (name) => {
+    if (!native) return null;
+    try {
+      if (cap.Plugins && cap.Plugins[name]) return cap.Plugins[name];
+      const hdr = (cap.PluginHeaders || []).find((x) => x && x.name === name);
+      if (!hdr || typeof cap.nativePromise !== 'function') return cap.registerPlugin ? cap.registerPlugin(name) : null;
+      const p = { addListener: (ev, cb) => cap.addListener(name, ev, cb) };
+      for (const m of hdr.methods || []) {
+        if (m.name === 'addListener' || m.name === 'removeListener') continue;
+        p[m.name] = m.rtype === 'callback' ? (o, cb) => cap.nativeCallback(name, m.name, o, cb) : (o) => cap.nativePromise(name, m.name, o);
+      }
+      return p;
+    } catch (e) { return null; }
+  };
 
   const api = (path) => site + path;                 // fetch(TCNative.api('/api/prices'))
   const origin = () => site || location.origin;      // links sent to other people

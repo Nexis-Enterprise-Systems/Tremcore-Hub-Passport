@@ -2145,7 +2145,9 @@ const USERS = {
       window.__mock.signupOpen = true; if (cfg.access) window.__mock.access = cfg.access;
       window.TC_NATIVE_SITE = cfg.site; window.__opened = []; window.__pushCalls = [];
       window.__mock.users['site@t'].profile.role_name = 'client_super';   // the head-office user: the one who can buy
-      window.__mock.tables = Object.assign(window.__mock.tables || {}, { properties: [{ id: 's1', name: 'High Street' }, { id: 's2', name: 'Station Road' }], compliance_items: [] });
+      window.__mock.tables = Object.assign(window.__mock.tables || {}, { properties: [{ id: 's1', name: 'High Street' }, { id: 's2', name: 'Station Road' }],
+        compliance_items: cfg.docs ? [{ id: 'i1', property_id: 's1', grp: 'Fire safety', title: 'Fire Alarm Test', due_date: '2027-01-01' }] : [],
+        documents: cfg.docs ? [{ id: 'd1', item_id: 'i1', property_id: 's1', storage_path: 's1/i1/x-cert.pdf', filename: 'cert.pdf', uploaded_at: '2026-01-01T00:00:00Z' }] : [] });
       if (cfg.billed) window.__mock.tables.companies = [{ id: 'c1', name: 'Test Co', level: 1, subscription: 'active', billing_interval: 'monthly', billed_by: cfg.billed, setup_completed_at: '2026-01-01T00:00:00Z' }];
       window.addEventListener('beforeunload', () => { try { sessionStorage.setItem('tc_test_calls', JSON.stringify(window.__calls)); } catch (e) { /* ignore */ } });
       const listeners = {};
@@ -2162,7 +2164,11 @@ const USERS = {
         getOfferings: async () => ({ current: { identifier: 'default', availablePackages: packs }, all: {} }),
         purchasePackage: async (o) => { const id = o.aPackage.product.identifier; if (window.__store.refuse) { const e = new Error('cancelled'); e.userCancelled = true; throw e; } window.__store.bought.push(id); return { productIdentifier: id, customerInfo: { entitlements: { active: {} } } }; },
         restorePurchases: async () => { window.__store.restored += 1; return { customerInfo: {} }; }, getCustomerInfo: async () => ({ customerInfo: { managementURL: 'https://play.google.com/store/account/subscriptions?sku=x', entitlements: { active: {} } } }) };
-      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: (n) => n === 'PushNotifications' ? push : n === 'Browser' ? browser : n === 'Purchases' ? purchases : {} };
+      // Shaped like the real phone bridge: plugins live on Capacitor.Plugins and there is NO registerPlugin (that is in @capacitor/core, which the app does not load).
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { PushNotifications: push, Browser: browser, Purchases: purchases } };
+      // Some bridges publish only the plugin headers: the app then builds the plugin from them with nativePromise, as @capacitor/core does.
+      if (cfg.headers) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', PluginHeaders: [{ name: 'Browser', methods: [{ name: 'open', rtype: 'promise' }, { name: 'close', rtype: 'promise' }] }],
+        addListener: () => ({ remove() {} }), nativePromise: async (pl, m, o) => { window.__opened.push(pl + '.' + m + ':' + o.url); } };
     };
     const calls = (p, name) => p.evaluate((n) => window.__calls.filter((c) => c[0] === n).map((c) => c[1]), name);
     let t = await newPage(nativeSeed, { site: base });
@@ -2208,6 +2214,18 @@ const USERS = {
     await t.page.click('#store-manage'); await t.page.waitForFunction(() => window.__opened.length > 0);
     check('phone app: Manage my subscription opens the store\'s own subscription page', (await t.page.evaluate(() => window.__opened[0])).includes('play.google.com/store/account/subscriptions'));
     await t.ctx.close();
+    // A stored certificate opens in the phone's own browser through the Browser plugin, found on Capacitor.Plugins (the real bridge has no registerPlugin)
+    const openDocNative = async (cfg) => {
+      t = await newPage(nativeSeed, cfg); await login(t.page, 'site@t'); await t.page.waitForSelector('.summary'); await t.page.click('[data-nav=compliance]'); await t.page.waitForSelector('.item[data-id=i1]');
+      await t.page.click('.item[data-id=i1]'); await t.page.waitForSelector('.doc button:has-text("Open")'); await t.page.click('.doc button:has-text("Open")');
+      for (let i = 0; i < 40 && !(await t.page.evaluate(() => window.__opened.length)); i++) await t.page.waitForTimeout(50);
+      const r = { opened: await t.page.evaluate(() => window.__opened[0] || ''), signed: await calls(t.page, 'signed'), err: await t.page.locator('#item-msg .msg.err').count() };
+      await t.ctx.close(); return r;
+    };
+    let od = await openDocNative({ site: base, docs: true });
+    check('phone app: Open on a certificate asks for a short-lived private link and hands it to the phone\'s browser', od.signed.length === 1 && od.opened.includes('/healthz?doc=s1%2Fi1') && od.err === 0);
+    od = await openDocNative({ site: base, docs: true, headers: true });
+    check('phone app: when the bridge publishes only plugin headers, the Browser plugin is built from them and Open still works', od.opened.startsWith('Browser.open:') && od.opened.includes('/healthz?doc=s1%2Fi1') && od.err === 0);
   }
 
   // mobile layout: no sideways scroll
