@@ -56,5 +56,53 @@
     lastToken = ''; lastUser = '';
   }
 
-  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget };
+  // ---- buying in the app: Apple / Google through RevenueCat (docs/IN-APP-PURCHASES.md). The keys come from the server's
+  // /config.json and are RevenueCat's public keys, safe in the app. The store takes the payment; RevenueCat tells our server; the
+  // database opens the subscription or add-on. Nothing here can open anything by itself.
+  let storeOk = false, storeUser = '', productsCache = null;
+  const S = () => plugin('Purchases');
+  const storeName = platform === 'ios' ? 'Apple' : platform === 'android' ? 'Google' : '';
+  async function storeInit(keys, userId) {
+    const P = S(); if (!P || !keys) return false;
+    const apiKey = platform === 'ios' ? keys.ios : keys.android; if (!apiKey) return false;
+    try {
+      if (!storeOk) { await P.configure({ apiKey, appUserID: userId || null }); storeOk = true; storeUser = userId || ''; }
+      else if (userId && userId !== storeUser) { await P.logIn({ appUserID: userId }); storeUser = userId; productsCache = null; }
+      return true;
+    } catch (e) { return false; }
+  }
+  const storeReady = () => storeOk;
+  // What is on sale, keyed by our product name (tremcore_passport_3, tremcore_toolbox_talks ...) then 'month' / 'year', with the store's own price text.
+  // Apple names a product tremcore_x_month; Google names it tremcore_x:month (the base plan after the colon).
+  async function storeProducts(force) {
+    const P = S(); if (!P || !storeOk) return {};
+    if (productsCache && !force) return productsCache;
+    try {
+      const o = await P.getOfferings();
+      const packs = (o && o.current && o.current.availablePackages) || [];
+      const out = {};
+      for (const pk of packs) {
+        const id = String((pk.product && pk.product.identifier) || '');
+        const m = /^(tremcore_[a-z0-9_]+?)[_:](month|year)$/.exec(id); if (!m) continue;
+        (out[m[1]] = out[m[1]] || {})[m[2]] = { id, price: pk.product.priceString, pkg: pk };
+      }
+      productsCache = out; return out;
+    } catch (e) { return {}; }
+  }
+  // Buy one. True means the store took the payment; our server hears from RevenueCat separately and the app then sees the change.
+  async function storeBuy(productKey, period) {
+    const P = S(); const all = await storeProducts(); const item = all[productKey] && all[productKey][period];
+    if (!P || !item) return { ok: false, error: 'not_available' };
+    try { const r = await P.purchasePackage({ aPackage: item.pkg }); return { ok: true, product: r && r.productIdentifier }; }
+    catch (e) { return { ok: false, error: e && (e.userCancelled || e.code === 1 || /cancel/i.test(String(e.message || ''))) ? 'cancelled' : ((e && e.message) || 'failed') }; }
+  }
+  async function storeRestore() { const P = S(); if (!P || !storeOk) return false; try { await P.restorePurchases(); return true; } catch (e) { return false; } }
+  // The phone's own subscription settings (where a store subscription is changed or cancelled).
+  async function storeManage() {
+    const P = S(); let url = null;
+    if (P && storeOk) { try { const c = await P.getCustomerInfo(); url = c && c.customerInfo && c.customerInfo.managementURL; } catch (e) { url = null; } }
+    return openExternal(url || (platform === 'ios' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions'));
+  }
+
+  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget, storeName, storeInit, storeReady, storeProducts, storeBuy, storeRestore, storeManage };
 })();

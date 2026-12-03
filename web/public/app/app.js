@@ -17,6 +17,10 @@
   let suppressSignedOut = false; // true while we sign out on purpose and show our own message afterwards
   let wantEnroll = false;   // true when an optional user chose "Set up 2FA"
   let appLinks = { appStore: '', playStore: '' };   // store links for the phone app (from the server; empty until it is published)
+  let storeKeys = null;   // RevenueCat's public keys for buying inside the phone app (from the server); null = in-app buying not switched on
+  // Site bands sold in the stores (the stores cannot charge per site): the smallest band that covers the sites asked for.
+  const BANDS = [1, 3, 6, 10];
+  const bandFor = (sites) => BANDS.find((b) => b >= sites) || null;
 
   // Capital letter at the start of every word (after a space, hyphen or apostrophe); other letters are left as typed. The database does the same on save.
   const titleCase = (t) => String(t || '').replace(/(^|[\s\-'])([a-z])/g, (m, a, b) => a + b.toUpperCase());
@@ -88,7 +92,7 @@
       newRow);
     // The "create an account" link appears only while Tremcore has Self-Managed sign-up switched on.
     Promise.resolve(sb.rpc('signup_open')).then((r) => {
-      if (r && r.data === true && !TCN().native) newRow.append(h('span', { class: 'muted' }, 'New to Tremcore?'), h('button', { type: 'button', class: 'linkbtn', onclick: () => viewSignup() }, 'Create an account'));
+      if (r && r.data === true) newRow.append(h('span', { class: 'muted' }, 'New to Tremcore?'), h('button', { type: 'button', class: 'linkbtn', onclick: () => viewSignup() }, 'Create an account'));
     }).catch(() => {});
     if (note) message(box, 'ok', note);
     show(h('div', { class: 'card' }, h('h1', {}, 'Sign in'), h('p', { class: 'muted' }, 'Tremcore Compliance Passport'), form));
@@ -222,8 +226,9 @@
     if (a.state === 'awaiting_payment') return viewAwaitingPayment(a);
     if (a.state === 'stopped') return viewStopped(a);
     if (a.is_head) {
-      let co = null; try { co = (await sb.from('companies').select('name,setup_completed_at').maybeSingle()).data; } catch { co = null; }
+      let co = null; try { co = (await sb.from('companies').select('name,setup_completed_at,billed_by').maybeSingle()).data; } catch { co = null; }
       if (co && co.setup_completed_at === null) return viewSetup(co);
+      billedBy = (co && co.billed_by) || 'stripe';
     }
     let banner = null;
     if (a.state === 'payment_failed') {
@@ -241,7 +246,9 @@
       h('div', { class: 'kv' }, h('span', {}, '2FA'), h('span', { class: 'badge ' + (hasFactor ? 'on' : 'off') }, hasFactor ? 'On' : 'Off')),
       !hasFactor && h('button', { class: 'btn ghost', onclick: () => { wantEnroll = true; route(); } }, 'Set up 2FA'),
       a.is_head && h('button', { class: 'btn', id: 'team-open', onclick: () => viewTeam() }, 'Manage my team'),
-      a.is_head && a.state !== 'cancelling' && h('button', { class: 'btn ghost', id: 'cancel-start', onclick: () => viewCancel() }, 'Cancel my subscription'),
+      a.is_head && (billedBy === 'apple' || billedBy === 'google') ? h('button', { class: 'btn ghost', id: 'store-manage', onclick: () => TCN().storeManage() }, 'Manage my subscription') : null,
+      a.is_head && (billedBy === 'apple' || billedBy === 'google') && TCN().native ? h('button', { class: 'btn ghost', id: 'store-restore-acct', onclick: async (e) => { await busy(e.target, () => TCN().storeRestore()); refreshApp(); } }, 'Restore purchases') : null,
+      a.is_head && a.state !== 'cancelling' && billedBy !== 'apple' && billedBy !== 'google' && h('button', { class: 'btn ghost', id: 'cancel-start', onclick: () => viewCancel() }, 'Cancel my subscription'),
       h('button', { class: 'btn ghost', id: 'refresh-app', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Refreshing…'; refreshApp(); } }, 'Refresh'),
       h('button', { class: 'btn ghost', onclick: signOut }, 'Sign out')];
     const note = setupNote; setupNote = null;
@@ -251,6 +258,7 @@
   // Pay now: the server makes a Stripe payment page for THIS company (it looks the company up from the signed-in token), and we go there.
   // When Stripe confirms the payment (a message to our server, not the browser coming back) the account opens.
   let payChecks = 0;
+  let billedBy = 'stripe';   // where the head-office user's subscription is paid: stripe, apple, google or none
   async function viewAwaitingPayment(a) {
     const q = new URLSearchParams(location.search).get('paid');
     const box = h('div', { id: 'pay-msg' });
@@ -261,6 +269,7 @@
     auto = auto && a.is_head && !confirming && q !== '0';
     if (offerBad && !box.textContent) box.append(h('div', { class: 'msg err', role: 'alert', id: 'offer-bad' }, 'Your discount code was not valid, has already been used, or has expired, so it has not been applied. The normal price will be charged. If you think this is wrong, contact Tremcore before you pay.'));
     if (confirming) { payChecks += 1; setTimeout(route, 3000); }
+    if (TCN().native) return viewSubscribeInApp(a, confirming);
     const btn = h('button', { class: 'btn', id: 'pay-now', onclick: async (e) => {
       await busy(e.target, async () => {
         try {
@@ -279,6 +288,36 @@
       a.is_head && !confirming && btn, box,
       h('button', { class: 'btn ghost', onclick: signOut }, 'Sign out')));
     if (auto) btn.click();
+  }
+
+  // The phone app: subscribe to the passport through Apple or Google (site band = the sites asked for at sign-up). The store takes the
+  // payment, RevenueCat tells our server, the database opens the account; this screen then checks again until it is open.
+  let storeChecks = 0;
+  async function viewSubscribeInApp(a, confirming) {
+    const box = h('div', { id: 'pay-msg' });
+    const card = (...kids) => showIn(h('div', { class: 'card', id: 'store-subscribe' }, ...kids, h('button', { class: 'btn ghost', onclick: signOut }, 'Sign out')));
+    if (!a.is_head) return card(h('h1', {}, 'Waiting for the first payment'), h('p', {}, 'This account is waiting for its head-office user to subscribe.'));
+    if (confirming) { storeChecks += 1; if (storeChecks <= 20) { setTimeout(route, 3000); return card(h('h1', {}, 'Confirming your subscription'), h('p', {}, 'Thank you. We are waiting for ' + (TCN().storeName || 'the store') + ' to confirm it. This page updates by itself, usually within a few seconds.')); }
+      storeChecks = 0; return card(h('h1', {}, 'Nearly there'), h('p', { class: 'msg err' }, 'Your subscription is taking longer than usual to confirm. Please press Restore purchases, or check again in a few minutes. If it still has not appeared, contact Tremcore.'), h('button', { class: 'btn', id: 'store-restore', onclick: async (ev) => { await busy(ev.target, () => TCN().storeRestore()); route(); } }, 'Restore purchases')); }
+    if (!storeKeys) return card(h('h1', {}, 'Nearly there'), h('p', {}, 'Subscribing inside the app is not switched on yet. Please contact Tremcore, or subscribe on the Tremcore website and then sign in here.'));
+    let sites = 1; try { const pr = await sb.from('properties').select('id'); sites = (pr && pr.data && pr.data.length) || 1; } catch (e) { sites = 1; }
+    const band = bandFor(sites);
+    if (!band) return card(h('h1', {}, 'Nearly there'), h('p', {}, 'The app covers up to 10 sites. Please subscribe on the Tremcore website.'));
+    let products = {}; try { products = await TCN().storeProducts(true); } catch (e) { products = {}; }
+    const sp = products['tremcore_passport_' + band] || {};
+    const buy = (period, label) => sp[period] ? h('button', { class: 'btn', id: 'store-buy-' + period, onclick: async (ev) => {
+      await busy(ev.target, async () => {
+        const r = await TCN().storeBuy('tremcore_passport_' + band, period);
+        if (r.ok) { storeChecks = 1; return viewSubscribeInApp(a, true); }
+        message(box, 'err', r.error === 'cancelled' ? 'The purchase was not completed. You have not been charged.' : 'Sorry, the purchase did not go through. Please try again, or contact Tremcore.');
+      });
+    } }, label + ' \u00b7 ' + sp[period].price) : null;
+    card(h('h1', {}, 'One step left: subscribe'),
+      h('p', {}, 'Your account has been created. It opens as soon as your subscription is confirmed. Your plan covers up to ' + band + (band === 1 ? ' site.' : ' sites.')),
+      sp.month || sp.year ? h('div', { class: 'row', id: 'store-buttons' }, buy('year', 'Yearly, save 15%'), buy('month', 'Monthly')) : h('p', { class: 'msg err', id: 'store-none' }, 'The subscription is not available from ' + (TCN().storeName || 'the store') + ' just now. Please try again shortly, or contact Tremcore.'),
+      h('p', { class: 'muted small', id: 'store-terms' }, 'Payment is taken by ' + (TCN().storeName || 'the store') + '. The subscription renews automatically unless you cancel it in your phone\'s subscription settings at least 24 hours before the end of the period. ', h('a', { href: TCN().origin() + '/terms/', target: '_blank', rel: 'noopener' }, 'Terms'), ' \u00b7 ', h('a', { href: TCN().origin() + '/privacy/', target: '_blank', rel: 'noopener' }, 'Privacy')),
+      h('button', { class: 'linkbtn', type: 'button', id: 'store-restore', onclick: async (ev) => { await busy(ev.target, () => TCN().storeRestore()); storeChecks = 1; viewSubscribeInApp(a, true); } }, 'Already subscribed on this account? Restore purchases'),
+      box);
   }
 
   function viewAccessProblem(why) {
@@ -491,15 +530,23 @@
     const monthlyTxt = h('span', { id: 'su-monthly' }), annualTxt = h('span', { id: 'su-annual' });
     // What to buy: the Compliance Passport (standard), a package built in the hub, or add-ons on their own.
     const yearlyOf = (pence) => Math.round(pence * 12 * 0.85 / 10) * 10;
+    // A package is never listed: it is offered only through the link Tremcore emails (?package=<code>). The app offers the passport alone.
+    let pkgParam = ''; try { pkgParam = String(new URLSearchParams(location.search).get('package') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40); } catch (e) { pkgParam = ''; }
+    const offeredPackages = TCN().native || !pkgParam ? [] : catalog.packages.filter((pk) => pk.code === pkgParam);
+    const offeredExtras = TCN().native ? [] : catalog.extras;
+    const inApp = TCN().native, storeOn = inApp && !!storeKeys;
+    let storePrices = {}; if (storeOn) { try { storePrices = await TCN().storeProducts(); } catch (e) { storePrices = {}; } }
     const planOpts = [['passport', 'Compliance Passport', 'Self-Managed: your compliance records, certificates, reminders, tasks and emergency information.']]
-      .concat(catalog.packages.map((pk) => ['package:' + pk.code, pk.name, (pk.description ? pk.description + ' ' : '') + 'Includes ' + (pk.includes_passport ? ['the Compliance Passport'] : []).concat(Array.isArray(pk.extra_names) ? pk.extra_names : []).join(', ') + '.']))
-      .concat(catalog.extras.length ? [['addons', 'Add-ons only', 'Just the tools you pick, without the Compliance Passport.']] : []);
-    const extraBoxes = catalog.extras.map((e) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'su-extra', value: e.code, id: 'su-extra-' + e.code }), h('span', {}, e.name + ': ' + pounds(e.price_pence) + (e.charged_per === 'site' ? ' per site' : '') + ' a month')));
+      .concat(offeredPackages.map((pk) => ['package:' + pk.code, pk.name, (pk.description ? pk.description + ' ' : '') + 'Includes ' + (pk.includes_passport ? ['the Compliance Passport'] : []).concat(Array.isArray(pk.extra_names) ? pk.extra_names : []).join(', ') + '.']))
+      .concat(offeredExtras.length ? [['addons', 'Add-ons only', 'Just the tools you pick, without the Compliance Passport.']] : []);
+    const extraBoxes = offeredExtras.map((e) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'su-extra', value: e.code, id: 'su-extra-' + e.code }), h('span', {}, e.name + ': ' + pounds(e.price_pence) + (e.charged_per === 'site' ? ' per site' : '') + ' a month')));
     const addonsBox = h('div', { id: 'su-addons', hidden: true }, h('p', { class: 'muted small' }, 'Choose the add-ons you want:'), ...extraBoxes);
     const planBox = planOpts.length > 1 ? h('fieldset', { class: 'choices', id: 'su-plans' }, h('legend', {}, 'What would you like?'),
-      ...planOpts.map(([val, title, detail], i) => h('label', { class: 'check plan' }, h('input', { type: 'radio', name: 'su-plan', value: val, checked: i === 0 }), h('span', {}, h('strong', {}, title), ' ', h('span', { class: 'muted small' }, detail)))), addonsBox) : null;
+      ...planOpts.map(([val, title, detail], i) => h('label', { class: 'check plan' }, h('input', { type: 'radio', name: 'su-plan', value: val, checked: offeredPackages.length ? i === 1 : i === 0 }), h('span', {}, h('strong', {}, title), ' ', h('span', { class: 'muted small' }, detail)))), addonsBox) : null;
     const planValue = () => (planBox && (planBox.querySelector('input[name=su-plan]:checked') || {}).value) || 'passport';
     const chosenExtras = () => [...addonsBox.querySelectorAll('input[name=su-extra]:checked')].map((x) => x.value);
+    // In the app the price is the store's own price for the site band (text from the store), never per site.
+    const bandPrice = (n, interval) => { const b = bandFor(n); const sp = b && storePrices['tremcore_passport_' + b]; return sp && sp[interval === 'annual' ? 'year' : 'month'] ? sp[interval === 'annual' ? 'year' : 'month'].price : null; };
     const totals = (n, interval) => {
       const v = planValue();
       if (v.startsWith('package:')) { const pk = catalog.packages.find((x) => x.code === v.slice(8)); const pr = pk ? (interval === 'annual' ? pk.annual : pk.monthly) : [0, 0]; return (pr[0] || 0) + (pr[1] || 0) * Math.max(0, n - 1); }
@@ -508,6 +555,12 @@
     };
     const refresh = () => { const n = count(), none = planValue() === 'addons' && !chosenExtras().length;
       addonsBox.hidden = planValue() !== 'addons';
+      if (inApp) {
+        const b = bandFor(n);
+        monthlyTxt.textContent = !n ? 'Choose 1 to 10 sites' : !b ? 'For more than 10 sites, sign up on the Tremcore website' : (bandPrice(n, 'monthly') || pounds(totals(b, 'monthly'))) + ' a month (up to ' + b + (b === 1 ? ' site)' : ' sites)');
+        annualTxt.textContent = !n || !b ? '' : (bandPrice(n, 'annual') || pounds(totals(b, 'annual'))) + ' a year';
+        return;
+      }
       monthlyTxt.textContent = !n ? 'Choose 1 to 100 sites' : none ? 'Choose at least one add-on' : pounds(totals(n, 'monthly')) + ' a month';
       annualTxt.textContent = !n || none ? '' : pounds(totals(n, 'annual')) + ' a year'; };
     sites.addEventListener('input', refresh); if (planBox) planBox.addEventListener('change', refresh); refresh();
@@ -515,13 +568,15 @@
     const billing = h('fieldset', { class: 'plans' }, h('legend', {}, 'How would you like to pay?'),
       bill('monthly', !!linkCode, 'Monthly', monthlyTxt),
       bill('annual', !linkCode, 'Yearly, save 15%', annualTxt),
-      h('p', { class: 'muted small' }, pounds(PRICE.monthly[0]) + ' a month for your first site and ' + pounds(PRICE.monthly[1]) + ' a month for each extra site (yearly: ' + pounds(PRICE.annual[0]) + ' and ' + pounds(PRICE.annual[1]) + '). Prices exclude VAT. Your first site includes a head-office user and one manager; each extra site includes one more user. Payment is taken when you sign up and your account opens as soon as it is confirmed.'));
-    const btn = h('button', { class: 'btn', type: 'submit' }, 'Sign up and pay');
+      inApp ? h('p', { class: 'muted small', id: 'su-store-note' }, 'Priced by the number of sites: up to 1, 3, 6 or 10. Paid through ' + (TCN().storeName || 'the app store') + ' on the next screen; the subscription renews automatically until you cancel it in your phone\'s subscription settings.')
+        : h('p', { class: 'muted small' }, pounds(PRICE.monthly[0]) + ' a month for your first site and ' + pounds(PRICE.monthly[1]) + ' a month for each extra site (yearly: ' + pounds(PRICE.annual[0]) + ' and ' + pounds(PRICE.annual[1]) + '). Prices exclude VAT. Your first site includes a head-office user and one manager; each extra site includes one more user. Payment is taken when you sign up and your account opens as soon as it is confirmed.'));
+    const btn = h('button', { class: 'btn', type: 'submit' }, inApp ? 'Sign up' : 'Sign up and pay');
     const form = h('form', { novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
       const v = { name: titleCase(name.value.trim()), company: titleCase(company.value.trim()), sites: count(), email: email.value.trim() };
       if (!v.name || !v.company) return message(box, 'err', 'Please fill in your name and your business name.');
       if (!v.sites) return message(box, 'err', 'Please choose how many sites you want to sign up, from 1 to 100.');
+      if (inApp && !bandFor(v.sites)) return message(box, 'err', 'The app covers up to 10 sites. For more, please sign up on the Tremcore website.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) return message(box, 'err', 'Please check your email address.');
       if (pass.value.length < MIN_PASSWORD) return message(box, 'err', 'Use at least ' + MIN_PASSWORD + ' characters for your password. A few random words work well.');
       if (!terms.checked) return message(box, 'err', 'Please tick the box to agree to the terms and privacy notice.');
@@ -531,7 +586,7 @@
         const { data, error } = await sb.auth.signUp({ email: v.email, password: pass.value, options: {
           emailRedirectTo: TCN().origin() + '/app/',
           data: { signup_company: v.company, signup_full_name: v.name, signup_sites: v.sites, terms_accepted_at: new Date().toISOString(), signup_billing: (form.querySelector('input[name=su-billing]:checked') || {}).value === 'annual' && !codeValue() ? 'annual' : 'monthly', signup_offer_code: codeValue() || undefined,
-            signup_package: planValue().startsWith('package:') ? planValue().slice(8) : undefined, signup_extras: planValue() === 'addons' ? chosenExtras().join(',') : undefined } } });
+            signup_package: planValue().startsWith('package:') ? planValue().slice(8) : undefined, signup_extras: planValue() === 'addons' ? chosenExtras().join(',') : undefined, signup_store: inApp ? '1' : undefined } } });
         if (error) {
           const m = error.message || '';
           return message(box, 'err', error.status === 429 ? 'Too many attempts. Please wait a few minutes and try again.'
@@ -542,7 +597,8 @@
         // Supabase hides whether an email is already registered: it "succeeds" but the new user has no identities. Say so plainly.
         if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return message(box, 'err', 'That email already has an account, so we have not taken a payment. Try signing in, or reset your password. To start a new business, use a different email address.');
         pass.value = '';
-        if (data && data.session) { try { sessionStorage.setItem('tc_autopay', '1'); } catch (e) { /* ignore */ } return route(); }     // email confirmation is off: carry straight on, and on to Stripe
+        if (data && data.session) { try { sessionStorage.setItem('tc_autopay', '1'); } catch (e) { /* ignore */ } return route(); }     // email confirmation is off: carry straight on, and on to the payment
+        if (inApp) return viewCheckEmail(v.email);   // the app: confirm the email, sign in, then subscribe through the store on the next screen
         // Money first: go straight to Stripe. The login exists but nothing opens until the payment is confirmed.
         const billingChoice = (form.querySelector('input[name=su-billing]:checked') || {}).value === 'annual' && !codeValue() ? 'annual' : 'monthly';
         let pay = null, why = '';
@@ -562,12 +618,12 @@
       h('label', { for: 'su-pass' }, 'Password'), pass,
       planBox,
       billing,
-      h('label', { for: 'su-code' }, 'Discount or access code (if you have one)'), offerBox, offerNote,
+      inApp ? null : [h('label', { for: 'su-code' }, 'Discount or access code (if you have one)'), offerBox, offerNote],
       h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms and conditions'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '. (Both open in a new tab.)')),
       btn, box,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'linkbtn', onclick: () => viewLogin() }, 'I already have an account')));
     show(h('div', { class: 'card' }, h('h1', {}, 'Sign up'),
-      h('p', { class: 'muted' }, (catalog.packages.length || catalog.extras.length ? 'The Compliance Passport, a package, or add-ons on their own, for businesses. ' : 'Self-Managed Compliance Passport, for businesses. ') + 'You can add more sites and people after you sign in.'), form));
+      h('p', { class: 'muted' }, (offeredPackages.length || offeredExtras.length ? 'The Compliance Passport, a package, or add-ons on their own, for businesses. ' : 'Self-Managed Compliance Passport, for businesses. ') + 'You can add more sites and people after you sign in.'), form));
   }
 
   // "Send it again": the sign-up email is sometimes slow or lands in spam.
@@ -637,7 +693,8 @@
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { const q = new URLSearchParams(location.search);
       if (q.get('welcome') === '1' || q.get('welcome') === '0') { const paid = q.get('welcome') === '1', free = q.get('free') === '1'; history.replaceState(null, '', '/app/'); return viewWelcome(paid, free); }
-      return q.has('invite') ? viewInviteSignup() : (q.has('signup') && !TCN().native) ? viewSignup() : viewLogin(); }
+      return q.has('invite') ? viewInviteSignup() : q.has('signup') ? viewSignup() : viewLogin(); }
+    if (TCN().native && storeKeys && session.user) TCN().storeInit(storeKeys, session.user.id).catch(() => {});
     if (recovering) return viewReset();
     let { data: rows, error } = await sb.rpc('auth_requirements');
     let req = rows && rows[0];
@@ -668,7 +725,7 @@
     // A client may have their own prices (set by Tremcore); show them what they really pay.
     try { const mp = await sb.rpc('my_prices'); const v = mp && mp.data; if (v && Array.isArray(v.monthly) && Array.isArray(v.annual) && [...v.monthly, ...v.annual].every((n) => Number.isInteger(n) && n > 0)) { PRICE.monthly = v.monthly.slice(); PRICE.annual = v.annual.slice(); } } catch (e) { /* standard prices stay */ }
     // Money first: a new, unpaid account goes to the payment step before 2FA set-up (2FA comes right after the payment is confirmed).
-    try { const ac = await sb.rpc('my_access'); if (ac && ac.data && ac.data[0] && ac.data[0].state === 'awaiting_payment') return TCN().native ? viewNotPaidNative() : viewHome(req, false); } catch (e) { /* the normal path below decides */ }
+    try { const ac = await sb.rpc('my_access'); if (ac && ac.data && ac.data[0] && ac.data[0].state === 'awaiting_payment') return viewHome(req, false); } catch (e) { /* the normal path below decides */ }
     const aal = (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data || {};
     const factors = (await sb.auth.mfa.listFactors()).data || {};
     const verified = factors.totp || [];
@@ -680,12 +737,6 @@
     return viewHome(req, verified.length > 0);
   }
 
-  // Phone app only: the account has not paid yet. Payment is taken on the website (store rules), so the app does not offer it.
-  function viewNotPaidNative() {
-    show(h('div', { class: 'card', id: 'native-notpaid' }, h('h1', {}, 'Nearly there'),
-      h('p', {}, 'Your Tremcore Passport account is not set up yet. Please finish setting it up on the Tremcore website, then sign in here.'),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'linkbtn', onclick: () => signOut() }, 'Sign out'))));
-  }
 
   // ---------- start ----------
   async function start() {
@@ -702,6 +753,8 @@
       catalog = { packages: Array.isArray(pr.packages) ? pr.packages.filter((x) => x && x.code && Array.isArray(x.monthly) && Array.isArray(x.annual)) : [], extras: Array.isArray(pr.extras) ? pr.extras.filter((x) => x && x.code && Number.isInteger(x.price_pence)) : [] };
     } catch (e) { /* keep the built-in prices */ }
     appLinks = { appStore: String(cfg.appStore || ''), playStore: String(cfg.playStore || '') };
+    storeKeys = (cfg.rcIos || cfg.rcAndroid) ? { ios: String(cfg.rcIos || ''), android: String(cfg.rcAndroid || '') } : null;
+    if (TCN().native && storeKeys) TCN().storeInit(storeKeys, null).catch(() => {});   // prices for the sign-up page; the person is attached after sign-in
     sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     // Never call Supabase directly inside this callback (it can deadlock); hand off to the next tick.
     sb.auth.onAuthStateChange((event) => {

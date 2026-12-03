@@ -20,6 +20,7 @@ process.env.EMAIL_FROM = 'Tremcore <info@tremcore.co.uk>';
 process.env.EMAIL_API_BASE = 'https://mail.test';
 process.env.APP_STORE_URL = 'https://apps.apple.com/gb/app/tremcore-passport/id000';
 process.env.PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=co.uk.tremcore.passport';
+process.env.RC_IOS_KEY = 'appl_public_test_key'; process.env.RC_ANDROID_KEY = 'goog_public_test_key'; process.env.RC_WEBHOOK_SECRET = 'rc-webhook-secret-for-tests'; process.env.RC_ALLOW_SANDBOX = '1';
 const server = require('../server.js');
 const mockJs = fs.readFileSync(path.join(__dirname, 'mock-supabase.js'), 'utf8');
 
@@ -58,9 +59,9 @@ const USERS = {
 
   // --- server checks ---
   const cfg = await (await fetch(base + '/config.json')).json();
-  check('config exposes only the public URL, anon key and the app store links', cfg.url === process.env.SUPABASE_URL && cfg.anonKey === 'anon-public-key' && cfg.appStore === process.env.APP_STORE_URL && cfg.playStore === process.env.PLAY_STORE_URL && Object.keys(cfg).length === 4);
+  check('config exposes only the public URL, anon key, the app store links and RevenueCat\'s public keys (never the webhook secret)', cfg.url === process.env.SUPABASE_URL && cfg.anonKey === 'anon-public-key' && cfg.appStore === process.env.APP_STORE_URL && cfg.playStore === process.env.PLAY_STORE_URL && cfg.rcIos === 'appl_public_test_key' && cfg.rcAndroid === 'goog_public_test_key' && Object.keys(cfg).length === 6 && !JSON.stringify(cfg).includes('rc-webhook-secret'));
   const everything = await Promise.all(['/', '/app/', '/app/app.js', '/site.js', '/contact/', '/config.json'].map(async (p) => (await fetch(base + p)).text()));
-  check('service-role secret never appears in anything served', !everything.join('').includes('SERVICE-SECRET'));
+  check('service-role secret never appears in anything served', !everything.join('').includes('SERVICE-SECRET') && !everything.join('').includes('rc-webhook-secret'));
   const trav = await fetch(base + '/..%2fserver.js'); check('path traversal is blocked', trav.status === 403 || trav.status === 404);
   const trav2 = await fetch(base + '/%2e%2e/server.js'); check('encoded path traversal is blocked', trav2.status === 403 || trav2.status === 404);
   const rootRes = await fetch(base + '/app/');
@@ -98,7 +99,8 @@ const USERS = {
   const launchCalls = []; let launchOpen = true; let launchPeople = [{ id: '11111111-1111-1111-1111-111111111111', name: 'pat prospect', email: 'pat@shop.example', business_name: 'Pat Shop Ltd' }];
   let remPeople = [], taskPeople = [], pushTargets = []; const cancelCalls = [], fcmCalls = [];
   const CATALOG = { monthly: [1499, 799], annual: [15290, 8150], extras: [{ code: 'toolbox_talks', name: 'Toolbox Talks', price_pence: 299, charged_per: 'site', yearly_pence: 3050 }, { code: 'staff_signin', name: 'Staff Clock In / Out', price_pence: 599, charged_per: 'site', yearly_pence: 6110 }, { code: 'posters', name: 'Poster Generator', price_pence: 499, charged_per: 'company', yearly_pence: 5090 }], packages: [{ code: 'starter', name: 'Self-Managed + Clock In / Out', description: 'The passport plus clock in', includes_passport: true, extras: ['staff_signin'], extra_names: ['Staff Clock In / Out'], monthly: [1700, 800], annual: [17340, 8160] }] };
-  let catalogReply = null, planReply = { package_code: null, has_passport: true, signup_extras: null }; let linkOk = true, linkSub = 'sub_live1', linkStatus = 403;
+  let catalogReply = null, planReply = { package_code: null, has_passport: true, signup_extras: null };
+  let storeApplyResult = 'applied', storeApplyFail = false; let linkOk = true, linkSub = 'sub_live1', linkStatus = 403;
   const cpCalls = []; let cpReply = { status: 200, plan: null }, cpStripeFail = false;
   const cpSubs = {
     sub_main: { items: { data: [{ id: 'si_first', price: { unit_amount: 1599, recurring: { interval: 'month' }, product: { id: 'prod_first', name: 'Compliance Passport: first site' } } }, { id: 'si_extra', price: { unit_amount: 899, recurring: { interval: 'month' }, product: { id: 'prod_extra', name: 'Compliance Passport: extra site' } } }] } },
@@ -158,6 +160,7 @@ const USERS = {
       const hit = PC[decodeURIComponent(url.split('/').pop()).replace(/\s/g, '')];
       return Promise.resolve(hit ? new Response(JSON.stringify({ status: 200, result: hit }), { status: 200 }) : new Response('{"status":404}', { status: 404 }));
     }
+    if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/store_apply') { const b = JSON.parse(o.body); cancelCalls.push({ k: 'store', b, auth: o.headers.Authorization }); return Promise.resolve(storeApplyFail ? new Response('{"message":"boom"}', { status: 500 }) : new Response(JSON.stringify(storeApplyResult), { status: 200 })); }
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/push_targets') { cancelCalls.push({ k: 'push-targets', b: JSON.parse(o.body), auth: o.headers.Authorization }); return Promise.resolve(new Response(JSON.stringify(pushTargets), { status: 200 })); }
     if (url === process.env.SUPABASE_URL + '/rest/v1/rpc/push_disable') { cancelCalls.push({ k: 'push-disable', b: JSON.parse(o.body), auth: o.headers.Authorization }); return Promise.resolve(new Response('1', { status: 200 })); }
     if (url === 'https://fcm-token.test/token') { fcmCalls.push({ k: 'token', body: String(o.body) }); return Promise.resolve(new Response(JSON.stringify({ access_token: 'fcm-access-token', expires_in: 3600 }), { status: 200 })); }
@@ -614,6 +617,23 @@ const USERS = {
       taskPeople = []; cancelCalls.length = 0; mailCalls.length = 0; rr = await rem(); rjr = await rr.json();
       check('push: with no phone settings on the server nothing is attempted and the emails still go', rjr.sent === 1 && !rjr.push && !cancelCalls.some((c) => c.k === 'push-targets'));
       remPeople = []; pushTargets = []; apns.close(); }
+    // ---- buying in the phone app: RevenueCat's webhook (docs/IN-APP-PURCHASES.md)
+    { const rc = (body, auth) => realFetch(base + '/api/rc-webhook', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth === null ? {} : { Authorization: auth || 'rc-webhook-secret-for-tests' }), body: JSON.stringify(body) });
+      const ev = (type, extra) => ({ api_version: '1.0', event: Object.assign({ id: 'evt_' + type.toLowerCase(), type, app_user_id: '11111111-2222-4333-8444-555555555555', product_id: 'tremcore_passport_3:month', store: 'PLAY_STORE', environment: 'PRODUCTION', expiration_at_ms: 1800000000000 }, extra || {}) });
+      rr = await rc(ev('INITIAL_PURCHASE'), null); check('store webhook: no secret, no entry', rr.status === 401);
+      rr = await rc(ev('INITIAL_PURCHASE'), 'wrong-secret-xxxxxxxxxxxxxxxxx'); check('store webhook: a wrong secret is refused', rr.status === 401);
+      cancelCalls.length = 0; rr = await rc(ev('TEST')); check('store webhook: RevenueCat\'s test event is accepted and ignored', rr.status === 200 && (await rr.json()).ignored === 'TEST' && !cancelCalls.some((c) => c.k === 'store'));
+      rr = await rc(ev('INITIAL_PURCHASE')); let st = cancelCalls.filter((c) => c.k === 'store').pop();
+      check('store webhook: a Google purchase is handed to the database once, with the service key, the person, the product, the store and when it runs out', rr.status === 200 && (await rr.json()).result === 'applied' && st && st.auth === 'Bearer SERVICE-SECRET-MUST-NEVER-LEAK' && st.b.p_event_id === 'rc:evt_initial_purchase' && st.b.p_user === '11111111-2222-4333-8444-555555555555' && st.b.p_product === 'tremcore_passport_3:month' && st.b.p_action === 'start' && st.b.p_source === 'google' && st.b.p_expires === new Date(1800000000000).toISOString());
+      cancelCalls.length = 0; rr = await rc(ev('CANCELLATION', { store: 'APP_STORE', product_id: 'tremcore_staff_signin_year' })); st = cancelCalls.filter((c) => c.k === 'store').pop();
+      check('store webhook: an Apple cancellation becomes "cancel" for that add-on', st && st.b.p_action === 'cancel' && st.b.p_source === 'apple' && st.b.p_product === 'tremcore_staff_signin_year');
+      cancelCalls.length = 0; rr = await rc(ev('PRODUCT_CHANGE', { new_product_id: 'tremcore_passport_6:year' })); st = cancelCalls.filter((c) => c.k === 'store').pop();
+      check('store webhook: moving to another band uses the new product', st && st.b.p_action === 'start' && st.b.p_product === 'tremcore_passport_6:year');
+      cancelCalls.length = 0; rr = await rc(ev('EXPIRATION', { app_user_id: '$RCAnonymousID:abc' })); check('store webhook: an event with nobody signed in is ignored, not applied', rr.status === 200 && (await rr.json()).ignored === 'no user' && !cancelCalls.some((c) => c.k === 'store'));
+      rr = await rc(ev('RENEWAL', { store: 'AMAZON' })); check('store webhook: an unknown store is ignored', (await rr.json()).ignored === 'store AMAZON');
+      rr = await rc(ev('SUBSCRIBER_ALIAS')); check('store webhook: event types we do not act on are acknowledged', (await rr.json()).ignored === 'SUBSCRIBER_ALIAS');
+      storeApplyFail = true; rr = await rc(ev('RENEWAL')); storeApplyFail = false; check('store webhook: if the database is down we answer with an error so RevenueCat tries again', rr.status === 500);
+      rr = await realFetch(base + '/api/rc-webhook', { method: 'POST', headers: { Authorization: 'rc-webhook-secret-for-tests', 'Content-Type': 'application/json' }, body: 'not json' }); check('store webhook: rubbish is refused', rr.status === 400); }
     applyStatus = 500; rr = await hook(paidBody, sign(paidBody)); check('webhook: if the database is down we answer with an error so Stripe tries again', rr.status === 500); applyStatus = 200;
     check('billing helpers: signature check accepts a good one and rejects junk', billing.verifySignature('x', sign('x'), 'whsec_testsecret') && !billing.verifySignature('x', 'garbage', 'whsec_testsecret') && !billing.verifySignature('x', sign('x'), ''));
     { const q = billing.managedCheckoutParams({ companyId: 'c1', sites: 3, perSitePence: 999, email: 'a@b.co', origin: 'https://x', welcome: true }); let bad = false; try { billing.managedCheckoutParams({ companyId: 'c1', sites: 3, perSitePence: 0, origin: 'https://x' }); } catch (e) { bad = true; }
@@ -2100,8 +2120,10 @@ const USERS = {
     let sentBody = null; await t.page.route('**/api/signup-checkout', (rt) => { sentBody = JSON.parse(rt.request().postData()); rt.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Online payment is not switched on yet.' }) }); });   // stays on the page, so the recorded calls can be read
     await t.page.goto(base + '/app/?signup=1'); await t.page.waitForSelector('#su-plans');
     const p = t.page;
-    check('sign-up (0048): offers the Compliance Passport, each package and Add-ons only, passport first', (await p.locator('input[name=su-plan]').count()) === 3 && (await p.locator('input[name=su-plan][value=passport]').isChecked()) && (await p.locator('#su-plans').innerText()).includes('Self-Managed + Clock In / Out') && (await p.locator('#su-plans').innerText()).includes('Includes the Compliance Passport, Staff Clock In / Out') && (await p.isHidden('#su-addons')));
-    await p.fill('#su-sites', '3'); await p.check('input[name=su-plan][value="package:starter"]');
+    check('sign-up (0048): the website offers the Compliance Passport and Add-ons only; packages are never listed openly', (await p.locator('input[name=su-plan]').count()) === 2 && (await p.locator('input[name=su-plan][value=passport]').isChecked()) && !(await p.locator('#su-plans').innerText()).includes('Self-Managed + Clock In / Out') && (await p.isHidden('#su-addons')));
+    await p.goto(base + '/app/?signup=1&package=starter'); await p.waitForSelector('#su-plans');
+    check('sign-up (0048): the link Tremcore emails offers that package, already picked', (await p.locator('input[name=su-plan]').count()) === 3 && (await p.locator('input[name=su-plan][value="package:starter"]').isChecked()) && (await p.locator('#su-plans').innerText()).includes('Includes the Compliance Passport, Staff Clock In / Out'));
+    await p.fill('#su-sites', '3');
     check('sign-up (0048): a package is priced at its own price for 3 sites, monthly and yearly', (await p.locator('#su-monthly').innerText()).includes('£33.00') && (await p.locator('#su-annual').innerText()).includes('£336.60'));
     await p.check('input[name=su-plan][value=addons]');
     check('sign-up (0048): add-ons only shows the add-on tick boxes and asks for at least one', (await p.isVisible('#su-addons')) && (await p.locator('input[name=su-extra]').count()) === 3 && (await p.locator('#su-monthly').innerText()).includes('at least one add-on'));
@@ -2122,33 +2144,69 @@ const USERS = {
     const nativeSeed = (cfg) => {
       window.__mock.signupOpen = true; if (cfg.access) window.__mock.access = cfg.access;
       window.TC_NATIVE_SITE = cfg.site; window.__opened = []; window.__pushCalls = [];
+      window.__mock.users['site@t'].profile.role_name = 'client_super';   // the head-office user: the one who can buy
+      window.__mock.tables = Object.assign(window.__mock.tables || {}, { properties: [{ id: 's1', name: 'High Street' }, { id: 's2', name: 'Station Road' }], compliance_items: [] });
+      if (cfg.billed) window.__mock.tables.companies = [{ id: 'c1', name: 'Test Co', level: 1, subscription: 'active', billing_interval: 'monthly', billed_by: cfg.billed, setup_completed_at: '2026-01-01T00:00:00Z' }];
       window.addEventListener('beforeunload', () => { try { sessionStorage.setItem('tc_test_calls', JSON.stringify(window.__calls)); } catch (e) { /* ignore */ } });
       const listeners = {};
       const push = { addListener: (ev, cb) => { listeners[ev] = cb; return Promise.resolve({ remove() {} }); }, createChannel: async (c) => { window.__pushCalls.push('channel:' + c.id); },
         checkPermissions: async () => ({ receive: 'prompt' }), requestPermissions: async () => { window.__pushCalls.push('ask'); return { receive: 'granted' }; },
         register: async () => { window.__pushCalls.push('register'); setTimeout(() => listeners.registration && listeners.registration({ value: 'test-device-token-1234567890abcdef' }), 10); } };
       const browser = { open: async (o) => { window.__opened.push(o.url); } };
-      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: (n) => n === 'PushNotifications' ? push : n === 'Browser' ? browser : {} };
+      // A pretend RevenueCat: Google product names (base plan after the colon), store prices, purchases recorded in window.__store
+      window.__store = { configured: null, user: null, bought: [], restored: 0 };
+      const prod = (id, price) => ({ identifier: id, packageType: id.endsWith(':year') ? 'ANNUAL' : 'MONTHLY', product: { identifier: id, priceString: price, price: Number(price.replace('£', '')), currencyCode: 'GBP', title: id } });
+      const packs = [prod('tremcore_passport_1:month', '£14.99'), prod('tremcore_passport_1:year', '£152.90'), prod('tremcore_passport_3:month', '£30.97'), prod('tremcore_passport_3:year', '£315.90'), prod('tremcore_passport_6:month', '£54.94'), prod('tremcore_passport_6:year', '£560.40'),
+        prod('tremcore_staff_signin:month', '£5.99'), prod('tremcore_staff_signin:year', '£61.10'), prod('tremcore_toolbox_talks:month', '£2.99'), prod('tremcore_posters:month', '£4.99')];
+      const purchases = { configure: async (c) => { window.__store.configured = c; }, logIn: async (o) => { window.__store.user = o.appUserID; return { created: false }; }, isConfigured: async () => ({ isConfigured: true }),
+        getOfferings: async () => ({ current: { identifier: 'default', availablePackages: packs }, all: {} }),
+        purchasePackage: async (o) => { const id = o.aPackage.product.identifier; if (window.__store.refuse) { const e = new Error('cancelled'); e.userCancelled = true; throw e; } window.__store.bought.push(id); return { productIdentifier: id, customerInfo: { entitlements: { active: {} } } }; },
+        restorePurchases: async () => { window.__store.restored += 1; return { customerInfo: {} }; }, getCustomerInfo: async () => ({ customerInfo: { managementURL: 'https://play.google.com/store/account/subscriptions?sku=x', entitlements: { active: {} } } }) };
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: (n) => n === 'PushNotifications' ? push : n === 'Browser' ? browser : n === 'Purchases' ? purchases : {} };
     };
     const calls = (p, name) => p.evaluate((n) => window.__calls.filter((c) => c[0] === n).map((c) => c[1]), name);
     let t = await newPage(nativeSeed, { site: base });
     check('phone app: the bridge knows it is native, sends server calls to the website address and uses that address for links', await t.page.evaluate((b) => window.TCNative.native && window.TCNative.platform === 'android' && window.TCNative.api('/api/prices') === b + '/api/prices' && window.TCNative.origin() === b, base));
-    check('phone app: no "Create an account" even while self sign-up is open (nothing is sold in the app)', (await h1(t.page)) === 'Sign in' && (await t.page.locator('text=Create an account').count()) === 0);
+    await t.page.waitForSelector('text=Create an account');
+    check('phone app: the store is set up with RevenueCat\'s public key for Android as soon as the app starts, and sign-up is offered', (await t.page.evaluate(() => window.__store.configured && window.__store.configured.apiKey)) === 'goog_public_test_key' && (await h1(t.page)) === 'Sign in');
     check('phone app: no service worker is installed inside the app', (await t.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) === 0);
-    await t.page.goto(base + '/app/?signup=1'); await t.page.waitForSelector('h1');
-    check('phone app: the sign-up address shows the sign-in page instead', (await h1(t.page)) === 'Sign in');
+    await t.page.goto(base + '/app/?signup=1'); await t.page.waitForSelector('#su-store-note');
+    check('phone app sign-up: the passport only (no codes, no packages, no add-ons-only), priced by site band from the store', (await t.page.locator('#su-code').count()) === 0 && (await t.page.locator('#su-plans').count()) === 0 && (await t.page.locator('#su-store-note').innerText()).includes('Google') && (await t.page.locator('button[type=submit]').innerText()) === 'Sign up');
+    await t.page.fill('#su-sites', '2');
+    check('phone app sign-up: 2 sites is the up-to-3 band at Google\'s price', (await t.page.locator('#su-monthly').innerText()) === '£30.97 a month (up to 3 sites)' && (await t.page.locator('#su-annual').innerText()) === '£315.90 a year');
+    await t.page.fill('#su-sites', '12'); check('phone app sign-up: more than 10 sites is sent to the website', (await t.page.locator('#su-monthly').innerText()).includes('website'));
+    await t.page.fill('#su-sites', '2'); await t.page.fill('#su-name', 'pat jones'); await t.page.fill('#su-company', 'acme cafes Ltd'); await t.page.fill('#su-email', 'pat@acme.example'); await t.page.fill('#su-pass', 'a-long-enough-password'); await t.page.check('#su-terms');
+    await t.page.click('button[type=submit]'); await t.page.waitForSelector('text=Check your email');
+    { const su = (await calls(t.page, 'signUp')).pop(); check('phone app sign-up: the login is made with the details kept for later and marked as an app sign-up; no payment page is asked for', su && su.meta.signup_sites === 2 && su.meta.signup_store === '1' && su.meta.signup_offer_code === undefined); }
+    await t.page.goto(base + '/app/'); await t.page.waitForSelector('#email');
     await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');
     await t.page.waitForFunction(() => window.__calls.some((c) => c[0] === 'rpc:push_register'));
     const reg = await calls(t.page, 'rpc:push_register');
     check('phone app: after sign-in the phone is registered for reminders (channel made, permission asked once, token saved through the database function)', reg.length === 1 && reg[0].p_platform === 'android' && reg[0].p_token === 'test-device-token-1234567890abcdef' && (await t.page.evaluate(() => window.__pushCalls.join())) === 'channel:reminders,ask,register');
-    check('phone app: home shows no add-on cards, no bundle and no Buy Now', (await t.page.locator('.aoc').count()) === 0 && (await t.page.locator('[data-bundle]').count()) === 0 && !(await t.page.locator('#app').innerText()).includes('Buy Now'));
+    check('phone app: the store is signed in as this person after sign-in', (await t.page.evaluate(() => window.__store.user)) === 'user-site@t');
+    check('phone app: home shows the add-on cards at the store\'s own price, one per business, with Buy Now; no coming-soon cards and no bundle', (await t.page.locator('.aoc').count()) === 3 && (await t.page.locator('[data-promo=staff_signin]').innerText()).includes('£5.99') && (await t.page.locator('[data-promo=staff_signin]').innerText()).includes('per business') && (await t.page.locator('[data-promo=staff_signin]').innerText()).includes('Buy Now') && (await t.page.locator('[data-promo=staff_signin] .aoc-year').innerText()).includes('£61.10') && (await t.page.locator('.aoc.soon').count()) === 0 && (await t.page.locator('[data-bundle]').count()) === 0);
+    await t.page.click('[data-promo=staff_signin]'); await t.page.waitForSelector('#extra-store');
+    check('phone app: the add-on page offers monthly and yearly through the store, with the renewal terms and links to the terms and privacy pages', (await t.page.locator('#store-extra-month').innerText()).includes('£5.99') && (await t.page.locator('#store-extra-year').innerText()).includes('£61.10') && (await t.page.locator('#extra-store-terms').innerText()).includes('renews automatically') && (await t.page.locator('#extra-store-terms a[href$="/terms/"]').count()) === 1 && (await t.page.locator('#extra-add').count()) === 0 && (await t.page.locator('#extra-native').count()) === 0);
+    await t.page.evaluate(() => { window.__store.refuse = true; }); await t.page.click('#store-extra-month'); await t.page.waitForSelector('#extra-msg .msg.err, .msg.err');
+    check('phone app: backing out of the store purchase says so and charges nothing', (await t.page.locator('.msg.err').first().innerText()).includes('not been charged') && (await t.page.evaluate(() => window.__store.bought.length)) === 0);
+    await t.page.evaluate(() => { window.__store.refuse = false; }); await t.page.click('#store-extra-month'); await t.page.waitForSelector('#extra-confirming');
+    check('phone app: a purchase goes through Google for that product and the page waits for the store to confirm it', (await t.page.evaluate(() => window.__store.bought.join())) === 'tremcore_staff_signin:month' && (await t.page.locator('#extra-confirming').innerText()).includes('Google'));
+    await t.page.click('[data-back]'); await t.page.waitForSelector('#view-full');
     await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('#set-logout'); await t.page.click('#set-logout'); await t.page.waitForSelector('h1');
     const before = await t.page.evaluate(() => JSON.parse(sessionStorage.getItem('tc_test_calls') || '[]').filter((c) => c[0] === 'rpc:push_forget').map((c) => c[1]));
     check('phone app: signing out forgets this phone first, so the next person to sign in does not get these reminders', (await h1(t.page)) === 'Sign in' && before.length === 1 && before[0].p_token === 'test-device-token-1234567890abcdef');
     check('phone app: no errors in the browser console', t.problems.length === 0);
     await t.ctx.close();
-    t = await newPage(nativeSeed, { site: base, access: { state: 'awaiting_payment', is_head: true } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#native-notpaid');
-    check('phone app: an account that has not paid is told to finish on the website; there is no Pay now button', (await t.page.locator('#pay-now').count()) === 0 && (await t.page.locator('#native-notpaid').innerText()).includes('Tremcore website'));
+    t = await newPage(nativeSeed, { site: base, access: { state: 'awaiting_payment', is_head: true } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#store-subscribe');
+    check('phone app: an unpaid account is offered the passport subscription through the store for its site band (2 sites: up to 3), yearly first, with terms and a restore link; no Stripe button', (await t.page.locator('#pay-now').count()) === 0 && (await t.page.locator('#store-subscribe').innerText()).includes('up to 3 sites') && (await t.page.locator('#store-buy-year').innerText()).includes('£315.90') && (await t.page.locator('#store-buy-month').innerText()).includes('£30.97') && (await t.page.locator('#store-terms').innerText()).includes('renews automatically') && (await t.page.locator('#store-restore').count()) === 1);
+    await t.page.click('#store-buy-month'); await t.page.waitForSelector('text=Confirming your subscription');
+    check('phone app: subscribing buys the band product through Google and waits for the store to confirm', (await t.page.evaluate(() => window.__store.bought.join())) === 'tremcore_passport_3:month');
+    await t.ctx.close();
+    t = await newPage(nativeSeed, { site: base, billed: 'google' }); await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');
+    await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('[data-set=acct]'); await t.page.click('[data-set=acct]'); await t.page.waitForSelector('#store-manage');
+    check('phone app: an account paid through Google manages or cancels it in the phone\'s subscription settings, can restore purchases, and has no Stripe cancel button', (await t.page.locator('#cancel-start').count()) === 0 && (await t.page.locator('#store-restore-acct').count()) === 1);
+    await t.page.click('#store-manage'); await t.page.waitForFunction(() => window.__opened.length > 0);
+    check('phone app: Manage my subscription opens the store\'s own subscription page', (await t.page.evaluate(() => window.__opened[0])).includes('play.google.com/store/account/subscriptions'));
     await t.ctx.close();
   }
 

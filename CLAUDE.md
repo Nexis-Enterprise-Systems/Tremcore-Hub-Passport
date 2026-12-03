@@ -27,7 +27,7 @@ Last checked against the code: 30 Nov 2026 (migrations up to 0046, 721 web check
 - Website "on its own" add-on prices are the app price plus £2 (a website-only idea).
 
 ### Packages and add-ons only (1 Dec 2026, migration 0048)
-- **Packages**: administrators build named bundles on hub > System > Packages (own price for the first site and each extra site, yearly 15% off; with or without the passport; included add-ons open free when paid). Sign-up offers every active package. `packages_public()`, `set_package`, `delete_package`.
+- **Packages**: administrators build named bundles on hub > System > Packages (own price for the first site and each extra site, yearly 15% off; with or without the passport; included add-ons open free when paid). A package is offered ONLY through the sign-up link copied from that page and emailed to the customer (`/app/?signup=1&package=<code>`), never listed openly and never in the app. `packages_public()`, `set_package`, `delete_package`.
 - **Add-ons only**: a business may sign up for add-ons without the passport (`companies.has_passport = false`). The database hides compliance records, tasks and emergency information from them; the app shows Home and Settings only. Discount codes do not combine with packages or add-ons-only.
 
 ### Add-ons (bought by Level 1 clients, monthly or yearly)
@@ -70,7 +70,7 @@ Invite-only, never advertised, free to the landlord. Tremcore sets one **fixed p
 The phone app is the web app wrapped with Capacitor, in `native/` (own npm packages; `web/` stays build-free). Plan, reasons, costs and Aaron's to-do list: `docs/NATIVE-APP-PLAN.md`.
 
 * One system: it copies `web/public/app` in at build time and uses the same Supabase sign-in, 2FA, row-level security, server endpoints and (on the server) Stripe. `web/public/app/native.js` is the bridge; app code asks `TCN().native`.
-* The phone app sells nothing (Apple / Google rules): no sign-up, add-on cards, Pay now or Buy Now in native mode; unpaid accounts are told to finish on the website. Do not add purchases to the app without checking the store rules.
+* The phone app sells through Apple and Google (in-app purchases via RevenueCat, since 3 Dec 2026, migration 0049, `docs/IN-APP-PURCHASES.md`): sign-up and the passport in site bands (1/3/6/10), add-ons at one flat price per business. Packages, discount/free/Managed codes are website-only. Never link from the app to buy on the website (store rules). Until `RC_IOS_KEY` / `RC_ANDROID_KEY` / `RC_WEBHOOK_SECRET` are set in Railway the app sells nothing.
 * Push notifications: reminders and task alerts also go to phones (migration 0047 `push_tokens`; `web/push.js`; Firebase for Android, Apple APNs for iPhone; both optional server settings in `.env.example`).
 * The server allows cross-origin calls only from the app's own origins (`capacitor://localhost`, `https://localhost`).
 * Builds run on GitHub Actions (`.github/workflows/native.yml`): Android APK on every push to `setup`/`live`; signed store builds once the secrets exist. Aaron's Mac cannot run a current Xcode. Store name "Tremcore Passport", id `co.uk.tremcore.passport`; Apple Developer and Google Play accounts still needed.

@@ -207,6 +207,40 @@ async function handleSendLaunch(req, res) {
 const SITE_URL = (process.env.SITE_URL || 'https://www.tremcore.co.uk').replace(/\/+$/, '');
 // Where the phone app can be downloaded, once it is in the stores (empty until then: the pages say "coming soon").
 const APP_LINKS = { appStore: String(process.env.APP_STORE_URL || '').trim(), playStore: String(process.env.PLAY_STORE_URL || '').trim() };
+// Buying in the phone app (docs/IN-APP-PURCHASES.md): RevenueCat's PUBLIC keys go to the app; the webhook secret stays here.
+const RC = { ios: String(process.env.RC_IOS_KEY || '').trim(), android: String(process.env.RC_ANDROID_KEY || '').trim(), secret: String(process.env.RC_WEBHOOK_SECRET || ''), sandbox: process.env.RC_ALLOW_SANDBOX === '1' };
+
+// ---- RevenueCat webhook: what happened in Apple's or Google's store for one of our users. Checked with the shared secret, recorded once
+// (store_events), then the database opens or closes the subscription / add-on. We always answer 200 for anything we understand but ignore,
+// because RevenueCat retries anything else for over an hour.
+const RC_ACTION = { INITIAL_PURCHASE: 'start', RENEWAL: 'start', PRODUCT_CHANGE: 'start', UNCANCELLATION: 'uncancel', SUBSCRIPTION_EXTENDED: 'uncancel', CANCELLATION: 'cancel', EXPIRATION: 'expire', BILLING_ISSUE: 'issue' };
+const RC_STORE = { APP_STORE: 'apple', MAC_APP_STORE: 'apple', PLAY_STORE: 'google' };
+async function handleStoreWebhook(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  if (!RC.secret || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'not configured' });
+  const got = String(req.headers.authorization || '');
+  if (got.length !== RC.secret.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(RC.secret))) return out(401, { error: 'not allowed' });
+  let raw; try { raw = await readBody(req, 200000); } catch { return out(413, { error: 'too big' }); }
+  let ev; try { ev = JSON.parse(raw).event; } catch { return out(400, { error: 'bad json' }); }
+  if (!ev || !ev.id || !ev.type) return out(400, { error: 'bad event' });
+  const action = RC_ACTION[ev.type];
+  if (!action) return out(200, { ignored: ev.type });
+  if (ev.environment === 'SANDBOX' && !RC.sandbox) return out(200, { ignored: 'sandbox' });
+  const store = RC_STORE[ev.store]; if (!store) return out(200, { ignored: 'store ' + ev.store });
+  const user = String(ev.app_user_id || '');
+  if (!/^[0-9a-f-]{36}$/i.test(user)) return out(200, { ignored: 'no user' });   // an anonymous RevenueCat id: nobody signed in
+  const product = ev.type === 'PRODUCT_CHANGE' ? (ev.new_product_id || ev.product_id) : ev.product_id;
+  const expires = ev.expiration_at_ms ? new Date(Number(ev.expiration_at_ms)).toISOString() : null;
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/store_apply', { method: 'POST',
+      headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_event_id: 'rc:' + ev.id, p_event_type: ev.type, p_user: user, p_product: String(product || ''), p_action: action, p_source: store, p_expires: expires }), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) { console.error('store_apply failed', r.status, (await r.text().catch(() => '')).slice(0, 200)); return out(500, { error: 'try again' }); }   // RevenueCat retries
+    const result = await r.json();
+    if (result !== 'applied' && result !== 'duplicate' && result !== 'noted') console.error('store event not applied:', result, ev.type, product, user);
+    return out(200, { result });
+  } catch (e) { console.error('store webhook error', e.message); return out(500, { error: 'try again' }); }
+}
 // The phone app (native/) runs from these origins and calls this server from there. Nobody else gets cross-origin access.
 const APP_ORIGINS = new Set(['capacitor://localhost', 'https://localhost']);
 // Phone app: after the emails, the same people get a notification on their phones (never instead of the email, and never
@@ -1051,6 +1085,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && pathname === '/api/send-offer') return handleSendOffer(req, res);
   if (req.method === 'POST' && pathname === '/api/read-document') return handleReadDocument(req, res);
   if (req.method === 'POST' && pathname === '/api/stripe-webhook') return handleWebhook(req, res);
+  if (req.method === 'POST' && pathname === '/api/rc-webhook') return handleStoreWebhook(req, res);
   if (pathname === '/api/clock' && (req.method === 'GET' || req.method === 'POST')) return handleClock(req, res, new URL(req.url, 'http://x').searchParams);
   if (req.method === 'GET' && (pathname === '/api/managed-check' || pathname === '/api/postcode')) return handleLookup(req, res, pathname, new URL(req.url, 'http://x').searchParams);
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
@@ -1060,7 +1095,7 @@ const server = http.createServer((req, res) => {
   if (pathname === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
   if (pathname === '/api/version') return send(res, 200, JSON.stringify({ v: BUILD_ID }), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   if (pathname === '/config.json') {
-    return send(res, 200, JSON.stringify({ url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, appStore: APP_LINKS.appStore, playStore: APP_LINKS.playStore }),
+    return send(res, 200, JSON.stringify({ url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, appStore: APP_LINKS.appStore, playStore: APP_LINKS.playStore, rcIos: RC.ios, rcAndroid: RC.android }),
       { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   }
 

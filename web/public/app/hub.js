@@ -1124,7 +1124,8 @@
       h('td', {}, includes(r)),
       h('td', {}, money(r.monthly_first_pence) + (r.monthly_extra_pence ? ' + ' + money(r.monthly_extra_pence) + ' per extra site' : '') + ' a month'),
       h('td', {}, money(yearly(r.monthly_first_pence)) + (r.monthly_extra_pence ? ' + ' + money(yearly(r.monthly_extra_pence)) + ' per extra site' : '') + ' a year'),
-      h('td', {}, badge(r.active ? 'sub-active' : 'sub-cancelled', r.active ? 'On offer' : 'Switched off')),
+      h('td', {}, badge(r.active ? 'sub-active' : 'sub-cancelled', r.active ? 'On offer' : 'Switched off'),
+        r.active ? h('button', { class: 'btn small ghost', type: 'button', 'data-copy-link': r.code, title: 'The sign-up link to email to a customer: this package is only offered through it', onclick: async (ev) => { const l = TCN().origin() + '/app/?signup=1&package=' + encodeURIComponent(r.code); try { await navigator.clipboard.writeText(l); ev.target.textContent = 'Link copied'; } catch (e) { window.prompt('Copy this sign-up link', l); } } }, 'Copy sign-up link') : null),
       h('td', {}, h('button', { class: 'btn small ghost', type: 'button', 'data-edit': r.code, onclick: () => pagePackages(++token, null, r.code) }, 'Edit'), ' ',
         h('button', { class: 'btn small ghost', type: 'button', 'data-delete': r.code, onclick: async () => {
           if (!window.confirm('Delete the package "' + r.name + '"? A package a client is already on cannot be deleted (switch it off instead).')) return;
@@ -1133,7 +1134,7 @@
         } }, 'Delete')));
     chrome('packages', h('h1', {}, 'Packages'),
       h('section', { class: 'card' }, h('h2', {}, 'Packages on offer'),
-        h('p', { class: 'hint' }, 'A package is a bundle with its own price, before VAT: the Compliance Passport and/or add-ons. New sign-ups can choose a package instead of the standard passport. The add-ons in a package open at no extra charge when it is paid. Prices are a month for the first site and for each extra site; yearly is 15% off.'),
+        h('p', { class: 'hint' }, 'A package is a bundle with its own price, before VAT: the Compliance Passport and/or add-ons. Packages are not listed on the website: a customer gets one through the sign-up link you copy here and email to them. The add-ons in a package open at no extra charge when it is paid. Prices are a month for the first site and for each extra site; yearly is 15% off.'),
         rows.length ? h('div', { class: 'tablewrap' }, h('table', { id: 'pk-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Package'), h('th', {}, 'Includes'), h('th', {}, 'Monthly'), h('th', {}, 'Yearly'), h('th', {}, 'Status'), h('th', {}, ''))), h('tbody', {}, ...rows.map(row)))) : h('p', { class: 'muted', id: 'pk-none' }, 'No packages yet.')),
       h('section', { class: 'card', id: 'pk-form' }, h('h2', {}, cur ? 'Edit package: ' + cur.name : 'Add a package'),
         field('pk-name', 'Name', f.name), field('pk-code', 'Code (used in records and links)', f.code, cur ? 'The code cannot change once made.' : null), field('pk-desc', 'Short description (shown at sign-up)', f.desc),

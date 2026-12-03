@@ -1755,3 +1755,72 @@ update companies set has_passport = false where name = 'Pkg Ltd'; update compani
 select '0048 managed: making a client managed always gives them the passport' as test, (select has_passport from companies where name = 'Pkg Ltd') as ok;
 select * from chk('0048 pay later: the head-office user''s plan is readable by them (package, passport, add-ons chosen)', '00000000-0000-0000-0000-0000000000d5', 'aal2', $$select (billing_plan() ->> 'has_passport') = 'false' and (billing_plan() -> 'package_code') = 'null'::jsonb$$);
 select * from chk('0048 pay later: a site user gets nothing from billing_plan', :'siteAu', 'aal1', $$select billing_plan() is null$$);
+
+-- ===== 0049: buying in the phone app (Apple / Google through RevenueCat) =====
+select '0049: nobody signed in can call store_apply (service key only)' as test, true as ok;
+do $$ begin
+  begin perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true); set local role authenticated;
+    perform store_apply('e1','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000a2','tremcore_passport_1_month','start','apple',null); reset role; raise exception 'a client could call store_apply';
+  exception when insufficient_privilege then reset role; end;
+end $$;
+insert into auth.users(id, email, email_confirmed_at) values ('00000000-0000-0000-0000-0000000000e1', 'app@store.test', now());
+insert into companies(id, name, level, subscription, source, billing_interval, trial_ends_at) values ('10000000-0000-0000-0000-00000000000e', 'Store Co', 1, 'trial', 'self_signup', 'monthly', now());
+insert into profiles(id, full_name, role, company_id, perm) values ('00000000-0000-0000-0000-0000000000e1', 'Sam Store', 'client_super', '10000000-0000-0000-0000-00000000000e', 'full');
+insert into properties(company_id, name) select '10000000-0000-0000-0000-00000000000e', 'Store site ' || g from generate_series(1, 2) g;
+create temp table sr(label text, r text); grant all on sr to public;
+do $$ begin set local role service_role;
+  insert into sr values ('bad product', store_apply('rc:1','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000e1','tremcore_nonsense_month','start','apple',null));
+  insert into sr values ('not head', store_apply('rc:2','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000a3','tremcore_passport_1_month','start','apple',null));
+  insert into sr values ('start 3', store_apply('rc:3','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000e1','tremcore_passport_3_month','start','apple', now() + interval '30 days'));
+  insert into sr values ('again', store_apply('rc:3','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000e1','tremcore_passport_3_month','start','apple', now() + interval '30 days'));
+  reset role; end $$;
+select '0049 passport: an unknown product and a non-head-office user are refused; a repeated event is a duplicate' as test,
+  (select r = 'unknown_product' from sr where label = 'bad product') and (select r = 'unknown_company' from sr where label = 'not head') and (select r = 'duplicate' from sr where label = 'again') as ok;
+select '0049 passport: an Apple purchase of the 3-site band opens the account, caps sites at 3, bills by Apple, and is valued at the standard price for 3 sites' as test,
+  (select r = 'applied' from sr where label = 'start 3') and (select subscription = 'active' and billed_by = 'apple' and site_cap = 3 and store_product = 'tremcore_passport_3_month' and billing_interval = 'monthly' and monthly_value_pence = 1599 + 899 * 2 and company_access_ok(id) from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
+do $$ declare e text; begin
+  insert into properties(company_id, name) values ('10000000-0000-0000-0000-00000000000e', 'Store site 3');
+  begin insert into properties(company_id, name) values ('10000000-0000-0000-0000-00000000000e', 'Store site 4'); e := 'allowed'; exception when others then e := sqlstate; end;
+  if e <> '23514' then raise exception 'a fourth site was allowed on a 3-site band: %', e; end if; end $$;
+select '0049 passport: the band is a cap on sites (a third is fine, a fourth is refused even for Tremcore)' as test, (select count(*) = 3 from properties where company_id = '10000000-0000-0000-0000-00000000000e') as ok;
+do $$ begin set local role service_role;
+  insert into sr values ('upgrade', store_apply('rc:4','PRODUCT_CHANGE','00000000-0000-0000-0000-0000000000e1','tremcore_passport_6_year','start','apple', now() + interval '365 days'));
+  insert into sr values ('wrong store', store_apply('rc:5','CANCELLATION','00000000-0000-0000-0000-0000000000e1','tremcore_passport_6_year','cancel','google', now() + interval '365 days'));
+  insert into sr values ('cancel', store_apply('rc:6','CANCELLATION','00000000-0000-0000-0000-0000000000e1','tremcore_passport_6_year','cancel','apple', now() + interval '20 days'));
+  reset role; end $$;
+select '0049 passport: moving to the yearly 6-site band raises the cap and the value; a Google event cannot touch an Apple subscription' as test,
+  (select r = 'applied' from sr where label = 'upgrade') and (select r = 'other_source' from sr where label = 'wrong store')
+  and (select site_cap = 6 and billing_interval = 'annual' and monthly_value_pence = round((yearly_of(1599) + yearly_of(899) * 5) / 12.0)::int from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
+select '0049 passport: cancelling in the store keeps access until the paid period ends, and the app sees "cancelling"' as test,
+  (select r = 'applied' from sr where label = 'cancel') and (select access_ends_at > now() + interval '19 days' and subscription = 'active' and company_access_ok(id) from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
+do $$ begin set local role service_role;
+  insert into sr values ('uncancel', store_apply('rc:7','UNCANCELLATION','00000000-0000-0000-0000-0000000000e1','tremcore_passport_6_year','uncancel','apple', now() + interval '365 days'));
+  insert into sr values ('addon', store_apply('rc:8','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000e1','tremcore_staff_signin:month','start','google', now() + interval '30 days'));
+  reset role; end $$;
+select '0049 passport: un-cancelling clears the end date' as test, (select r = 'applied' from sr where label = 'uncancel') and (select access_ends_at is null from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
+select '0049 add-on: a Google purchase (base plan after the colon) switches the add-on on for the whole business at one flat price, from the store' as test,
+  (select r = 'applied' from sr where label = 'addon')
+  and (select status = 'active' and quantity = 1 and price_pence = 599 and billing_interval = 'month' and source = 'google' and stripe_item_id is null from company_extras where company_id = '10000000-0000-0000-0000-00000000000e' and extra_code = 'staff_signin')
+  and has_extra('10000000-0000-0000-0000-00000000000e', 'staff_signin')
+  and (select monthly_value_pence = round((yearly_of(1599) + yearly_of(899) * 5) / 12.0)::int + 599 from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
+select * from chk('0049 add-on: the app is told where the add-on was bought', '00000000-0000-0000-0000-0000000000e1', 'aal2', $$select (select source = 'google' and owned from my_extras() where code = 'staff_signin')$$);
+do $$ begin set local role service_role;
+  insert into sr values ('addon cancel', store_apply('rc:9','CANCELLATION','00000000-0000-0000-0000-0000000000e1','tremcore_staff_signin:month','cancel','google', now() + interval '10 days'));
+  insert into sr values ('addon expire', store_apply('rc:10','EXPIRATION','00000000-0000-0000-0000-0000000000e1','tremcore_staff_signin:month','expire','google', now()));
+  insert into sr values ('issue', store_apply('rc:11','BILLING_ISSUE','00000000-0000-0000-0000-0000000000e1','tremcore_passport_6_year','issue','apple', null));
+  insert into sr values ('expire', store_apply('rc:12','EXPIRATION','00000000-0000-0000-0000-0000000000e1','tremcore_passport_6_year','expire','apple', now()));
+  reset role; end $$;
+select '0049 add-on: cancelled in the store = on until the paid period ends; expired = off, and the value drops' as test,
+  (select r = 'applied' from sr where label = 'addon cancel') and (select r = 'applied' from sr where label = 'addon expire')
+  and (select status = 'cancelled' from company_extras where company_id = '10000000-0000-0000-0000-00000000000e' and extra_code = 'staff_signin')
+  and not has_extra('10000000-0000-0000-0000-00000000000e', 'staff_signin') as ok;
+select '0049 passport: a billing issue changes nothing yet; expiry closes the account' as test,
+  (select r = 'noted' from sr where label = 'issue') and (select r = 'applied' from sr where label = 'expire')
+  and (select subscription = 'cancelled' and not company_access_ok(id) from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
+update companies set subscription = 'active', billed_by = 'stripe', stripe_subscription_id = 'sub_live_a', access_ends_at = null where id = '10000000-0000-0000-0000-00000000000a';
+do $$ begin set local role service_role;
+  insert into sr values ('stripe already', store_apply('rc:13','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000a2','tremcore_passport_1_month','start','apple', now() + interval '30 days'));
+  insert into sr values ('lapsed', store_apply('rc:14','INITIAL_PURCHASE','00000000-0000-0000-0000-0000000000e1','tremcore_passport_1_month','start','google', now() + interval '30 days'));
+  reset role; end $$;
+select '0049 passport: a business already paying through Stripe cannot be re-billed by a store' as test, (select r = 'already_subscribed' from sr where label = 'stripe already') and (select billed_by = 'stripe' from companies where id = '10000000-0000-0000-0000-00000000000a') as ok;
+select '0049 passport: a lapsed account can subscribe again from the app (now by Google, 1 site)' as test, (select r = 'applied' from sr where label = 'lapsed') and (select subscription = 'active' and billed_by = 'google' and site_cap = 1 and company_access_ok(id) from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
