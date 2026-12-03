@@ -39,7 +39,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (!external.length) { console.log('No external TestFlight groups: nothing to do.'); process.exit(0); }
   for (const g of external) {
     if (DRY) { console.log('Would add build ' + build.attributes.version + ' to "' + g.attributes.name + '"'); continue; }
-    const add = await call('POST', '/betaGroups/' + g.id + '/relationships/builds', { data: [{ type: 'builds', id: build.id }] });
+    // Apple can list a build as VALID a minute before it can be linked (a 404 "no resource of type builds", seen on build 27), so try a few times.
+    let add = null;
+    for (let i = 0; i < 8; i++) {
+      add = await call('POST', '/betaGroups/' + g.id + '/relationships/builds', { data: [{ type: 'builds', id: build.id }] });
+      if (add.ok || add.status !== 404) break;
+      console.log('Build ' + build.attributes.version + ' not ready to join a group yet; waiting 30 s'); await sleep(30000);
+    }
     console.log('Build ' + build.attributes.version + ' -> group "' + g.attributes.name + '": ' + (add.ok ? 'added' : add.status + ' ' + add.text));
   }
   if (DRY) process.exit(0);
