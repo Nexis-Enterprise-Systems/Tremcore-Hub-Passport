@@ -1107,8 +1107,10 @@
           item.notes ? h('p', {}, item.notes) : h('p', { class: 'muted' }, 'No notes.'));
       }
 
-      // Certificates and documents: private storage, opened through a short-lived link.
+      // Certificates and documents: private storage. In the phone app a photo or PDF opens in a viewer inside the app (nothing depends on
+      // the phone's browser); on the website it opens in a new tab through a short-lived link. Other files (Word) go to the phone's browser.
       const openDoc = async (d) => {
+        if (TCN().native && /\.(pdf|jpe?g|png)$/i.test(d.filename || '')) return viewDocInApp(d, msg);
         // On the website a tab is opened first (pop-up rules); the phone app hands the link to the phone's browser once it has it.
         const w = TCN().native ? null : window.open('about:blank', '_blank');
         const s = await sb.storage.from('documents').createSignedUrl(d.storage_path, 120);
@@ -1314,6 +1316,40 @@
         for (let n = 1; n <= Math.min(doc.numPages, 6); n++) { const pg = await doc.getPage(n); const tc = await pg.getTextContent(); out += ' ' + tc.items.map((i) => i.str).join(' '); }
         return out;
       } catch (e) { return ''; }
+    }
+    // In-app document viewer (phone app): the file is fetched through the signed-in session and shown over the page, a photo as an
+    // image and a PDF page by page (pdf.js, the same reader that reads certificates). Close returns to the item unchanged.
+    async function viewDocInApp(d, msg) {
+      message(msg, 'ok', 'Opening\u2026');
+      const dl = await sb.storage.from('documents').download(d.storage_path);
+      if (dl.error || !dl.data) return message(msg, 'err', 'Sorry, that document could not be opened.');
+      message(msg, 'ok', '');
+      const body = h('div', { class: 'docbody' });
+      const close = h('button', { class: 'btn small ghost', type: 'button', id: 'docview-close' }, 'Close');
+      const modal = h('div', { class: 'docmodal', id: 'docview', role: 'dialog', 'aria-label': d.filename },
+        h('div', { class: 'docbar' }, h('span', { class: 'fname' }, d.filename), close), body);
+      let url = null;
+      const esc = (e) => { if (e.key === 'Escape') shut(); };
+      const shut = () => { modal.remove(); if (url) URL.revokeObjectURL(url); document.removeEventListener('keydown', esc); };
+      close.addEventListener('click', shut); document.addEventListener('keydown', esc);
+      document.body.appendChild(modal);
+      if (/\.pdf$/i.test(d.filename || '')) {
+        if (!(await ensurePdfJs())) { body.append(h('p', { class: 'muted', id: 'docview-err' }, 'The PDF viewer could not load. Please check your connection and try again.')); return; }
+        try {
+          const doc = await window.pdfjsLib.getDocument({ data: await dl.data.arrayBuffer(), isEvalSupported: false }).promise;
+          const width = Math.min(body.clientWidth || 360, 1000), ratio = Math.min(window.devicePixelRatio || 1, 2);
+          for (let n = 1; n <= Math.min(doc.numPages, 40); n++) {
+            const pg = await doc.getPage(n); const v0 = pg.getViewport({ scale: 1 }); const vp = pg.getViewport({ scale: width / v0.width });
+            const c = h('canvas', { class: 'docpage' }); c.width = Math.round(vp.width * ratio); c.height = Math.round(vp.height * ratio);
+            body.append(c);
+            await pg.render({ canvasContext: c.getContext('2d'), viewport: vp, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null }).promise;
+          }
+          if (doc.numPages > 40) body.append(h('p', { class: 'muted' }, 'Showing the first 40 pages.'));
+        } catch (e) { body.append(h('p', { class: 'muted', id: 'docview-err' }, 'Sorry, that PDF could not be shown.')); }
+      } else {
+        url = URL.createObjectURL(dl.data);
+        body.append(h('img', { class: 'docimg', src: url, alt: d.filename }));
+      }
     }
     const nameToTitle = (fn) => window.TCFormat.cap(String(fn).replace(/\.[A-Za-z0-9]+$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 120) || 'Certificate';
 

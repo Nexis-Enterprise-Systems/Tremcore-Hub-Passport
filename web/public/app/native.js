@@ -34,7 +34,7 @@
   const origin = () => site || location.origin;      // links sent to other people
   // Open a page outside the app: the phone's browser in the app, a new tab on the web. Returns false if it could not.
   async function openExternal(url) {
-    if (native) { const B = plugin('Browser'); if (B) { try { await B.open({ url: String(url) }); return true; } catch (e) { return false; } } }
+    if (native) { const B = plugin('Browser'); if (B) { try { await B.open({ url: String(url), presentationStyle: 'fullscreen' }); return true; } catch (e) { return false; } } }
     const w = window.open(String(url), '_blank', 'noopener'); return !!w;
   }
 

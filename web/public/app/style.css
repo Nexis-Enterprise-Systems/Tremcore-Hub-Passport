@@ -796,3 +796,11 @@ body{overscroll-behavior-y:contain}
   .appshell-home .homehead{margin:6px 0 18px}
   .appshell-home .card.overview .summary{justify-content:flex-start}
 }
+
+/* In-app document viewer (phone app): a photo or PDF shown over the page */
+.docmodal{position:fixed;inset:0;z-index:60;background:#0a0a0a;display:flex;flex-direction:column}
+.docbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line);background:#0d0d0d}
+.docbar .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;min-width:0}
+.docbody{flex:1;min-height:0;overflow:auto;padding:10px 10px max(10px,env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+.docimg{display:block;max-width:100%;height:auto;margin:0 auto}
+.docpage{display:block;width:100%;height:auto;margin:0 0 10px;background:#fff;border-radius:4px}

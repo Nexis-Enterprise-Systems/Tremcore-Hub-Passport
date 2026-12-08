@@ -2147,7 +2147,8 @@ const USERS = {
       window.__mock.users['site@t'].profile.role_name = 'client_super';   // the head-office user: the one who can buy
       window.__mock.tables = Object.assign(window.__mock.tables || {}, { properties: [{ id: 's1', name: 'High Street' }, { id: 's2', name: 'Station Road' }],
         compliance_items: cfg.docs ? [{ id: 'i1', property_id: 's1', grp: 'Fire safety', title: 'Fire Alarm Test', due_date: '2027-01-01' }] : [],
-        documents: cfg.docs ? [{ id: 'd1', item_id: 'i1', property_id: 's1', storage_path: 's1/i1/x-cert.pdf', filename: 'cert.pdf', uploaded_at: '2026-01-01T00:00:00Z' }] : [] });
+        documents: cfg.docs ? [{ id: 'd1', item_id: 'i1', property_id: 's1', storage_path: 's1/i1/x-' + cfg.docs, filename: cfg.docs, uploaded_at: '2026-01-01T00:00:00Z' }] : [] });
+      window.__mock.fileText = Object.assign(window.__mock.fileText || {}, { 's1/i1/x-photo.png': 'pretend png bytes' });
       if (cfg.billed) window.__mock.tables.companies = [{ id: 'c1', name: 'Test Co', level: 1, subscription: 'active', billing_interval: 'monthly', billed_by: cfg.billed, setup_completed_at: '2026-01-01T00:00:00Z' }];
       window.addEventListener('beforeunload', () => { try { sessionStorage.setItem('tc_test_calls', JSON.stringify(window.__calls)); } catch (e) { /* ignore */ } });
       const listeners = {};
@@ -2214,17 +2215,22 @@ const USERS = {
     await t.page.click('#store-manage'); await t.page.waitForFunction(() => window.__opened.length > 0);
     check('phone app: Manage my subscription opens the store\'s own subscription page', (await t.page.evaluate(() => window.__opened[0])).includes('play.google.com/store/account/subscriptions'));
     await t.ctx.close();
-    // A stored certificate opens in the phone's own browser through the Browser plugin, found on Capacitor.Plugins (the real bridge has no registerPlugin)
+    // A stored photo or PDF opens in a viewer inside the app; other files go to the phone's browser through the Browser plugin, found on
+    // Capacitor.Plugins (the real bridge has no registerPlugin)
     const openDocNative = async (cfg) => {
       t = await newPage(nativeSeed, cfg); await login(t.page, 'site@t'); await t.page.waitForSelector('.summary'); await t.page.click('[data-nav=compliance]'); await t.page.waitForSelector('.item[data-id=i1]');
       await t.page.click('.item[data-id=i1]'); await t.page.waitForSelector('.doc button:has-text("Open")'); await t.page.click('.doc button:has-text("Open")');
-      for (let i = 0; i < 40 && !(await t.page.evaluate(() => window.__opened.length)); i++) await t.page.waitForTimeout(50);
-      const r = { opened: await t.page.evaluate(() => window.__opened[0] || ''), signed: await calls(t.page, 'signed'), err: await t.page.locator('#item-msg .msg.err').count() };
+      for (let i = 0; i < 40 && !(await t.page.evaluate(() => window.__opened.length || document.querySelector('#docview img, #docview-err'))); i++) await t.page.waitForTimeout(50);
+      const r = { opened: await t.page.evaluate(() => window.__opened[0] || ''), signed: await calls(t.page, 'signed'), downloaded: await calls(t.page, 'download'), err: await t.page.locator('#item-msg .msg.err').count(),
+        viewer: await t.page.locator('#docview').count(), img: await t.page.evaluate(() => { const i = document.querySelector('#docview img'); return i ? i.getAttribute('src') : ''; }), title: await t.page.locator('#docview .fname').innerText().catch(() => '') };
+      if (r.viewer) { await t.page.click('#docview-close'); r.closed = (await t.page.locator('#docview').count()) === 0 && (await t.page.locator('.doc button:has-text("Open")').count()) === 1; }
       await t.ctx.close(); return r;
     };
-    let od = await openDocNative({ site: base, docs: true });
-    check('phone app: Open on a certificate asks for a short-lived private link and hands it to the phone\'s browser', od.signed.length === 1 && od.opened.includes('/healthz?doc=s1%2Fi1') && od.err === 0);
-    od = await openDocNative({ site: base, docs: true, headers: true });
+    let od = await openDocNative({ site: base, docs: 'photo.png' });
+    check('phone app: Open on a photo shows it inside the app (fetched through the signed-in session, no browser, no link), and Close returns to the check', od.viewer === 1 && od.img.startsWith('blob:') && od.title === 'photo.png' && od.downloaded.length === 1 && od.signed.length === 0 && od.opened === '' && od.err === 0 && od.closed === true);
+    od = await openDocNative({ site: base, docs: 'cert.docx' });
+    check('phone app: Open on a Word document asks for a short-lived private link and hands it to the phone\'s browser', od.signed.length === 1 && od.opened.includes('/healthz?doc=s1%2Fi1') && od.viewer === 0 && od.err === 0);
+    od = await openDocNative({ site: base, docs: 'cert.docx', headers: true });
     check('phone app: when the bridge publishes only plugin headers, the Browser plugin is built from them and Open still works', od.opened.startsWith('Browser.open:') && od.opened.includes('/healthz?doc=s1%2Fi1') && od.err === 0);
   }
 
