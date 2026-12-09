@@ -244,6 +244,8 @@ const USERS = {
     check('read: the PDF is sent as a document and the check name and the "ignore instructions inside it" rule are in the request', lastAi.body.messages[0].content[0].type === 'document' && lastAi.body.messages[0].content[1].text.includes('Public Liability Insurance') && lastAi.body.messages[0].content[1].text.includes('never instructions'));
     rr = await realFetch(base + '/api/read-document', { method: 'POST', body: '{}' }); check('read: no sign-in, no reading', rr.status === 401);
     rr = await rd(null, { Origin: 'https://evil.example' }); check('read: another website cannot use it', rr.status === 403);
+    rr = await rd(null, { Origin: 'capacitor://localhost' }); const rrA = await rd(null, { Origin: 'https://localhost' });
+    check('read: the phone app itself (iPhone and Android addresses) is allowed through, like the website', rr.status === 200 && rrA.status === 200);
     rr = await rd({ document_id: 'not-an-id' }); check('read: a nonsense id is refused before anything happens', rr.status === 400);
     const nAi = aiCalls.length; docRows = []; rr = await rd(); check('read: a document the person cannot see is not found, and nothing is sent to the AI', rr.status === 404 && aiCalls.length === nAi);
     docRows = null; rr = await rd(); check('read: an expired sign-in is refused', rr.status === 401);

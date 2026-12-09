@@ -1056,7 +1056,8 @@
       const dr = await sb.from('documents').select('id,filename,storage_path,uploaded_at,size_bytes').eq('item_id', id).order('uploaded_at', { ascending: false });
       const docs = (dr && dr.data) || [];
       const msg = h('div', { id: 'item-msg' });
-      if (note) message(msg, 'ok', note);
+      // A note is a plain string (good news, green) or { err: 'text' } (a problem, red), so a failed read is not shown as a success.
+      if (note) message(msg, note && note.err ? 'err' : 'ok', note && note.err ? note.err : note);
 
       let form;
       if (rights.can_edit_compliance) {
@@ -1161,7 +1162,7 @@
           if (here && here.found) return viewItem(id, lead + 'We read the text in your document and filled in what we found below. Please check every box carefully, then press "Check and save".', here);
           if (here) return viewItem(id, lead + 'We could not find dates or a certificate number in that document, so please type them in.');
         }
-        return viewItem(id, lead + ((reply && reply.error) || 'We could not read it just now, so please type the details in.'));
+        return viewItem(id, { err: lead + ((reply && reply.error) || 'We could not read it just now, so please type the details in.') });
       };
       const fileIn = h('input', { id: 'file', type: 'file', accept: '.pdf,.jpg,.jpeg,.png,.doc,.docx' });
       const upBtn = h('button', { class: 'btn ghost', type: 'button', id: 'upload' }, 'Upload');

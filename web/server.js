@@ -91,7 +91,7 @@ async function handleEnquiry(req, res) {
     res.writeHead(303, Object.assign(securityHeaders(), { Location: '/contact/?' + (status < 300 ? 'sent=1' : 'error=1') })); res.end();
   };
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return reply(403, { error: 'Not allowed.' }); } catch { return reply(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return reply(403, { error: 'Not allowed.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (limited(ip)) return reply(429, { error: 'Too many requests. Please try again in a few minutes, or call us.' });
   let raw; try { raw = await readBody(req, 20000); } catch { return reply(413, { error: 'That message is too long.' }); }
@@ -124,7 +124,7 @@ function limitedInterest(ip) { const now = Date.now(), a = (interestHits.get(ip)
 async function handleInterest(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (limited(ip)) return out(429, { error: 'Too many requests. Please try again in a few minutes.' });
   let raw; try { raw = await readBody(req, 20000); } catch { return out(413, { error: 'That was too long.' }); }
@@ -174,7 +174,7 @@ function launchEmail(person, link, siteUrl) {
 async function handleSendLaunch(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (offerLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -249,6 +249,13 @@ async function handleStoreWebhook(req, res) {
 }
 // The phone app (native/) runs from these origins and calls this server from there. Nobody else gets cross-origin access.
 const APP_ORIGINS = new Set(['capacitor://localhost', 'https://localhost']);
+// A request may come from this website itself or from inside the phone app (whose own address is capacitor://localhost on iPhone and
+// https://localhost on Android). Anything else (another website) is refused. No Origin header at all is a direct call, allowed as before.
+function originAllowed(req) {
+  const origin = req.headers.origin; if (!origin) return true;
+  if (APP_ORIGINS.has(String(origin))) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+}
 // Phone app: after the emails, the same people get a notification on their phones (never instead of the email, and never
 // counted as "sent" for the records). Tokens the phone makers reject are switched off so they are not tried again.
 async function pushFor(list, svc, out) {
@@ -350,7 +357,7 @@ function startReminderTimer() {
 async function handleCancellation(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -398,7 +405,7 @@ async function handleCancellation(req, res) {
 async function handleClientPrice(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -555,7 +562,7 @@ async function freeActivate(companyId, code, userToken) {
 async function handleCheckout(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Online payment is not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -609,7 +616,7 @@ async function handleCheckout(req, res) {
 async function handleSignupCheckout(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'Online payment is not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -708,7 +715,7 @@ const READ_PROMPT = (title, today) => 'You read compliance certificates, inspect
 async function handleReadDocument(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!ANTHROPIC_API_KEY || !SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Automatic reading is not switched on yet. Please type the details in.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (readLimited(ip)) return out(429, { error: 'Too many documents in a short time. Please wait a few minutes.' });
@@ -754,7 +761,7 @@ async function handleReadDocument(req, res) {
 async function handleCheckoutExtra(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!STRIPE_SECRET_KEY || !SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Online payment is not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -828,7 +835,7 @@ function ticketLimited(ip) { const now = Date.now(), a = (ticketHits.get(ip) || 
 async function handleAddonTicket(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (ticketLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -940,7 +947,7 @@ function offerEmail(row, link, siteUrl) {
 async function handleSendOffer(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
   const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
   if (offerLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
@@ -1048,7 +1055,7 @@ async function handleClock(req, res, searchParams) {
     token = clip(searchParams.get('t'), 40); rpc = 'clock_site_info'; body = { p_token: token };
   } else {
     const origin = req.headers.origin;
-    if (origin) { try { if (new URL(origin).host !== req.headers.host) return out(403, { error: 'Not allowed.' }); } catch { return out(403, { error: 'Not allowed.' }); } }
+    if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
     let raw; try { raw = await readBody(req, 2000); } catch { return out(413, { error: 'Too big.' }); }
     let d; try { d = JSON.parse(raw); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
     token = clip(d && d.t, 40); rpc = 'clock_action';
