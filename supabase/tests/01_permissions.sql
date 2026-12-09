@@ -1867,3 +1867,61 @@ select 'clive: team score counts credited steps only, never Clive''s own researc
 
 delete from clive_activity where lead_id is null and text like '%test%' or by in ('Lee','Steve');
 delete from clive_leads where id in ('50000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002');
+
+-- ===== 0051: a self-managed client adding their own site, instead of emailing Tremcore =====
+-- A fresh company and head-office login of its own (rather than reusing Company A, which earlier sections in this
+-- file leave in a state of their own, e.g. with its own stripe_subscription_id already set), and the standard
+-- prices put back to their original numbers (an earlier section in this file changes them and does not undo it).
+begin;
+update app_settings set value = '{"monthly":[1499,799],"annual":[15290,8150]}'::jsonb where key = 'prices';
+insert into companies (id, name, level, has_passport, billed_by, billing_interval, free_access, stripe_subscription_id, monthly_value_pence)
+values ('60000000-0000-0000-0000-00000000000d', 'Site Test Co', 1, true, 'stripe', 'monthly', false, null, 1499);
+insert into properties (id, company_id, name) values ('60000000-0000-0000-0000-00000000001d', '60000000-0000-0000-0000-00000000000d', 'Site 1');
+insert into auth.users (id, email) values ('60000000-0000-0000-0000-00000000002d', 'site-test-head@t');
+insert into profiles (id, full_name, role, company_id, perm, active) values ('60000000-0000-0000-0000-00000000002d', 'Site Test Head', 'client_super', '60000000-0000-0000-0000-00000000000d', 'full', true);
+insert into auth.users (id, email) values ('60000000-0000-0000-0000-00000000003d', 'site-test-user@t');
+insert into profiles (id, full_name, role, company_id, perm, active) values ('60000000-0000-0000-0000-00000000003d', 'Site Test Site User', 'client_site', '60000000-0000-0000-0000-00000000000d', 'full', true);
+\set siteHead '60000000-0000-0000-0000-00000000002d'
+\set siteUser '60000000-0000-0000-0000-00000000003d'
+
+select * from chk('add site: a site user (not head office) cannot add a site', :'siteUser', 'aal2', $$select (my_add_site_eligibility()->>'eligible')::boolean = false and my_add_site_eligibility()->>'reason' = 'not_head_office'$$);
+select * from chk('add site: a managed (Level 2) head office is told their sites are managed by Tremcore', :'superB', 'aal2', $$select my_add_site_eligibility()->>'reason' = 'managed'$$);
+select * from chk('add site: a Level 1 head office with no Stripe subscription yet is told so', :'siteHead', 'aal2', $$select my_add_site_eligibility()->>'reason' = 'no_subscription'$$);
+update companies set stripe_subscription_id = 'sub_test_a' where id = '60000000-0000-0000-0000-00000000000d';
+select * from chk('add site: a Level 1 head office with a live subscription is eligible, at today''s standard extra-site price', :'siteHead', 'aal2', $$select (my_add_site_eligibility()->>'eligible')::boolean and (my_add_site_eligibility()->>'per_site_pence')::int = 799 and my_add_site_eligibility()->>'subscription_id' = 'sub_test_a'$$);
+update companies set has_passport = false where id = '60000000-0000-0000-0000-00000000000d';
+select * from chk('add site: an add-ons-only account does not add sites this way', :'siteHead', 'aal2', $$select my_add_site_eligibility()->>'reason' = 'addons_only'$$);
+update companies set has_passport = true, billed_by = 'google', site_cap = 3 where id = '60000000-0000-0000-0000-00000000000d';
+select * from chk('add site: a store-billed account (Apple/Google) is pointed at the app, not here', :'siteHead', 'aal2', $$select my_add_site_eligibility()->>'reason' = 'store'$$);
+update companies set billed_by = 'stripe', site_cap = null, free_access = true where id = '60000000-0000-0000-0000-00000000000d';
+select * from chk('add site: a free-access account has nothing to charge', :'siteHead', 'aal2', $$select my_add_site_eligibility()->>'reason' = 'free_access'$$);
+update companies set free_access = false where id = '60000000-0000-0000-0000-00000000000d';
+
+-- The happy path: add a site, see the price go up, then the rollback used when Stripe refuses puts it all back.
+-- (Two statements, not one: within a single statement the earlier function call's own insert is not yet visible
+-- to a same-statement table read — an ordinary Postgres snapshot rule, not anything about this feature.)
+select * from chk('add site: adding a site returns its new site count', :'siteHead', 'aal2', $$select (finish_add_own_site('vixen close', 'high street', 'me5 8ll')->>'sites')::int = 2$$);
+select * from chk('add site: the site was inserted (tidied by the usual triggers) and the monthly figure went up by the extra-site price', :'siteHead', 'aal2',
+  $$select exists (select 1 from properties where company_id = '60000000-0000-0000-0000-00000000000d' and name = 'Vixen Close' and postcode = 'ME5 8LL')
+    and (select monthly_value_pence from companies where id = '60000000-0000-0000-0000-00000000000d') = 1499 + 799$$);
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b1', true);
+  perform set_config('request.jwt.claims', json_build_object('aal', 'aal2')::text, true);
+  set local role authenticated;
+  perform cancel_add_own_site((select id from properties where company_id = '60000000-0000-0000-0000-00000000000d' and name = 'Vixen Close'));
+  reset role;
+end $$;
+select 'add site: another company''s head office using someone else''s property id changes nothing — cancel only ever touches the caller''s own company (still 2 sites, same value)' as test,
+  (select count(*) = 2 from properties where company_id = '60000000-0000-0000-0000-00000000000d')
+  and (select monthly_value_pence = 1499 + 799 from companies where id = '60000000-0000-0000-0000-00000000000d') as ok;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-00000000002d', true);
+  perform set_config('request.jwt.claims', json_build_object('aal', 'aal2')::text, true);
+  set local role authenticated;
+  perform cancel_add_own_site((select id from properties where company_id = '60000000-0000-0000-0000-00000000000d' and name = 'Vixen Close'));
+  reset role;
+end $$;
+select 'add site: the rollback used when Stripe refuses removes the site just added and puts the monthly figure back' as test,
+  (select count(*) = 1 from properties where company_id = '60000000-0000-0000-0000-00000000000d')
+  and (select monthly_value_pence = 1499 from companies where id = '60000000-0000-0000-0000-00000000000d') as ok;
+rollback;

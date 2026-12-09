@@ -469,6 +469,65 @@ async function handleClientPrice(req, res) {
   return out(200, { ok: true, prices: plan.prices, stripe_lines_changed: stripeChanged, note: stripeNote });
 }
 
+// ---- A self-managed client adding their own site (migration 0051), instead of emailing Tremcore. The database is
+// the one that can be safely put back if Stripe refuses, so it goes first: add the site, then charge for it; if
+// Stripe says no, take the site straight back out and say so plainly.
+const ADD_SITE_REASON = { not_head_office: 'Only the head-office account can add a site.',
+  managed: 'Your number of sites is managed by Tremcore directly. Please email us to add one.',
+  addons_only: 'Add-ons-only accounts do not add sites here. Please email Tremcore.',
+  store: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
+  free_access: 'Your account is on free access, so there is nothing to charge. Please email Tremcore.',
+  no_subscription: 'There is no active subscription to add this to. Please email Tremcore.' };
+async function handleAddSite(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
+  const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
+  if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return out(401, { error: 'Please sign in again.' });
+  let d; try { d = JSON.parse(await readBody(req, 2000)); } catch { return out(400, { error: 'Bad request.' }); }
+  const name = clip(d.name, 120); if (!name) return out(400, { error: 'Please enter a site name.' });
+  const address = clip(d.address, 300) || null, postcode = clip(d.postcode, 12) || null;
+  const mine = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' };
+  const rpc = async (name2, body) => fetch(SUPABASE_URL + '/rest/v1/rpc/' + name2, { method: 'POST', headers: mine, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(8000) });
+  let elig;
+  try {
+    const er = await rpc('my_add_site_eligibility');
+    if (er.status === 401) return out(401, { error: 'Please sign in again.' });
+    elig = await er.json().catch(() => null);
+  } catch (e) { console.error('add-site eligibility error', e.message); return out(502, { error: 'Sorry, that did not work. Please try again.' }); }
+  if (!elig || !elig.eligible) return out(403, { error: (elig && ADD_SITE_REASON[elig.reason]) || 'A site cannot be added here. Please email Tremcore.' });
+  if (!STRIPE_SECRET_KEY) return out(503, { error: 'Payments are not switched on yet.' });
+  // 1. Add the site first: this half is easy to put back if the charge below fails.
+  let added;
+  try {
+    const fr = await rpc('finish_add_own_site', { p_name: name, p_address: address, p_postcode: postcode });
+    if (!fr.ok) throw new Error('db ' + fr.status);
+    added = await fr.json();
+  } catch (e) { console.error('add-site db error', e.message); return out(502, { error: 'Sorry, that did not save. Please try again.' }); }
+  // 2. Charge for it: bump the existing "extra site" line, or add one at today's price if this is the first time
+  // this business has gone beyond one site.
+  const sk = { Authorization: 'Basic ' + Buffer.from((STRIPE_SECRET_KEY || '') + ':').toString('base64') };
+  try {
+    const gr = await fetch(STRIPE_API + '/v1/subscriptions/' + encodeURIComponent(elig.subscription_id) + '?expand[]=items.data.price.product', { headers: sk, signal: AbortSignal.timeout(10000) });
+    if (!gr.ok) throw new Error('stripe read ' + gr.status);
+    const sub = await gr.json();
+    const items = (sub.items && sub.items.data) || [];
+    const extraItem = items.find((it) => it.price && it.price.recurring && it.price.recurring.interval === elig.interval && /: extra site$/.test(String(it.price.product && it.price.product.name || '')));
+    const firstItem = items.find((it) => it.price && /: first site$/.test(String(it.price.product && it.price.product.name || '')));
+    const baseName = String((firstItem && firstItem.price.product.name) || '').replace(/: first site$/, '') || 'Compliance Passport';
+    const params = billing.addSiteItemParams({ existingItemId: extraItem && extraItem.id, existingQuantity: extraItem && extraItem.quantity, unitPence: elig.per_site_pence, interval: elig.interval, productName: baseName + ': extra site' });
+    const sr = await fetch(STRIPE_API + '/v1/subscriptions/' + encodeURIComponent(elig.subscription_id), { method: 'POST', headers: { ...sk, 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
+    if (!sr.ok) { const j = await sr.json().catch(() => ({})); throw new Error('stripe update ' + sr.status + ' ' + (j && j.error && j.error.message)); }
+  } catch (e) {
+    console.error('add-site stripe error', e.message);
+    try { await rpc('cancel_add_own_site', { p_property_id: added.property_id }); } catch (e2) { console.error('add-site: could not take the site back out after Stripe refused', e2.message); }
+    return out(502, { error: 'Sorry, we could not take payment for the new site, so it has not been added. Please try again, or email Tremcore.' });
+  }
+  return out(200, { ok: true, property_id: added.property_id, sites: added.sites });
+}
+
 // ---- Managed Service postcode check. Two small lookups that return only what the page needs; nothing is stored.
 // The postcode service (postcodes.io) is free and public. The area itself (base point and miles) is read from the database's public managed_area().
 const lookups = new Map();
@@ -1095,6 +1154,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && pathname === '/api/send-reminders') return handleSendReminders(req, res);
   if (req.method === 'POST' && pathname === '/api/cancellation') return handleCancellation(req, res);
   if (req.method === 'POST' && pathname === '/api/client-price') return handleClientPrice(req, res);
+  if (req.method === 'POST' && pathname === '/api/add-site') return handleAddSite(req, res);
   if (req.method === 'POST' && pathname === '/api/interest') return handleInterest(req, res);
   if (req.method === 'POST' && pathname === '/api/send-launch') return handleSendLaunch(req, res);
   if (req.method === 'POST' && pathname === '/api/send-offer') return handleSendOffer(req, res);

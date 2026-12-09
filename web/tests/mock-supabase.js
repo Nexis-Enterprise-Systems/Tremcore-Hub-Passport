@@ -199,6 +199,13 @@
         (db().clive_activity || []).forEach((a) => { if (a.by && /^(email sent|call made|follow-up sent|not needed|they replied|interested|offer sent|signed up|back from snooze|called back)/i.test(a.text || '')) tally[a.by] = (tally[a.by] || 0) + 1; });
         return { data: Object.entries(tally).map(([by, points]) => ({ by, points })).sort((a, b) => b.points - a.points) };
       }
+      if (name === 'my_add_site_eligibility') {
+        const c = (db().companies || [])[0] || {};
+        const reason = (c.level || 1) !== 1 ? 'managed' : c.has_passport === false ? 'addons_only' : ['apple', 'google'].includes(c.billed_by) ? 'store' : c.free_access ? 'free_access' : !c.stripe_subscription_id ? 'no_subscription' : null;
+        if (reason) return { data: { eligible: false, reason } };
+        const yr = c.billing_interval === 'annual';
+        return { data: { eligible: true, sites: (db().properties || []).length, interval: yr ? 'year' : 'month', per_site_pence: yr ? 8150 : 799, subscription_id: c.stripe_subscription_id } };
+      }
       if (name === 'my_extras') return { data: M().extras || [
         { code: 'toolbox_talks', name: 'Toolbox Talks', description: 'Talks.', price_pence: 299, charged_per: 'company', owned: false },
         { code: 'staff_signin', name: 'Staff Clock In / Out', description: 'QR.', price_pence: 599, charged_per: 'site', owned: false },

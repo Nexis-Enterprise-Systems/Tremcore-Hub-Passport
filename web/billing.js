@@ -138,6 +138,28 @@ function extraCheckoutParams({ companyId, code, name, unitPence, quantity, custo
   return q;
 }
 
+// A self-managed client adding a site themselves (Settings > Manage Premises): either bump the quantity on the
+// existing "extra site" line (when the business already had 2+ sites), or add a brand-new line at today's price
+// (the first time it goes from 1 site to 2). Charged now, prorated for the rest of the current period — unlike
+// itemPriceParams above, which only ever changes a price from the next invoice.
+function addSiteItemParams({ existingItemId, existingQuantity, unitPence, interval, productName }) {
+  if (!['month', 'year'].includes(interval) || !(unitPence >= 0 && unitPence <= 1000000)) throw new Error('bad site details');
+  const q = new URLSearchParams();
+  q.set('proration_behavior', 'create_prorations');
+  if (existingItemId) {
+    q.set('items[0][id]', existingItemId);
+    q.set('items[0][quantity]', String((existingQuantity || 0) + 1));
+  } else {
+    if (!productName) throw new Error('bad site details');
+    q.set('items[0][quantity]', '1');
+    q.set('items[0][price_data][currency]', 'gbp');
+    q.set('items[0][price_data][unit_amount]', String(unitPence));
+    q.set('items[0][price_data][recurring][interval]', interval);
+    q.set('items[0][price_data][product_data][name]', productName);
+  }
+  return q;
+}
+
 // Change what ONE existing subscription line costs from the next invoice on (no refund or extra charge for the current period).
 function itemPriceParams({ itemId, productId, interval, unitPence }) {
   if (!itemId || !productId || !(unitPence >= 0 && unitPence <= 1000000) || !['month', 'year'].includes(interval)) throw new Error('bad price details');
@@ -194,4 +216,4 @@ function eventToAction(ev) {
   }
 }
 
-module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, itemPriceParams, yearlyAddon, verifySignature, eventToAction };
+module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, itemPriceParams, addSiteItemParams, yearlyAddon, verifySignature, eventToAction };

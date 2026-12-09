@@ -118,7 +118,14 @@
 
   async function mount(ctx) {
     const { sb, h, message, busy, fmtDate } = ctx;
-    let props = [], items = [], core = [], tasks = [], extras = [], company = null, pkg = null, loadError = false;
+    let props = [], items = [], core = [], tasks = [], extras = [], company = null, pkg = null, loadError = false, addSiteElig = null;
+    // Why "Add a site" is not offered, matching the server's own wording (web/server.js, ADD_SITE_REASON) so the
+    // explanation is the same whichever side decides it.
+    const ADD_SITE_REASON = { managed: 'Your number of sites is managed by Tremcore directly. Please email us to add one.',
+      addons_only: 'Add-ons-only accounts do not add sites here. Please email Tremcore.',
+      store: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
+      free_access: 'Your account is on free access, so there is nothing to charge. Please email Tremcore.',
+      no_subscription: 'There is no active subscription to add this to. Please email Tremcore.' };
     let storePrices = {};   // phone app: what Apple / Google charge for each add-on (tremcore_<code> -> { month: { price }, year: { price } })
     // can_edit / can_manage = tasks, emergency information and the add-on tools; the compliance pair = the records themselves (managed clients: no).
     let rights = { can_edit: false, can_manage: false, can_edit_compliance: false, can_manage_compliance: false, has_passport: true };
@@ -134,20 +141,24 @@
 
     async function reload() {
       try {
-        const [p, i, r, cc, tk, ex, co] = await Promise.all([
+        const [p, i, r, cc, tk, ex, co, as] = await Promise.all([
           sb.from('properties').select('id,name,address,postcode').order('name'),
           sb.from('compliance_status').select('id,property_id,grp,title,basis,frequency_months,last_done,due_date,notes,certificate_number,provider,is_core,status,days_left').order('title'),
           sb.rpc('passport_rights'),
           sb.from('core_checks').select('code,label,grp,basis,frequency_months,sort').order('sort'),
           sb.from('tasks').select('id,property_id,title,notes,due_date,status,completed_at,location,all_day,due_time,repeat_freq,repeat_n,repeat_unit,repeat_until,repeat_start,priority,url,alert_minutes,alert2_minutes').order('due_date'),
           sb.rpc('my_extras'),
-          sb.from('companies').select('id,name,contact_phone,address,postcode,level,billing_interval,subscription,offer_code,offer_ends_at,has_passport,package_code,billed_by,site_cap').limit(1)
+          sb.from('companies').select('id,name,contact_phone,address,postcode,level,billing_interval,subscription,offer_code,offer_ends_at,has_passport,package_code,billed_by,site_cap').limit(1),
+          // Whether this head-office account can add a site itself (section: Settings > Manage Premises). Site
+          // users can never act on this, so there is nothing to ask for them.
+          isHead ? sb.rpc('my_add_site_eligibility') : Promise.resolve({ data: null })
         ]);
         if (p.error || i.error) throw new Error('load');
         props = p.data || []; items = i.data || []; core = (cc && cc.data) || [];
         tasks = (tk && tk.data) || [];
         extras = (ex && ex.data && ex.data.length) ? ex.data : EXTRA_DEFAULT;
         company = (co && co.data && co.data[0]) || null;
+        addSiteElig = (as && as.data) || null;
         const rr = (r && r.data && r.data[0]) || {};
         rights = { can_edit: !!rr.can_edit, can_manage: !!rr.can_manage, can_edit_compliance: rr.can_edit_compliance == null ? !!rr.can_edit : !!rr.can_edit_compliance, can_manage_compliance: rr.can_manage_compliance == null ? !!rr.can_manage : !!rr.can_manage_compliance, has_passport: rr.has_passport !== false };
         if (TCN().native && TCN().storeReady()) { try { storePrices = await TCN().storeProducts(); } catch (e) { storePrices = {}; } }
@@ -959,8 +970,38 @@
           await reload(); viewSettings('Site saved.', 'premises');
         }) }, 'Save')] : [h('strong', {}, p.name), h('span', { class: 'muted small' }, [p.address, p.postcode].filter(Boolean).join(', '))]);
       };
-      const premises = h('div', { class: 'card' }, h('h2', {}, 'Manage Premises'), ...props.map(siteRow),
-        h('p', { class: 'muted small' }, 'To add another site, ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20a%20site' }, 'email Tremcore'), '. Each site is ' + money(TCP().monthly[1]) + ' + VAT per month.'));
+      // Adding a site: self-service for a Level 1 head-office account billed through Stripe (migration 0051); every
+      // other case (managed, add-ons only, bought in the app, free access, no live subscription) keeps the plain
+      // explanation instead, matching the server's own reasons (ADD_SITE_REASON) so the wording agrees.
+      const addSiteMsg = h('div', {});
+      let addSiteBlock;
+      if (isHead && (company && company.level) === 1 && addSiteElig && addSiteElig.eligible) {
+        const F2 = window.TCFormat;
+        const asName = F2.tidyBox(h('input', { id: 'as-name', maxlength: '120', placeholder: 'Site name', 'aria-label': 'New site name' }));
+        const asAddr = F2.tidyBox(h('input', { id: 'as-addr', maxlength: '300', placeholder: 'Address (optional)', 'aria-label': 'New site address' }));
+        const asPc = F2.tidyBox(h('input', { id: 'as-pc', maxlength: '12', placeholder: 'Postcode', 'aria-label': 'New site postcode' }), 'postcode');
+        const perSite = money(addSiteElig.per_site_pence) + ' + VAT ' + (addSiteElig.interval === 'year' ? 'a year' : 'a month');
+        const asBtn = h('button', { class: 'btn small', id: 'add-site-btn', type: 'button', onclick: (ev) => ctx.busy(ev.target, async () => {
+          const name = F2.cap(asName.value.trim());
+          if (!name) return ctx.message(addSiteMsg, 'err', 'Enter the site name.');
+          let postcode = '';
+          if (asPc.value.trim()) { const pc = F2.postcode(asPc.value); if (!pc.ok) return ctx.message(addSiteMsg, 'err', F2.POSTCODE_HELP); postcode = pc.value; }
+          if (!confirm('Adding this site costs ' + perSite + ', charged today for the rest of this billing period. Continue?')) return;
+          const { data: { session } } = await sb.auth.getSession();
+          let r, j; try {
+            r = await fetch(TCN().api('/api/add-site'), { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ name, address: F2.cap(asAddr.value.trim()), postcode }) });
+            j = await r.json().catch(() => ({}));
+          } catch (e) { return ctx.message(addSiteMsg, 'err', 'Sorry, that did not work. Please check your connection and try again.'); }
+          if (!r.ok) return ctx.message(addSiteMsg, 'err', j.error || 'Sorry, that did not work. Please try again.');
+          await reload(); viewSettings('Site added.', 'premises');
+        }) }, 'Add this site');
+        addSiteBlock = h('div', { class: 'siteadd', id: 'site-add' }, h('h3', {}, 'Add a site'), asName, asAddr, asPc, addSiteMsg, asBtn,
+          h('p', { class: 'muted small' }, 'Each extra site is ' + perSite + '.'));
+      } else {
+        const reason = isHead && (company && company.level) === 1 && addSiteElig && !addSiteElig.eligible ? ADD_SITE_REASON[addSiteElig.reason] : null;
+        addSiteBlock = h('p', { class: 'muted small', id: 'site-add-note' }, reason || ['To add another site, ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20a%20site' }, 'email Tremcore'), '. Each site is ' + money(TCP().monthly[1]) + ' + VAT per month.']);
+      }
+      const premises = h('div', { class: 'card' }, h('h2', {}, 'Manage Premises'), ...props.map(siteRow), addSiteBlock);
       const lvl = (company && company.level) || (ctx.req && ctx.req.level) || 1;
       const n = props.length, yearly = company && company.billing_interval === 'annual';
       const owned = extras.filter((e) => e.owned).map((e) => e.name);

@@ -1621,7 +1621,7 @@ const USERS = {
       window.__mock.users['site@t'].profile.role_name = (cfg && cfg.role) || 'client_super';
       if (cfg && cfg.owned) window.__mock.extras = [{ code: 'toolbox_talks', name: 'Toolbox Talks', description: 'x', price_pence: 299, charged_per: 'company', owned: cfg.owned === true || cfg.owned === 'both' }, { code: 'staff_signin', name: 'Staff Clock In / Out', description: 'y', price_pence: 599, charged_per: 'site', billing_interval: cfg.yearlyStaff ? 'year' : null, owned: cfg.owned === 'staff' || cfg.owned === 'both' }, { code: 'posters', name: 'Poster Generator', description: 'z', price_pence: 499, charged_per: 'company', owned: cfg.owned === 'posters' }];
       const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-      window.__mock.tables.companies = [{ id: 'c1', name: 'Test Co', contact_phone: '01634 000000', address: '1 High St', level: (cfg && cfg.level) || 1, billing_interval: 'monthly', subscription: 'active' }];
+      window.__mock.tables.companies = [Object.assign({ id: 'c1', name: 'Test Co', contact_phone: '01634 000000', address: '1 High St', level: (cfg && cfg.level) || 1, billing_interval: 'monthly', subscription: 'active' }, cfg && cfg.companyExtra)];
       window.__mock.tables.properties[0].address = '1 High St'; window.__mock.tables.properties[0].clock_token = 'a'.repeat(32); window.__mock.tables.properties[1].clock_token = 'c'.repeat(32);
       { const at = (h) => new Date(Date.now() - h * 36e5).toISOString();
         window.__mock.tables.staff_attendance = [{ id: 'a1', property_id: 's1', member_name: 'Jo Bloggs', clocked_in: at(2), clocked_out: null, no_clock_out: false, closed_by: null },
@@ -1746,6 +1746,7 @@ const USERS = {
     await t.page.click('[data-back]'); await t.page.click('[data-set=premises]');
     await t.page.fill('[data-site-name=s2]', 'Station Road Depot'); await t.page.click('[data-save-site=s2]'); await t.page.waitForSelector('text=Site saved.');
     check('settings: head office can rename a site', (await t.page.evaluate(() => window.__mock.tables.properties[1].name)) === 'Station Road Depot');
+    check('settings: with no live subscription to charge, Manage Premises explains why instead of offering a button', (await t.page.locator('#site-add-note').innerText()).includes('There is no active subscription') && (await t.page.locator('#add-site-btn').count()) === 0);
     await t.page.click('[data-back]'); await t.page.click('[data-set=help]');
     check('settings: Email Tremcore help button', (await t.page.locator('#help-email').getAttribute('href')).startsWith('mailto:info@tremcore.co.uk'));
     check('help: groups of short answers are listed (Compliance, Tasks, Add-ons, Toolbox Talks, Staff Clock In / Out, Poster Generator, Emergency)', (await t.page.locator('.faqh').count()) === 7 && (await t.page.locator('.faq details').count()) >= 20 && (await t.page.locator('.faq details[open]').count()) === 0);
@@ -1761,6 +1762,31 @@ const USERS = {
     const nav = t.page.waitForEvent('framenavigated', { timeout: 3000 }).catch(() => null); await t.page.evaluate(() => { window.__mailto = null; }); 
     check('help: the report form has the topics from the list and a Send Report button', (await t.page.locator('#ri-t option').count()) === 8 && (await t.page.locator('#ri-send').count()) === 1);
     await t.ctx.close();
+    { // Settings > Manage Premises: a self-managed client billed through Stripe can add their own site
+      const t2 = await newPage(appSeed, { companyExtra: { billed_by: 'stripe', stripe_subscription_id: 'sub_test_123' } }); const p2 = t2.page;
+      await login(p2, 'site@t'); await p2.waitForSelector('#view-full');
+      await p2.click('[data-nav=settings]'); await p2.waitForSelector('.setmenu'); await p2.click('[data-set=premises]'); await p2.waitForSelector('#site-add');
+      check('add a site: a live Stripe subscription is offered the button, with today\'s extra-site price shown', (await p2.locator('#add-site-btn').count()) === 1 && (await p2.locator('#site-add').innerText()).includes('£7.99'));
+      await p2.click('#add-site-btn');
+      check('add a site: the site name is required before anything is sent', (await p2.locator('#site-add .msg.err').innerText()).includes('site name'));
+      await p2.fill('#as-name', 'vixen close'); await p2.fill('#as-pc', 'nonsense'); await p2.click('#add-site-btn');
+      check('add a site: a bad postcode is refused, same as everywhere else', (await p2.locator('#site-add .msg.err').innerText()).includes('postcode'));
+      await p2.fill('#as-pc', 'me5 8ll'); await p2.fill('#as-addr', 'high street');
+      let addSiteBody = null;
+      await p2.route('**/api/add-site', (rt) => { addSiteBody = JSON.parse(rt.request().postData() || '{}'); rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, property_id: 'new1', sites: 3 }) }); });
+      p2.once('dialog', (d) => d.accept());
+      await p2.click('#add-site-btn'); await p2.waitForSelector('text=Site added.');
+      check('add a site: confirming asks the server with a tidied name, address and postcode', addSiteBody && addSiteBody.name === 'Vixen Close' && addSiteBody.address === 'High Street' && addSiteBody.postcode === 'ME5 8LL');
+      await p2.route('**/api/add-site', (rt) => rt.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Sorry, we could not take payment for the new site, so it has not been added. Please try again, or email Tremcore.' }) }));
+      await p2.fill('#as-name', 'Another Site'); p2.once('dialog', (d) => d.accept()); await p2.click('#add-site-btn'); await p2.waitForSelector('#site-add .msg.err');
+      check('add a site: if the server refuses (Stripe could not take payment), the person is told plainly', (await p2.locator('#site-add .msg.err').innerText()).includes('could not take payment'));
+      await t2.ctx.close();
+      const t3 = await newPage(appSeed, { companyExtra: { billed_by: 'stripe', stripe_subscription_id: 'sub_test_123', has_passport: false }, rights: { can_edit: true, can_manage: true, can_edit_compliance: false, can_manage_compliance: false, has_passport: false } });
+      await login(t3.page, 'site@t'); await t3.page.waitForSelector('#addons-home');   // add-ons only: a shorter Home with no #view-full
+      await t3.page.click('#home-account'); await t3.page.waitForSelector('[data-set=premises]'); await t3.page.click('[data-set=premises]'); await t3.page.waitForSelector('#site-add-note');
+      check('add a site: an add-ons-only account is told plainly instead of seeing a button', (await t3.page.locator('#site-add-note').innerText()).includes('Add-ons-only accounts'));
+      await t3.ctx.close();
+    }
     // a view-only user: sees tasks and emergency details but cannot change them
     t = await newPage(appSeed, { rights: { can_edit: false, can_manage: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');
     await t.page.click('[data-nav=tasks]'); await t.page.waitForSelector('.taskrow');
