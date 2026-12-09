@@ -1109,8 +1109,10 @@
         const certNo = h('input', { id: 'f-cert', maxlength: '100', autocomplete: 'off', value: item.certificate_number || '' });
         const prov = h('input', { id: 'f-prov', maxlength: '160', autocomplete: 'off', value: item.provider || '' });
         // Every filled box can be emptied with its Clear link: an iPhone's date picker has no way to clear a date inside an app.
+        // Clear only clears: it does not focus the box afterwards, because focusing a date box opens the phone's
+        // own date picker straight back up. Tapping into the box is a separate, deliberate step if they want a new date.
         const withClear = (input, label) => h('div', { class: 'clearable' }, input,
-          h('button', { class: 'linkbtn clear', type: 'button', 'data-clear': input.id, 'aria-label': 'Clear ' + label, onclick: () => { input.value = ''; input.classList.remove('autofilled'); input.dispatchEvent(new Event('input')); input.focus(); } }, 'Clear'));
+          h('button', { class: 'linkbtn clear', type: 'button', 'data-clear': input.id, 'aria-label': 'Clear ' + label, onclick: () => { input.value = ''; input.classList.remove('autofilled'); input.dispatchEvent(new Event('input')); } }, 'Clear'));
         // When the last date and the repeat period are both known, suggest the next due date. It can still be changed.
         const suggest = () => { const n = parseInt(freq.value, 10); const d = addMonths(last.value, n); if (d) due.value = d; };
         last.addEventListener('input', suggest); freq.addEventListener('input', suggest);
