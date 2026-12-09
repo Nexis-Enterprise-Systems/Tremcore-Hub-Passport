@@ -809,3 +809,110 @@ body{overscroll-behavior-y:contain}
 .clearable{display:flex;align-items:center;gap:10px}
 .clearable input{flex:1;min-width:0}
 .clearable .linkbtn.clear{padding:4px 0;font-size:.85rem;white-space:nowrap;flex:0 0 auto}
+
+/* ---------- Clive (hub > Clive): deliberately its own look, black and gold, its own fonts. Single dark world by
+   design (like the rest of the hub's dark chrome), so colours are painted directly rather than following the
+   viewer's light/dark setting. ---------- */
+body.clive{--cbg:#07070a;--cpanel:#121015;--cpanel2:#17141b;--cline:#2b2530;--cgold:#d6b25e;--cgold2:#ecd08f;--cdim:#8c7038;--cink:#f4efe3;--cmute:#a79f8f;--cok:#7fd6a6;--cwarn:#e7b04a;--cbad:#e0705f;background:var(--cbg);color:var(--cink)}
+body.clive,body.clive input,body.clive select,body.clive textarea,body.clive button{font-family:Manrope,system-ui,-apple-system,sans-serif}
+body.clive h1,body.clive h2,body.clive h3{font-family:Cinzel,Georgia,serif;font-weight:700;letter-spacing:.02em;text-wrap:balance}
+.ctop{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:10px 18px;background:#0b0a0d;border-bottom:1px solid var(--cline);flex-wrap:wrap}
+.cbrand{display:flex;align-items:center;gap:8px;color:var(--cgold2);font-family:Orbitron,Manrope,sans-serif;font-weight:600;letter-spacing:.12em;text-decoration:none;font-size:.95rem}
+.cbrand img{width:26px;height:26px;object-fit:contain}
+.cnav{display:flex;gap:4px;flex-wrap:wrap;flex:1;min-width:0}
+.cnav a{color:var(--cmute);text-decoration:none;padding:6px 10px;border-radius:8px;font-size:.85rem;white-space:nowrap}
+.cnav a.on,.cnav a:hover{color:var(--cgold2);background:#ffffff0d}
+.cr{display:flex;align-items:center;gap:10px;margin-left:auto}
+.cpill{background:#ffffff0d;border:1px solid var(--cline);color:var(--cink);border-radius:999px;padding:5px 14px;font-size:.82rem}
+.clinkbtn{color:var(--cmute);text-decoration:none;font-size:.95rem;padding:4px 6px}
+.clinkbtn:hover{color:var(--cgold2)}
+.cwrap{max-width:860px;margin:0 auto;padding:20px 16px 90px;width:100%}
+.csignin{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding-top:14vh}
+.csignin .clogo{width:min(320px,70vw)}
+.chero{text-align:center;padding:18px 0 6px}
+.chero .clogo{width:min(260px,60vw);margin:0 auto 10px;display:block}
+.cslogan{color:var(--cgold2);font-family:Cinzel,serif;font-size:1.05rem;margin:0}
+.ctag{color:var(--cmute);font-size:.9rem;margin:2px 0 0}
+.corbit{position:relative;width:min(420px,92vw);aspect-ratio:1;margin:24px auto}
+.oring{position:absolute;inset:6%;border:1px solid #d6b25e55;border-radius:50%;animation:cspin 60s linear infinite}
+.oring.r2{inset:16%;border-color:#d6b25e2e;animation-duration:90s;animation-direction:reverse}
+@keyframes cspin{to{transform:rotate(360deg)}}
+.ocore{position:absolute;inset:38%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3a2f12,#0b0a0d 70%);box-shadow:0 0 50px 10px #d6b25e33,inset 0 0 20px #00000080;display:flex;align-items:center;justify-content:center}
+.ocore img{width:52%;filter:drop-shadow(0 0 8px #d6b25e88)}
+.orb{position:absolute;top:50%;left:50%;width:92px;margin:-46px 0 0 -46px;transform:rotate(var(--ang)) translate(min(170px,40vw)) rotate(calc(-1 * var(--ang)));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;text-decoration:none;background:var(--cpanel);border:1px solid var(--cline);border-radius:50%;aspect-ratio:1;box-shadow:0 4px 18px #00000066}
+/* Each orb's angle is a fixed custom property per class (not inline style, which the CSP here blocks) */
+.orb.o-sales{--ang:-90deg}
+.orb.o-admin{--ang:-30deg}
+.orb.o-cal{--ang:30deg}
+.orb.o-tracker{--ang:90deg}
+.orb.o-hr{--ang:150deg}
+.orb.o-money{--ang:210deg}
+.orb.main{width:112px;margin:-56px 0 0 -56px;border-color:var(--cgold);box-shadow:0 0 22px #d6b25e55}
+.orb .oname{color:var(--cgold2);font-size:.82rem;font-weight:600}
+.orb .osub{color:var(--cmute);font-size:.72rem}
+.cstatusline{text-align:center;color:var(--cmute);font-size:.8rem;margin:0 0 18px}
+.cbar{display:flex;flex-direction:column;gap:2px;background:linear-gradient(180deg,#1a1710,#0f0d12);border:1px solid var(--cline);border-radius:14px;padding:14px 18px;margin:0 0 12px;text-decoration:none;color:var(--cink)}
+.cbar b{color:var(--cgold2);font-family:Cinzel,serif;font-size:.95rem}
+.cbar span{color:var(--cmute);font-size:.82rem}
+.cbar.gold{border-color:var(--cgold);background:linear-gradient(180deg,#2a2210,#171109)}
+.cbar.phone b{color:var(--cok)}
+.ccard{background:var(--cpanel);border:1px solid var(--cline);border-radius:14px;padding:18px;margin:0 0 14px}
+.ccard.faded{opacity:.6}
+a.ccard{display:block;text-decoration:none;color:inherit}
+a.ccard:hover{border-color:var(--cgold)}
+.csparkwrap{margin-top:10px}
+.spark{width:100%;height:48px;display:block}
+.ctabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.ctab{color:var(--cmute);text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--cline);font-size:.82rem;white-space:nowrap}
+.ctab.on{color:#0b0a0d;background:var(--cgold);border-color:var(--cgold)}
+.cgrid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.cf{display:flex;flex-direction:column;gap:4px;margin:0 0 12px}
+.cf label{color:var(--cmute);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em}
+.cf input,.cf select,.cf textarea{background:#0000003d;border:1px solid var(--cline);color:var(--cink);border-radius:8px;padding:8px 10px}
+.chint{color:var(--cmute);font-size:.82rem}
+.cbtn{background:var(--cpanel2);color:var(--cink);border:1px solid var(--cline);border-radius:10px;padding:9px 16px;font-size:.88rem}
+.cbtn.gold{background:var(--cgold);color:#1a1409;border-color:var(--cgold);font-weight:600}
+.cbtn.ghost{background:transparent}
+.cbtn.small{padding:5px 10px;font-size:.8rem}
+.cchip{background:#ffffff0d;color:var(--cink);border:1px solid var(--cline);border-radius:999px;padding:6px 12px;font-size:.8rem;margin:0 6px 6px 0}
+.crow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.cleadtop{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.cstars{color:var(--cgold)}
+.cbadges{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.cbadge{background:#ffffff14;color:var(--cmute);border-radius:999px;padding:2px 10px;font-size:.74rem}
+.cbadge.hot{background:#e0705f33;color:#f0a596}
+.cbadge.warm{background:#e7b04a33;color:var(--cgold2)}
+.cbadge.new{background:#7fd6a633;color:var(--cok)}
+.cbadge.due{background:#e7b04a55;color:#ffe3ad}
+.cnext{color:var(--cmute);font-size:.84rem;margin:8px 0 0}
+.tracker{display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin:10px 0}
+.tracker.faded{opacity:.5}
+.tstep{position:relative;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#ffffff0d;border:1px solid var(--cline);font-size:.7rem;flex:0 0 auto}
+.tstep.t-done{background:var(--cgold);border-color:var(--cgold);color:#1a1409}
+.tstep.t-next{border:1px dashed var(--cgold)}
+.tstep.t-due{border-color:var(--cwarn);background:#e7b04a33;color:var(--cgold2)}
+.tstep.t-skip{background:var(--cok);border-color:var(--cok);color:#06241a}
+.tracker.full .tstep{width:auto;height:auto;border-radius:999px;padding:6px 12px;gap:6px}
+.tracker.full .tlabel{font-size:.78rem}
+.tinit{position:absolute;right:-4px;bottom:-4px;background:var(--cok);color:#06241a;border-radius:50%;width:14px;height:14px;font-size:.6rem;display:flex;align-items:center;justify-content:center;font-weight:700}
+.tarrow{color:var(--cline);font-size:1rem}
+.tarrow.on{color:var(--cgold)}
+.csnoozed .csnooze-row,.ccontact-row,.cactrow{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--cline);font-size:.86rem;flex-wrap:wrap}
+.ctrackerlist{display:flex;flex-direction:column;gap:0}
+.ctrow{display:grid;grid-template-columns:1fr auto auto 1fr;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--cline);text-decoration:none;color:inherit}
+.ctname{font-weight:600}
+.cteam{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.cteamrow{display:grid;grid-template-columns:28px 90px 1fr 40px;align-items:center;gap:10px}
+.cinit{background:var(--cgold);color:#1a1409;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.78rem}
+.cpipe-row{display:grid;grid-template-columns:140px 1fr 30px;align-items:center;gap:10px;margin:6px 0}
+.cpipe-label{color:var(--cmute);font-size:.84rem}
+.cbarsvg{width:100%;height:10px;display:block}
+.cbartrack{fill:#ffffff0d}
+.cbarfg{fill:var(--cgold)}
+.cbarfg2{fill:var(--cgold2)}
+.csig{white-space:pre-wrap;font-family:Manrope,sans-serif;background:#0000003d;border:1px solid var(--cline);border-radius:10px;padding:14px;font-size:.85rem}
+.cnotebox{background:#0000003d;border-left:2px solid var(--cgold);padding:8px 12px;font-size:.88rem;white-space:pre-wrap}
+.msg.warn{background:#e7b04a22;color:var(--cgold2);border-radius:8px;padding:8px 12px;font-size:.85rem}
+body.clive .msg.ok{background:#7fd6a622;color:var(--cok);border-radius:8px;padding:8px 12px;font-size:.85rem}
+body.clive .msg.err{background:#e0705f22;color:#f0a596;border-radius:8px;padding:8px 12px;font-size:.85rem}
+@media (prefers-reduced-motion:reduce){.oring{animation:none}}

@@ -17,7 +17,7 @@
   const ROLE = { client_super: 'Head office', client_site: 'Site user', tremcore_admin: 'Tremcore administrator', tremcore_staff: 'Tremcore staff' };
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const NAV = [['dashboard', 'Dashboard'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['packages', 'Packages'], ['prices', 'Prices'], ['settings', 'Settings']];
+  const NAV = [['dashboard', 'Dashboard'], ['clive', 'Clive'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['packages', 'Packages'], ['prices', 'Prices'], ['settings', 'Settings']];
   const navFor = () => NAV.filter((n) => !['settings', 'prices', 'packages'].includes(n[0]) || (ctx && ctx.req.role_name === 'tremcore_admin'));
 
   let ctx = null, token = 0;
@@ -87,10 +87,10 @@
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Customers', ['clients', 'subscriptions', 'managed', 'renewals']], ['Growth', ['interest', 'offers', 'revenue', 'enquiries']], ['System', ['activity', 'packages', 'prices', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'subscriptions', 'managed', 'renewals']], ['Growth', ['interest', 'offers', 'revenue', 'enquiries']], ['System', ['activity', 'packages', 'prices', 'settings']]];
   function chrome(active, ...content) {
     const r = ctx.req;
-    document.body.classList.add('hub');
+    document.body.classList.add('hub'); document.body.classList.remove('clive');
     const items = Object.fromEntries(navFor());
     const burger = h('button', { type: 'button', class: 'hubburger', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'hub-menu', onclick: () => {
       const open = side.classList.toggle('open'); burger.setAttribute('aria-expanded', String(open));
@@ -1242,7 +1242,8 @@
     pagesSeen += 1;
     const [a, id] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
     try {
-      if (a === 'clients' && id && UUID.test(id)) await pageClient(my, id);
+      if (a === 'clive') { if (window.TCClive) { window.TCClive.mount(ctx); await window.TCClive.go(); } }
+      else if (a === 'clients' && id && UUID.test(id)) await pageClient(my, id);
       else if (a === 'sites' && id && UUID.test(id)) await pageSite(my, id);
       else if (a === 'clients') await pageClients(my);
       else if (a === 'subscriptions') await pageSubscriptions(my);

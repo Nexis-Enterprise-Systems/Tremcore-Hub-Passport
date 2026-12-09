@@ -896,13 +896,13 @@ const USERS = {
       check('floor plan tab: odd messages are ignored', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'update').length)) === 1);
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Packages,Prices,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clive,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Packages,Prices,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
     { const sb = await p.locator('.hubside').boundingBox(), mb = await p.locator('.hubmain').boundingBox();
       check('hub desktop: the menu is a sidebar on the left and the page gets the rest of the width', sb.x === 0 && sb.width >= 240 && sb.width <= 280 && mb.x >= sb.width - 1 && mb.width > 900);
-      check('hub desktop: menu items are grouped under headings', (await p.locator('.hubgroup-label').allInnerTexts()).join() === 'OVERVIEW,CUSTOMERS,GROWTH,SYSTEM' || (await p.locator('.hubgroup-label').allInnerTexts()).join().toLowerCase() === 'overview,customers,growth,system');
+      check('hub desktop: menu items are grouped under headings', (await p.locator('.hubgroup-label').allInnerTexts()).join().toLowerCase() === 'overview,sales,customers,growth,system');
       check('hub: a Refresh button sits next to Sign out (an installed phone app has no browser refresh)', (await p.locator('#hub-refresh').innerText()) === 'Refresh');
       check('hub desktop: no burger button', !(await p.locator('.hubburger').isVisible())); }
     check('hub back: the Dashboard has no Back button, other pages do', (await p.locator('#hub-back').count()) === 1);
@@ -2032,7 +2032,7 @@ const USERS = {
     await t.ctx.close();
 
     t = await hubPage(null, 'staffonly@t'); pg = t.page;
-    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity');
+    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clive,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity');
     await pg.goto(base + '/app/#/settings'); await pg.waitForSelector('.tiles');
     check('and typing the Settings address just shows the dashboard', (await h1(pg)) === 'Dashboard');
     await t.ctx.close();
@@ -2250,6 +2250,75 @@ const USERS = {
     check('phone app: Open on a Word document asks for a short-lived private link and hands it to the phone\'s browser', od.signed.length === 1 && od.opened.includes('/healthz?doc=s1%2Fi1') && od.viewer === 0 && od.err === 0);
     od = await openDocNative({ site: base, docs: 'cert.docx', headers: true });
     check('phone app: when the bridge publishes only plugin headers, the Browser plugin is built from them and Open still works', od.opened.startsWith('Browser.open:') && od.opened.includes('/healthz?doc=s1%2Fi1') && od.err === 0);
+  }
+
+  { // Clive: the sales hub (hub > Clive)
+    const t = await hubPage(); const p = t.page;
+    await p.evaluate(() => { window.__mock.tables.clive_settings = [{ id: 'main', sender_email: 'info@tremcore.co.uk', website: 'https://www.tremcore.co.uk', sig_mode: 'text', price_pence: null, brochure_approved: false, links_in_email: false }]; window.__mock.tables.clive_leads = []; window.__mock.tables.clive_contacted = []; window.__mock.tables.clive_activity = []; window.__mock.tables.clive_research = []; });
+    await p.click('.hubnav >> text=Clive'); await p.waitForSelector('h1:has-text("Who’s using the hub?")');
+    check('Clive: a fresh session asks who is using the hub, with Lee and Steve buttons', (await p.locator('.csignin button').allInnerTexts()).filter((t2) => t2 === 'Lee' || t2 === 'Steve').length === 2);
+    await p.click('button:has-text("Lee")'); await p.waitForSelector('.corbit');
+    check('Clive: choosing Lee opens the home screen (the orbit) and remembers the name for next time', (await p.evaluate(() => localStorage.getItem('clive_hubname'))) === 'Lee' && (await p.locator('.cpill').innerText()) === 'Lee');
+    check('Clive: the hero shows the slogan and tagline', (await p.locator('.cslogan').innerText()) === 'The smart way to stay compliant' && (await p.locator('.ctag').innerText()).includes('Clive suggests, you approve'));
+    check('Clive: with nothing in the pipeline yet, Today says so', (await p.locator('.ccard').first().innerText()).includes('Nothing waiting'));
+
+    // Sales: add a business, duplicate check, then the business page
+    await p.click('text=Sales'); await p.waitForSelector('text=+ Add a business you found');
+    await p.click('button:has-text("Add this business")'); await p.waitForSelector('#sales-msg .msg.err');
+    check('Clive sales: a business needs a name', (await p.locator('#sales-msg').innerText()).includes('business name'));
+    const grid = p.locator('.ccard').first();
+    await grid.locator('input').nth(0).fill('The Rising Sun'); await grid.locator('input').nth(1).fill('Pub'); await grid.locator('input').nth(2).fill('Rochester');
+    await grid.locator('input').nth(4).fill('owner@risingsunrochester.co.uk'); await grid.locator('select').selectOption('yes');
+    await p.click('button:has-text("Add this business")'); await p.waitForSelector('h1:has-text("The Rising Sun")');
+    const added = (await dbCalls(p, "x.table==='clive_leads'&&x.op==='insert'"))[0];
+    check('Clive sales: adding a business inserts it as an email lead (limited company) and opens its page', added && added.payload.channel === 'email' && added.payload.ltd === 'yes' && Array.isArray(added.payload.log) && added.payload.log[0].by === 'Lee');
+    check('Clive sales: adding a business also writes a permanent contact record, so it is never approached twice', (await dbCalls(p, "x.table==='clive_contacted'")).length >= 1);
+    await p.click('text=Sales'); await p.waitForSelector('text=+ Add a business you found');
+    const grid2 = p.locator('.ccard').first();
+    await grid2.locator('input').nth(0).fill('Totally Unrelated Name'); await grid2.locator('input').nth(2).fill('Elsewhere');
+    await grid2.locator('input').nth(4).fill('owner@risingsunrochester.co.uk');
+    await p.click('button:has-text("Add this business")'); await p.waitForSelector('#sales-msg .msg.err');
+    check('Clive sales: the same email address is refused even under a completely different name and town', (await p.locator('#sales-msg').innerText()).includes('Already in your records'));
+    await grid2.locator('input').nth(0).fill('The Rising Sun'); await grid2.locator('input').nth(2).fill('Rochester'); await grid2.locator('input').nth(4).fill('someone-else@gmail.com');
+    await p.click('button:has-text("Add this business")'); await p.waitForSelector('#sales-msg .msg.err');
+    check('Clive sales: the same name and town is refused even from a different, generic email address', (await p.locator('#sales-msg').innerText()).includes('Already in your records'));
+
+    // Business page: approve & send the first email, which moves the tracker and drafts a standard follow-up
+    await p.evaluate(() => { window.__mock.tables.clive_leads[0].subject = 'Keeping The Rising Sun compliant'; window.__mock.tables.clive_leads[0].body = 'Hello J Smith,\n\nRochester pubs like yours have a lot to keep on top of.\n\nWould you like any more information about Tremcore Passport? Simply reply to this email and we will be happy to send it over.\n\nShould you prefer not to hear from us again, simply let us know and we will not contact you further.'; window.__mock.tables.clive_leads[0].facts = ['Rochester high street', '3 sites across Medway']; });
+    await p.click('text=Sales'); await p.waitForSelector('text=+ Add a business you found'); await p.click('a.clead:has-text("The Rising Sun")'); await p.waitForSelector('h1:has-text("The Rising Sun")');
+    check('Clive business page: the suggested email is shown with a personal-touch check', (await p.locator('.msg.ok', { hasText: 'Personal touch' }).count()) === 1);
+    await p.evaluate(() => { window.__opens = []; window.open = (u) => { window.__opens.push(u); return null; }; });
+    p.once('dialog', (d) => d.accept());
+    await p.click('button:has-text("Approve & send")');
+    const cPoll = async (fn, tries) => { for (let i = 0; i < (tries || 60); i++) { if (await p.evaluate(fn)) return true; await p.waitForTimeout(50); } return false; };
+    check('Clive business page: the Follow-up email card appears after sending', await cPoll(() => [...document.querySelectorAll('h2')].some((h) => /Follow-up/.test(h.textContent || ''))));
+    const opened = await p.evaluate(() => window.__opens[0]);
+    check('Clive business page: Approve & send opens Gmail with the address, subject and signed body ready', opened.includes('mail.google.com') && opened.includes('to=owner%40risingsunrochester.co.uk') && opened.includes('su=Keeping'));
+    const sentUpd = (await dbCalls(p, "x.table==='clive_leads'&&x.op==='update'")).find((u) => u.payload.stage === 'sent');
+    check('Clive business page: confirming it was sent moves the stage, sets the follow-up due date, and drafts a standard follow-up mentioning a second fact (Clive\'s own AI drafting is not built yet, so this is the documented fallback)', sentUpd && sentUpd.payload.sent_at && sentUpd.payload.follow_up_due && sentUpd.payload.follow_subject && sentUpd.payload.follow_body.includes('3 sites across Medway') && sentUpd.payload.follow_body.includes('Should you prefer not to hear from us again'));
+    check('Clive business page: the tracker shows Email sent as done', (await p.locator('.tstep.t-done').count()) >= 2);
+    const contactedUpd = (await dbCalls(p, "x.table==='clive_contacted'"));
+    check('Clive business page: the contact record is marked emailed', contactedUpd.some((c) => c.payload && c.payload.status === 'emailed'));
+
+    // A quick note chip moves the stage straight away
+    await p.click('button:has-text("Signed up")');
+    await cPoll(() => /Signed up/.test((document.querySelector('.cnext') || {}).textContent || ''));
+    check('Clive business page: a quick-note chip (Signed up) moves the stage and logs it', (await dbCalls(p, "x.table==='clive_leads'&&x.op==='update'")).some((u) => u.payload.stage === 'won'));
+
+    // Phone only: Call made moves the tracker
+    await p.evaluate(() => { window.__mock.tables.clive_leads.push({ id: 'ph1', name: 'Village Tanning', sector: 'Tanning salon', town: 'Maidstone', channel: 'phone', ltd: 'no', contact: 'P Jones', phone: '01622 000000', stage: 'new', priority: 'warm', sites: 1, facts: [], approach: [], addons: [], sources: [], log: [] }); });
+    await p.click('text=Phone only'); await p.waitForSelector('text=Village Tanning');
+    check('Clive phone only: a phone-only lead shows a Call button and no email controls', (await p.locator('a:has-text("Call 01622")').count()) === 1);
+    await p.click('button:has-text("Call made")');
+    await cPoll(() => /Village Tanning/.test(document.body.textContent || '') && document.querySelectorAll('.cbadge.due').length === 0);
+    check('Clive phone only: Call made moves the stage and sets a call-back due in 3 days', (await dbCalls(p, "x.table==='clive_leads'&&x.op==='update'")).some((u) => u.filters.join() === 'id=ph1' && u.payload.stage === 'sent' && u.payload.follow_up_due));
+
+    // Team score only credits named people, never Clive's own research entries
+    await p.evaluate(() => { window.__mock.tables.clive_activity.push({ by: 'Lee', text: 'Offer sent' }, { by: 'Steve', text: 'Interested' }, { by: null, text: 'Clive found this business and drafted an approach' }); });
+    await p.click('text=Home'); await p.waitForSelector('.corbit'); await p.click('text=Team score'); await p.waitForSelector('.cteamrow');
+    check('Clive team score: counts credited steps per person, never Clive\'s own research entries', (await p.locator('.cteamrow').count()) === 2 && !(await p.locator('.cteamrow', { hasText: 'null' }).count()));
+
+    await t.ctx.close();
   }
 
   // mobile layout: no sideways scroll

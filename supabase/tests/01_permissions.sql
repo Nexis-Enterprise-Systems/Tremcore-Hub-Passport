@@ -1824,3 +1824,46 @@ do $$ begin set local role service_role;
   reset role; end $$;
 select '0049 passport: a business already paying through Stripe cannot be re-billed by a store' as test, (select r = 'already_subscribed' from sr where label = 'stripe already') and (select billed_by = 'stripe' from companies where id = '10000000-0000-0000-0000-00000000000a') as ok;
 select '0049 passport: a lapsed account can subscribe again from the app (now by Google, 1 site)' as test, (select r = 'applied' from sr where label = 'lapsed') and (select subscription = 'active' and billed_by = 'google' and site_cap = 1 and company_access_ok(id) from companies where id = '10000000-0000-0000-0000-00000000000e') as ok;
+
+-- ===== 0050: Clive's sales hub (Tremcore staff only, never customers) =====
+select * from chk('clive: tremcore staff with 2FA can read clive_leads (none yet; no error)', :'staff', 'aal2', $$select count(*) = 0 from clive_leads$$);
+select * from chk('clive: tremcore staff WITHOUT 2FA sees nothing', :'staff', 'aal1', $$select count(*) = 0 from clive_leads$$);
+select * from chk('clive: a client (superA, even with 2FA) sees nothing — this is Tremcore-internal, never customer data', :'superA', 'aal2', $$select count(*) = 0 from clive_leads$$);
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+  perform set_config('request.jwt.claims', json_build_object('aal','aal2')::text, true);
+  set local role authenticated;
+  begin
+    insert into clive_leads(name) values ('sneaky client insert');
+    raise exception 'RLS did not block a client insert into clive_leads';
+  exception when insufficient_privilege then null; end;
+  reset role;
+end $$;
+select 'clive: a client insert into clive_leads is blocked by row-level security' as test, true as ok;
+
+insert into clive_leads(id, name, sector, town, channel, ltd, email, contact, sites, stage, priority) values
+ ('50000000-0000-0000-0000-000000000001', 'The Rising Sun', 'Pub', 'Rochester', 'email', 'yes', 'owner@risingsunrochester.co.uk', 'J Smith', 3, 'new', 'hot'),
+ ('50000000-0000-0000-0000-000000000002', 'Village Tanning', 'Tanning salon', 'Maidstone', 'phone', 'no', null, 'P Jones', 1, 'new', 'warm');
+select 'clive: lead score adds up (sites 2-3 +15, regular trade +10, ltd +15, own domain +10, named contact +8, hot +10 = 68) and gives 4 stars' as test,
+  (select clive_lead_score(l.*) = 68 and clive_lead_stars(l.*) = 4 from clive_leads l where id = '50000000-0000-0000-0000-000000000001') as ok;
+update clive_leads set stage = 'lost' where id = '50000000-0000-0000-0000-000000000001';
+select 'clive: a Not now (lost) lead scores 0 and shows 0 stars' as test, (select clive_lead_score(l.*) = 0 and clive_lead_stars(l.*) = 0 from clive_leads l where id = '50000000-0000-0000-0000-000000000001') as ok;
+update clive_leads set stage = 'new' where id = '50000000-0000-0000-0000-000000000001';
+
+select 'clive: duplicate check catches the same name and town even when the first contact had its own domain' as test,
+  (select clive_is_duplicate('nobody@gmail.com', 'The Rising Sun', 'Rochester')) as ok;
+select 'clive: duplicate check catches the same email address' as test,
+  (select clive_is_duplicate('owner@risingsunrochester.co.uk', 'Totally different name', 'Nowhere')) as ok;
+select 'clive: a genuinely new business is not flagged as a duplicate' as test,
+  (select not clive_is_duplicate('nobody@gmail.com', 'Totally Different Business', 'Elsewhere')) as ok;
+select 'clive: the contact key is a domain key when the business has its own domain, a name key otherwise' as test,
+  (select clive_contact_key('a@example-pub.co.uk', 'x', 'x') = 'd-example-pub-co-uk') and  -- dots become dashes too, per section 14's "any other character becomes -"
+  (select clive_contact_key('a@gmail.com', 'The Village Tanning Ltd', 'Maidstone') = 'n-villagetanningmaidstone') as ok;
+
+insert into clive_activity(log_date, by, text) values (current_date, 'Lee', 'Email sent: test'), (current_date, 'Lee', 'Offer sent'), (current_date, 'Steve', 'Interested'), (current_date, null, 'Clive found this business and drafted an approach');
+select 'clive: team score counts credited steps only, never Clive''s own research entries' as test,
+  (select points from clive_team_score() where by = 'Lee') = 2 and (select points from clive_team_score() where by = 'Steve') = 1
+  and (select count(*) = 0 from clive_team_score() where by is null) as ok;
+
+delete from clive_activity where lead_id is null and text like '%test%' or by in ('Lee','Steve');
+delete from clive_leads where id in ('50000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002');

@@ -46,10 +46,12 @@ function securityHeaders(area) {
     'Content-Security-Policy': [
       "default-src 'self'",
       isApp ? "script-src 'self' https://cdn.jsdelivr.net" : "script-src 'self'",
-      "style-src 'self'",
+      // The Clive sales hub (hub > Clive) uses Google Fonts for its own look (Cinzel, Manrope, Orbitron); every other page stays on its own fonts only.
+      isApp ? "style-src 'self' https://fonts.googleapis.com" : "style-src 'self'",
       // The public website uses a few inline style attributes (no scripts); the sign-in app stays fully strict.
       ...(isApp ? [] : ["style-src-attr 'unsafe-inline'"]),
       "img-src 'self' data: blob:" + (SUPABASE_URL ? ' ' + SUPABASE_URL : ''),
+      ...(isApp ? ["font-src 'self' https://fonts.gstatic.com"] : []),
       'connect-src ' + (isClock ? "'self'" : connect.join(' ')),
       "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'"
     ].join('; '),

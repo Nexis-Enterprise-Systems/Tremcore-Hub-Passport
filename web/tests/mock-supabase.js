@@ -22,8 +22,39 @@
     tasks: () => ({ status: 'pending', notes: '' }),
     companies: () => ({ level: 1, subscription: 'trial', monthly_value_pence: 0, require_mfa: false, billing_interval: 'monthly' }),
     compliance_items: () => ({ notes: '', grp: 'Other', basis: 'standard' }),
-    properties: () => ({})
+    properties: () => ({}),
+    clive_leads: () => ({ channel: 'email', ltd: 'check', stage: 'new', facts: [], approach: [], addons: [], sources: [], log: [], updated_at: new Date().toISOString() })
   };
+  // A JS mirror of migration 0050's clive_lead_score / clive_lead_stars, clive_contact_key and clive_is_duplicate,
+  // so the Clive hub is tested end to end here; the real SQL rules are proven in supabase/tests/01_permissions.sql.
+  const CLIVE_GENERIC = ['gmail', 'googlemail', 'hotmail', 'outlook', 'live', 'yahoo', 'ymail', 'icloud', 'me', 'aol', 'btinternet', 'sky', 'talktalk', 'virginmedia', 'msn', 'mail', 'protonmail'];
+  const cliveNormalise = (n) => String(n || '').toLowerCase().replace(/&/g, 'and').replace(/\b(the|ltd|limited|llp|plc|co|uk)\b/g, '').replace(/[^a-z0-9]/g, '');
+  const cliveFirstEmail = (e) => String(e || '').split(',')[0].trim().toLowerCase();
+  function cliveContactKey(email, name, town) {
+    const e1 = cliveFirstEmail(email), domain = e1.split('@')[1] || '';
+    let key = domain && !CLIVE_GENERIC.includes(domain.split('.')[0]) ? 'd-' + domain : 'n-' + cliveNormalise(name) + cliveNormalise(town);
+    return key.replace(/[^a-z0-9-]/g, '-').slice(0, 80);
+  }
+  function cliveLeadScore(l) {
+    if (l.stage === 'lost' || l.opted_out_at) return 0;
+    let s = 0;
+    s += l.sites >= 10 ? 30 : l.sites >= 4 ? 25 : l.sites >= 2 ? 15 : 0;
+    const words = ((l.sector || '') + ' ' + (l.name || '')).toLowerCase();
+    s += /nursery|pre-school|preschool|care home|hotel|\binn\b|rooms|pool|spa|leisure|school|clinic|dental|vet|kitchen|restaurant|gastro/.test(words) ? 15
+      : /pub|\bbar\b|caf[eé]|coffee|bakery|takeaway|salon|barber|beauty|gym|fitness|tattoo|grooming|garage|venue|tea room|deli/.test(words) ? 10 : 4;
+    if (l.channel === 'email') {
+      if (l.ltd === 'yes') s += 15;
+      if (l.email) { const d = cliveFirstEmail(l.email).split('@')[1] || ''; s += d && !CLIVE_GENERIC.includes(d.split('.')[0]) ? 10 : 3; }
+      if (l.contact) s += 8;
+    } else { if (l.contact) s += 10; if (l.phone) s += 5; }
+    if (l.group_data && (l.group_data.venues || []).length) s += 5;
+    s += l.priority === 'hot' ? 10 : l.priority === 'warm' ? 5 : 0;
+    s += l.stage === 'offer' ? 20 : l.stage === 'replied' ? 15 : 0;
+    if (l.snooze_woke) s += 5;
+    if (l.new_business) s += 10;
+    return Math.min(s, 100);
+  }
+  const cliveLeadStars = (l) => { const sc = cliveLeadScore(l); return sc === 0 ? 0 : Math.ceil(sc / 20); };
   function statusRows() {
     const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
     return (db().compliance_items || []).map((i) => {
@@ -37,6 +68,7 @@
   }
   function viewRows(name) {
     if (name === 'compliance_status') return statusRows();
+    if (name === 'clive_leads_scored') return (db().clive_leads || []).map((l) => Object.assign({}, l, { score: cliveLeadScore(l), stars: cliveLeadStars(l) }));
     if (name === 'property_summary') {
       const st = statusRows();
       return (db().properties || []).map((p) => {
@@ -64,6 +96,14 @@
         list.push(...out);
       } else if (st.op === 'update') {
         out = (db()[table] || []).filter(match); out.forEach((r) => Object.assign(r, st.payload));
+      } else if (st.op === 'upsert') {
+        const list = db()[table] = db()[table] || []; const key = st.onConflict || 'id';
+        out = (Array.isArray(st.payload) ? st.payload : [st.payload]).map((p) => {
+          const existing = list.find((r) => r[key] === p[key]);
+          if (existing) { Object.assign(existing, p); return existing; }
+          const row = Object.assign((DEFAULTS[table] || (() => ({})))(), p[key] != null ? p : { id: uuid() }, p);
+          list.push(row); return row;
+        });
       } else if (st.op === 'delete') {
         out = (db()[table] || []).filter(match); db()[table] = (db()[table] || []).filter((r) => !match(r));
       } else out = viewRows(table).filter(match).map((r) => Object.assign({}, r));
@@ -78,6 +118,7 @@
       select() { if (st.op !== 'select') st.returning = true; return qb; },
       insert(p) { st.op = 'insert'; st.payload = p; return qb; },
       update(p) { st.op = 'update'; st.payload = p; return qb; },
+      upsert(p, opts) { st.op = 'upsert'; st.payload = p; st.onConflict = opts && opts.onConflict; return qb; },
       delete() { st.op = 'delete'; return qb; },
       eq(col, v) { st.filters.push(['eq', col, v]); return qb; },
       in(col, v) { st.filters.push(['in', col, v]); return qb; },
@@ -144,6 +185,20 @@
     },
     async rpc(name, args) {
       rec('rpc:' + name, args || null);
+      if (name === 'clive_contact_key') return { data: cliveContactKey(args.p_email, args.p_name, args.p_town) };
+      if (name === 'clive_is_duplicate') {
+        const e1 = cliveFirstEmail(args.p_email), domain = e1.split('@')[1] || '', norm = cliveNormalise(args.p_name) + cliveNormalise(args.p_town), exclude = args.p_exclude_lead_id;
+        const genericDomain = domain && CLIVE_GENERIC.includes(domain.split('.')[0]);
+        const hit = (r) => (e1 && cliveFirstEmail(r.email) === e1) || (domain && !genericDomain && (r.domain || cliveFirstEmail(r.email).split('@')[1] || '') === domain) || (norm && (cliveNormalise(r.name) + cliveNormalise(r.town)) === norm);
+        const contacted = (db().clive_contacted || []).filter((r) => !exclude || r.lead_id !== exclude);
+        const leads = (db().clive_leads || []).filter((r) => !exclude || r.id !== exclude);
+        return { data: (!!e1 || !!norm) && (contacted.some(hit) || leads.some(hit)) };
+      }
+      if (name === 'clive_team_score') {
+        const tally = {};
+        (db().clive_activity || []).forEach((a) => { if (a.by && /^(email sent|call made|follow-up sent|not needed|they replied|interested|offer sent|signed up|back from snooze|called back)/i.test(a.text || '')) tally[a.by] = (tally[a.by] || 0) + 1; });
+        return { data: Object.entries(tally).map(([by, points]) => ({ by, points })).sort((a, b) => b.points - a.points) };
+      }
       if (name === 'my_extras') return { data: M().extras || [
         { code: 'toolbox_talks', name: 'Toolbox Talks', description: 'Talks.', price_pence: 299, charged_per: 'company', owned: false },
         { code: 'staff_signin', name: 'Staff Clock In / Out', description: 'QR.', price_pence: 599, charged_per: 'site', owned: false },
