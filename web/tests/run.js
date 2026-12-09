@@ -255,6 +255,12 @@ const USERS = {
     aiFail = true; rr = await rd(); check('read: if the AI is down the person gets a plain message to type the details in', rr.status === 502 && !(JSON.stringify(await rr.json())).includes('500')); aiFail = false;
     aiFail = 'workspace'; rr = await rd(); check('read: a server set-up problem (key not tied to a workspace, or a wrong model name) is reported as Tremcore\'s to fix, not blamed on the document', rr.status === 503 && (await rr.json()).error.includes('not set up correctly')); aiFail = false;
     aiFail = 'model'; rr = await rd(); check('read: an unknown model name is reported the same way', rr.status === 503); aiFail = false;
+    const rah = server.readAuthHeaders;
+    check('read: Amazon Bedrock gets the key as a bearer token, Anthropic and Microsoft Foundry as x-api-key (decided by the address)',
+      rah('https://bedrock-runtime.eu-west-2.amazonaws.com/anthropic', 'k').Authorization === 'Bearer k' && !rah('https://bedrock-runtime.eu-west-2.amazonaws.com/anthropic', 'k')['x-api-key']
+      && rah('https://bedrock-mantle.eu-west-1.api.aws/anthropic', 'k').Authorization === 'Bearer k'
+      && rah('https://api.anthropic.com', 'k')['x-api-key'] === 'k' && !rah('https://api.anthropic.com', 'k').Authorization
+      && rah('https://tremcore.services.ai.azure.com/anthropic', 'k')['x-api-key'] === 'k' && rah('not a url', 'k')['x-api-key'] === 'k');
     check('read: the model asked for is a real one', aiCalls.length > 0 && /^claude-(opus|sonnet|haiku)-\d+(-\d+)?$/.test(aiCalls[aiCalls.length - 1].body.model) && !/5-5/.test(aiCalls[aiCalls.length - 1].body.model));
     aiText = '{"document_title":"Public liability certificate","issue_date":"2026-03-01","expiry_date":"2027-02-28","certificate_number":"PL-884213","provider":"Acme Insurance Ltd"}';
     // add-ons
