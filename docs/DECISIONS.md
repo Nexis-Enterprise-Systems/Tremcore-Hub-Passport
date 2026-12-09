@@ -432,3 +432,7 @@ Aaron asked for three changes on 1 Dec 2026. All three are enforced by the datab
 ## Server calls from inside the phone app were refused as "Not allowed" (9 Dec 2026)
 - Every `/api/...` handler checked that the request's Origin matched the website; the phone app's own address (`capacitor://localhost` on iPhone, `https://localhost` on Android) failed that check, so Read details in the app answered "Not allowed." (the CORS headers had been opened for those addresses on 2 Dec, but not this per-handler check). `originAllowed(req)` in `web/server.js` now accepts the website itself or the app's two addresses, and all twelve handlers use it. A failed read in the app is now shown in red, not green (an item note can be `{ err }`).
 - Reading after an upload was already automatic (the app reads a PDF or photo as soon as it is uploaded); it was this refusal that made it look as if nothing happened.
+
+## Read results: due date worked out, and every box can be cleared (9 Dec 2026)
+- A certificate that states the date it was done but no expiry (an EICR, a gas safety record) now gets its next due date worked out from the repeat period when it is read, exactly as if the date had been typed; before, only typing triggered that. The worked-out date is highlighted for checking like the rest.
+- Last done, Next due date, Certificate number and Issued by each have a Clear link (`data-clear`): an iPhone's date picker inside the app has no way to empty a date, so a wrong read could not be removed. Clearing drops the highlight and saves as empty.

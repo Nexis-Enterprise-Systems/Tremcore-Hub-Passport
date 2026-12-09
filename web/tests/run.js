@@ -1536,6 +1536,16 @@ const USERS = {
     await t.page.click('button[type=submit]'); await t.page.waitForSelector('text=Saved.');
     const updRead = (await calls(t.page, 'db')).filter((c) => c.table === 'compliance_items' && c.op === 'update').pop();
     check('read: saving stores the due date, certificate number and issuer', updRead.payload.due_date === '2027-02-28' && updRead.payload.certificate_number === 'PL-884213' && updRead.payload.provider === 'Acme Insurance Ltd' && (await t.page.inputValue('#f-cert')) === 'PL-884213');
+    // a certificate with the date it was done but no expiry printed on it (an EICR): the next due date is worked out from the repeat period
+    await t.page.route('**/api/read-document', (rt) => rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reading: { found: true, issue_date: '2026-01-15', expiry_date: null, certificate_number: 'EICR-77', provider: null } }) }));
+    await t.page.fill('#f-due', ''); await t.page.setInputFiles('#file', { name: 'eicr.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 eicr') }); await t.page.click('#upload'); await t.page.waitForSelector('text=filled in the details');
+    const freqNow = parseInt(await t.page.inputValue('#f-freq'), 10), dueExpected = await t.page.evaluate((n) => window.TCPassport.addMonths('2026-01-15', n), freqNow);
+    check('read: a certificate with a done date but no expiry gets its next due date worked out from the repeat period, marked for checking', freqNow > 0 && (await t.page.inputValue('#f-last')) === '2026-01-15' && (await t.page.inputValue('#f-due')) === dueExpected && (await t.page.locator('#f-due.autofilled').count()) === 1 && (await t.page.inputValue('#f-cert')) === 'EICR-77');
+    await t.page.click('[data-clear=f-due]'); await t.page.click('[data-clear=f-cert]'); await t.page.click('[data-clear=f-last]');
+    check('read: each filled box has a Clear link that empties it (an iPhone date picker cannot), and the highlight goes', (await t.page.inputValue('#f-due')) === '' && (await t.page.inputValue('#f-cert')) === '' && (await t.page.inputValue('#f-last')) === '' && (await t.page.locator('#f-due.autofilled').count()) === 0 && (await t.page.locator('[data-clear=f-prov]').count()) === 1);
+    await t.page.click('button[type=submit]'); await t.page.waitForSelector('text=Saved.');
+    const updClr = (await calls(t.page, 'db')).filter((c) => c.table === 'compliance_items' && c.op === 'update').pop();
+    check('read: saving after Clear stores the boxes as empty', updClr.payload.due_date === null && updClr.payload.last_done === null && updClr.payload.certificate_number === null);
     await t.page.fill('#f-cert', ''); await t.page.fill('#f-prov', ''); await t.page.fill('#f-due', '2027-01-01');
     await t.page.route('**/api/read-document', (rt) => rt.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Sorry, we could not read that document just now. Please type the details in.' }) }));
     await t.page.click('[data-read]'); await t.page.waitForSelector('text=could not read that document just now');

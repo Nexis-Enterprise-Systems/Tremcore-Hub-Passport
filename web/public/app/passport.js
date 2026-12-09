@@ -1067,6 +1067,9 @@
         const notes = h('textarea', { id: 'f-notes', maxlength: '2000', rows: '4' }, item.notes || '');
         const certNo = h('input', { id: 'f-cert', maxlength: '100', autocomplete: 'off', value: item.certificate_number || '' });
         const prov = h('input', { id: 'f-prov', maxlength: '160', autocomplete: 'off', value: item.provider || '' });
+        // Every filled box can be emptied with its Clear link: an iPhone's date picker has no way to clear a date inside an app.
+        const withClear = (input, label) => h('div', { class: 'clearable' }, input,
+          h('button', { class: 'linkbtn clear', type: 'button', 'data-clear': input.id, 'aria-label': 'Clear ' + label, onclick: () => { input.value = ''; input.classList.remove('autofilled'); input.dispatchEvent(new Event('input')); input.focus(); } }, 'Clear'));
         // When the last date and the repeat period are both known, suggest the next due date. It can still be changed.
         const suggest = () => { const n = parseInt(freq.value, 10); const d = addMonths(last.value, n); if (d) due.value = d; };
         last.addEventListener('input', suggest); freq.addEventListener('input', suggest);
@@ -1077,7 +1080,11 @@
           if (reading.expiry_date) { due.value = reading.expiry_date; filled = true; }
           if (reading.certificate_number) { certNo.value = reading.certificate_number; filled = true; }
           if (reading.provider) { prov.value = reading.provider; filled = true; }
-          [[last, reading.issue_date], [due, reading.expiry_date], [certNo, reading.certificate_number], [prov, reading.provider]].forEach(([el, v]) => { if (v) el.classList.add('autofilled'); });
+          // A certificate that gives the date it was done but no expiry (an EICR, a gas safety record): the next due date is worked out
+          // from the repeat period, exactly as if the person had typed the date in.
+          let dueWorkedOut = null;
+          if (reading.issue_date && !reading.expiry_date) { const d = addMonths(reading.issue_date, parseInt(freq.value, 10)); if (d) { due.value = d; dueWorkedOut = d; filled = true; } }
+          [[last, reading.issue_date], [due, reading.expiry_date || dueWorkedOut], [certNo, reading.certificate_number], [prov, reading.provider]].forEach(([el, v]) => { if (v) el.classList.add('autofilled'); });
         }
         const save = h('button', { class: 'btn', type: 'submit' }, filled ? 'Check and save' : 'Save');
         form = h('form', { novalidate: true, onsubmit: async (e) => {
@@ -1091,11 +1098,11 @@
             await reload(); viewItem(id, 'Saved.');
           });
         } },
-          h('label', { for: 'f-last' }, 'Last done'), last,
+          h('label', { for: 'f-last' }, 'Last done'), withClear(last, 'last done'),
           h('label', { for: 'f-freq' }, 'Repeat every (months)'), freq,
-          h('label', { for: 'f-due' }, 'Next due date'), due,
-          h('label', { for: 'f-cert' }, 'Certificate or policy number'), certNo,
-          h('label', { for: 'f-prov' }, 'Issued by (insurer or company)'), prov,
+          h('label', { for: 'f-due' }, 'Next due date'), withClear(due, 'next due date'),
+          h('label', { for: 'f-cert' }, 'Certificate or policy number'), withClear(certNo, 'certificate number'),
+          h('label', { for: 'f-prov' }, 'Issued by (insurer or company)'), withClear(prov, 'issued by'),
           h('p', { class: 'muted small' }, 'Leave the due date empty if you do not know it yet. It will show as "No date", never as in date.'),
           h('label', { for: 'f-notes' }, 'Notes'), notes, save);
       } else {

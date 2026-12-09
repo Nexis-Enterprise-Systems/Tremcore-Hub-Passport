@@ -804,3 +804,8 @@ body{overscroll-behavior-y:contain}
 .docbody{flex:1;min-height:0;overflow:auto;padding:10px 10px max(10px,env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
 .docimg{display:block;max-width:100%;height:auto;margin:0 auto}
 .docpage{display:block;width:100%;height:auto;margin:0 0 10px;background:#fff;border-radius:4px}
+
+/* A box with a Clear link beside it (dates cannot be emptied from an iPhone's picker inside the app) */
+.clearable{display:flex;align-items:center;gap:10px}
+.clearable input{flex:1;min-width:0}
+.clearable .linkbtn.clear{padding:4px 0;font-size:.85rem;white-space:nowrap;flex:0 0 auto}
