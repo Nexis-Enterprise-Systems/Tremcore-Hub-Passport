@@ -1786,6 +1786,11 @@ const USERS = {
       await t3.page.click('#home-account'); await t3.page.waitForSelector('[data-set=premises]'); await t3.page.click('[data-set=premises]'); await t3.page.waitForSelector('#site-add-note');
       check('add a site: an add-ons-only account is told plainly instead of seeing a button', (await t3.page.locator('#site-add-note').innerText()).includes('Add-ons-only accounts'));
       await t3.ctx.close();
+      const t4 = await newPage(appSeed, { companyExtra: { billed_by: 'google' } });
+      await login(t4.page, 'site@t'); await t4.page.waitForSelector('#view-full');
+      await t4.page.click('[data-nav=settings]'); await t4.page.waitForSelector('.setmenu'); await t4.page.click('[data-set=premises]'); await t4.page.waitForSelector('#site-add-note');
+      check('add a site: an account bought through the app is told to add it in the app, not shown the old email-Tremcore note (store_billed reason key)', (await t4.page.locator('#site-add-note').innerText()).includes('bought in the app') && (await t4.page.locator('#add-site-btn').count()) === 0);
+      await t4.ctx.close();
     }
     // a view-only user: sees tasks and emergency details but cannot change them
     t = await newPage(appSeed, { rights: { can_edit: false, can_manage: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');

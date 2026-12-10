@@ -475,7 +475,7 @@ async function handleClientPrice(req, res) {
 const ADD_SITE_REASON = { not_head_office: 'Only the head-office account can add a site.',
   managed: 'Your number of sites is managed by Tremcore directly. Please email us to add one.',
   addons_only: 'Add-ons-only accounts do not add sites here. Please email Tremcore.',
-  store: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
+  store_billed: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
   free_access: 'Your account is on free access, so there is nothing to charge. Please email Tremcore.',
   no_subscription: 'There is no active subscription to add this to. Please email Tremcore.' };
 async function handleAddSite(req, res) {
