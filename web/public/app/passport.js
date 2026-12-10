@@ -123,7 +123,7 @@
     // explanation is the same whichever side decides it.
     const ADD_SITE_REASON = { managed: 'Your number of sites is managed by Tremcore directly. Please email us to add one.',
       addons_only: 'Add-ons-only accounts do not add sites here. Please email Tremcore.',
-      store_billed: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
+      store: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
       free_access: 'Your account is on free access, so there is nothing to charge. Please email Tremcore.',
       no_subscription: 'There is no active subscription to add this to. Please email Tremcore.' };
     let storePrices = {};   // phone app: what Apple / Google charge for each add-on (tremcore_<code> -> { month: { price }, year: { price } })

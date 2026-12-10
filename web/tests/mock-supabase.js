@@ -201,7 +201,7 @@
       }
       if (name === 'my_add_site_eligibility') {
         const c = (db().companies || [])[0] || {};
-        const reason = (c.level || 1) !== 1 ? 'managed' : c.has_passport === false ? 'addons_only' : ['apple', 'google'].includes(c.billed_by) ? 'store_billed' : c.free_access ? 'free_access' : !c.stripe_subscription_id ? 'no_subscription' : null;
+        const reason = (c.level || 1) !== 1 ? 'managed' : c.has_passport === false ? 'addons_only' : ['apple', 'google'].includes(c.billed_by) ? 'store' : c.free_access ? 'free_access' : !c.stripe_subscription_id ? 'no_subscription' : null;
         if (reason) return { data: { eligible: false, reason } };
         const yr = c.billing_interval === 'annual';
         return { data: { eligible: true, sites: (db().properties || []).length, interval: yr ? 'year' : 'month', per_site_pence: yr ? 8150 : 799, subscription_id: c.stripe_subscription_id } };
