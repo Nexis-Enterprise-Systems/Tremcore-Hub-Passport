@@ -832,7 +832,7 @@ body.clive h1,body.clive h2,body.clive h3{font-family:Cinzel,Georgia,serif;font-
 .cpill{background:#ffffff0d;border:1px solid var(--cline);color:var(--cink);border-radius:999px;padding:5px 14px;font-size:.82rem}
 .clinkbtn{color:var(--cmute);text-decoration:none;font-size:.95rem;padding:4px 6px}
 .clinkbtn:hover{color:var(--cgold2)}
-.cwrap{max-width:860px;margin:0 auto;padding:20px 16px 90px;width:100%}
+.cwrap{position:relative;z-index:1;max-width:860px;margin:0 auto;padding:20px 16px 90px;width:100%}
 @media (min-width:960px){
   .cwrap{max-width:1100px;padding:24px 32px 90px}
   .cnav{flex-wrap:nowrap}
@@ -848,17 +848,46 @@ body.clive h1,body.clive h2,body.clive h3{font-family:Cinzel,Georgia,serif;font-
 .ctag{color:var(--cmute);font-size:.9rem;margin:2px 0 0}
 .chomestage{position:relative}
 .chero,.corbit{position:relative;z-index:1}
-.cstars{position:absolute;inset:-18px -16px auto -16px;height:560px;overflow:hidden;pointer-events:none;z-index:0}
-.cstars::before,.cstars::after{content:'';position:absolute;top:0;left:6px;width:2px;height:2px;background:transparent;border-radius:50%}
-.cstars::before{box-shadow:14px 38px #fff,62px 12px #fff,97px 61px #fff,133px 24px #fff,171px 77px #fff,206px 9px #fff,238px 49px #fff,19px 103px #fff,58px 141px #fff,101px 118px #fff,149px 156px #fff,188px 131px #fff,223px 169px #fff,11px 196px #fff,69px 221px #fff,112px 199px #fff,159px 238px #fff,201px 214px #fff,241px 248px #fff,27px 268px #fff,73px 292px #fff,117px 274px #fff,163px 309px #fff,206px 286px #fff,244px 321px #fff,9px 341px #fff,56px 364px #fff,103px 346px #fff,148px 381px #fff,193px 358px #fff,232px 394px #fff,18px 413px #fff,64px 437px #fff,109px 419px #fff,154px 452px #fff,198px 429px #fff;opacity:.6;animation:ctwinkle 4.5s ease-in-out infinite}
-.cstars::after{width:3px;height:3px;box-shadow:44px 58px #f3e3b4,136px 92px #f3e3b4,86px 171px #f3e3b4,199px 141px #f3e3b4,31px 231px #f3e3b4,164px 251px #f3e3b4,112px 311px #f3e3b4,219px 331px #f3e3b4,58px 391px #f3e3b4,182px 411px #f3e3b4;opacity:.5;animation:ctwinkle 6s ease-in-out .8s infinite}
-@keyframes ctwinkle{0%,100%{opacity:.25}50%{opacity:.85}}
-.cshoot{position:absolute;top:-80px;left:12%;width:2px;height:80px;background:linear-gradient(180deg,#fff,rgba(255,255,255,0));border-radius:3px;transform:rotate(215deg);opacity:0;pointer-events:none;z-index:0;animation:cshoot1 8s linear infinite}
-.cshoot.s2{left:55%;height:60px;animation-name:cshoot2;animation-duration:10.5s;animation-delay:3.1s}
-.cshoot.s3{left:82%;height:70px;animation-name:cshoot1;animation-duration:9.2s;animation-delay:5.6s}
-@keyframes cshoot1{0%{transform:translate(0,0) rotate(215deg);opacity:0}3%{opacity:1}22%{transform:translate(-260px,300px) rotate(215deg);opacity:0}100%{opacity:0}}
-@keyframes cshoot2{0%{transform:translate(0,0) rotate(200deg);opacity:0}3%{opacity:1}26%{transform:translate(-300px,280px) rotate(200deg);opacity:0}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.cstars::before,.cstars::after,.cshoot{animation:none}.cshoot{display:none}}
+/* The starfield sits once per page (shell(), not just Home), fixed to the viewport so it covers the whole
+   screen on every Clive page. Two tiled dust layers (a repeating pattern, not a hand-placed list of dots, so it
+   covers any screen size) plus a handful of brighter four-point sparkles for real "shining star" accents. */
+.cstarfield{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.8}
+.cstarfield::before,.cstarfield::after{content:'';position:absolute;inset:0;background-repeat:repeat}
+.cstarfield::before{
+  background-image:
+    radial-gradient(1.6px 1.6px at 8% 18%,#fff 55%,transparent 58%),radial-gradient(1.2px 1.2px at 34% 64%,#fff 55%,transparent 58%),
+    radial-gradient(1px 1px at 58% 12%,#fff 55%,transparent 58%),radial-gradient(1.4px 1.4px at 79% 74%,#fff 55%,transparent 58%),
+    radial-gradient(1px 1px at 92% 38%,#fff 55%,transparent 58%),radial-gradient(1.3px 1.3px at 14% 86%,#fff 55%,transparent 58%),
+    radial-gradient(1px 1px at 47% 44%,#fff 55%,transparent 58%),radial-gradient(1.2px 1.2px at 67% 92%,#fff 55%,transparent 58%);
+  background-size:260px 260px;animation:ctwinkle 4.5s ease-in-out infinite}
+.cstarfield::after{
+  background-image:
+    radial-gradient(1.6px 1.6px at 24% 28%,#f3e3b4 55%,transparent 58%),radial-gradient(1.2px 1.2px at 71% 58%,#f3e3b4 55%,transparent 58%),
+    radial-gradient(1.4px 1.4px at 44% 84%,#f3e3b4 55%,transparent 58%),radial-gradient(1px 1px at 89% 9%,#f3e3b4 55%,transparent 58%),
+    radial-gradient(1px 1px at 5% 55%,#f3e3b4 55%,transparent 58%);
+  background-size:340px 340px;opacity:.8;animation:ctwinkle 6s ease-in-out .8s infinite}
+@keyframes ctwinkle{0%,100%{opacity:.3}50%{opacity:1}}
+/* The bigger, brighter shining stars: a bright point with a crossed four-point flare (::before/::after bars),
+   scattered at fixed viewport percentages so they distribute sensibly on any screen size. */
+.cstarglow{position:fixed;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px 1px #fff;pointer-events:none;z-index:0;animation:csparkle 3.6s ease-in-out infinite}
+.cstarglow::before,.cstarglow::after{content:'';position:absolute;top:50%;left:50%;background:linear-gradient(90deg,transparent,#fffdf2,transparent)}
+.cstarglow::before{width:22px;height:1.4px;transform:translate(-50%,-50%)}
+.cstarglow::after{width:1.4px;height:22px;transform:translate(-50%,-50%)}
+.cstarglow.g1{top:12%;left:18%}
+.cstarglow.g2{top:22%;left:68%;animation-delay:.6s}
+.cstarglow.g3{top:38%;left:42%;animation-delay:1.3s}
+.cstarglow.g4{top:52%;left:85%;animation-delay:2s}
+.cstarglow.g5{top:64%;left:9%;animation-delay:.9s}
+.cstarglow.g6{top:78%;left:56%;animation-delay:1.7s}
+.cstarglow.g7{top:88%;left:30%;animation-delay:2.4s}
+.cstarglow.g8{top:8%;left:92%;animation-delay:1.1s}
+@keyframes csparkle{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1.15)}}
+.cshoot{position:fixed;top:-80px;left:12%;width:2px;height:90px;background:linear-gradient(180deg,#fff,rgba(255,255,255,0));border-radius:3px;transform:rotate(215deg);opacity:0;pointer-events:none;z-index:0;animation:cshoot1 9s linear infinite}
+.cshoot.s2{left:55%;height:70px;animation-name:cshoot2;animation-duration:12s;animation-delay:3.1s}
+.cshoot.s3{left:82%;height:80px;animation-name:cshoot1;animation-duration:10.4s;animation-delay:5.6s}
+@keyframes cshoot1{0%{transform:translate(0,0) rotate(215deg);opacity:0}3%{opacity:1}24%{transform:translate(-340px,420px) rotate(215deg);opacity:0}100%{opacity:0}}
+@keyframes cshoot2{0%{transform:translate(0,0) rotate(200deg);opacity:0}3%{opacity:1}27%{transform:translate(-380px,400px) rotate(200deg);opacity:0}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cstarfield::before,.cstarfield::after,.cstarglow,.cshoot{animation:none}.cshoot{display:none}}
 .corbit{position:relative;width:min(420px,92vw);aspect-ratio:1;margin:24px auto}
 .oring{position:absolute;inset:6%;border:1px solid #d6b25e55;border-radius:50%;animation:cspin 60s linear infinite}
 .oring.r2{inset:16%;border-color:#d6b25e2e;animation-duration:90s;animation-direction:reverse}

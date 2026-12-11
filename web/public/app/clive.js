@@ -194,6 +194,16 @@
     const next = '#/clive' + (hash ? '/' + hash : '');
     if (location.hash === next) route(); else location.hash = next;
   }
+  // The starfield behind every Clive screen: two tiled layers of small twinkling stars, a handful of bigger
+  // four-point sparkles, and three streaking shooting stars. All decorative (aria-hidden, pointer-events:none in
+  // style.css) and fixed to the viewport, so it covers the whole screen on every page, not just Home.
+  function starfield() {
+    return [
+      h('div', { class: 'cstars', 'aria-hidden': 'true' }),
+      ...['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'].map((cls) => h('i', { class: 'cstarglow ' + cls, 'aria-hidden': 'true' })),
+      h('i', { class: 'cshoot', 'aria-hidden': 'true' }), h('i', { class: 'cshoot s2', 'aria-hidden': 'true' }), h('i', { class: 'cshoot s3', 'aria-hidden': 'true' })
+    ];
+  }
   function shell(active, ...content) {
     ensureFonts();
     document.body.classList.add('clive'); document.body.classList.remove('hub');
@@ -209,7 +219,7 @@
         h('a', { href: '#/clive/money', class: active === 'money' ? 'on' : null }, 'Money'),
         h('a', { href: '#/clive/calendar', class: active === 'calendar' ? 'on' : null }, 'Calendar')),
       h('div', { class: 'cr' }, pill, h('a', { href: '#/clive/settings', class: 'clinkbtn', 'aria-label': 'Settings' }, '⚙'), h('a', { href: '#/dashboard', class: 'clinkbtn' }, '‹ Hub')));
-    ctx.root.replaceChildren(topbar, h('div', { class: 'cwrap' }, ...content));
+    ctx.root.replaceChildren(...starfield(), topbar, h('div', { class: 'cwrap' }, ...content));
   }
 
   function switchUser() {
@@ -311,10 +321,6 @@
 
     shell('home',
       h('div', { class: 'chomestage' },
-        // Decorative only (the starfield and its shooting stars): hidden from screen readers, and never
-        // intercepts a click, so it can sit behind the hero and orbit without affecting either.
-        h('div', { class: 'cstars', 'aria-hidden': 'true' }),
-        h('i', { class: 'cshoot', 'aria-hidden': 'true' }), h('i', { class: 'cshoot s2', 'aria-hidden': 'true' }), h('i', { class: 'cshoot s3', 'aria-hidden': 'true' }),
         h('section', { class: 'chero' },
           h('img', { class: 'clogo', src: '/img/logo-full.png', alt: 'Tremcore' }),
           h('p', { class: 'cslogan' }, 'The smart way to stay compliant'),
