@@ -609,7 +609,9 @@
     sections.push(notesCard(l, msg));
     sections.push(editAndRemove(l, msg));
 
-    shell('sales', msg, ...sections);
+    // Desktop only (style.css, min-width:960px): lets these cards flow into two columns instead of one long
+    // scrolling strip, since there's no reason for them to read top-to-bottom on a wide screen.
+    shell('sales', h('div', { class: 'cbizgrid' }, msg, ...sections));
   }
 
   function stageSelect(l) {

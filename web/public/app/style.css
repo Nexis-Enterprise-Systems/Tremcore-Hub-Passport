@@ -816,6 +816,10 @@ body{overscroll-behavior-y:contain}
    design (like the rest of the hub's dark chrome), so colours are painted directly rather than following the
    viewer's light/dark setting. ---------- */
 body.clive{--cbg:#07070a;--cpanel:#121015;--cpanel2:#17141b;--cline:#2b2530;--cgold:#d6b25e;--cgold2:#ecd08f;--cdim:#8c7038;--cink:#f4efe3;--cmute:#a79f8f;--cok:#7fd6a6;--cwarn:#e7b04a;--cbad:#e0705f;background:var(--cbg);color:var(--cink)}
+/* Clive leaves body.hub (it has its own look, not the rest of the hub's chrome), but that also leaves the generic
+   sign-in-page width cap (main{max-width:440px}) in charge with nothing to override it, as hub pages do just below
+   (body.hub main). Without this, Clive is stuck at a 440px-wide column on every screen, phone or desktop alike. */
+body.clive main{max-width:none;margin:0;padding:0;width:100%}
 body.clive,body.clive input,body.clive select,body.clive textarea,body.clive button{font-family:Manrope,system-ui,-apple-system,sans-serif}
 body.clive h1,body.clive h2,body.clive h3{font-family:Cinzel,Georgia,serif;font-weight:700;letter-spacing:.02em;text-wrap:balance}
 .ctop{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:10px 18px;background:#0b0a0d;border-bottom:1px solid var(--cline);flex-wrap:wrap}
@@ -829,6 +833,13 @@ body.clive h1,body.clive h2,body.clive h3{font-family:Cinzel,Georgia,serif;font-
 .clinkbtn{color:var(--cmute);text-decoration:none;font-size:.95rem;padding:4px 6px}
 .clinkbtn:hover{color:var(--cgold2)}
 .cwrap{max-width:860px;margin:0 auto;padding:20px 16px 90px;width:100%}
+@media (min-width:960px){
+  .cwrap{max-width:1100px;padding:24px 32px 90px}
+  .cnav{flex-wrap:nowrap}
+  .ctrow{grid-template-columns:minmax(160px,240px) auto auto 1fr}
+  .cbizgrid{column-count:2;column-gap:24px}
+  .cbizgrid>*{break-inside:avoid-column}
+}
 .csignin{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding-top:14vh}
 .csignin .clogo{width:min(320px,70vw)}
 .chero{text-align:center;padding:18px 0 6px}
