@@ -2,7 +2,7 @@
 
 Owner: Aaron Loveday (Tremcore Ltd). Two connected parts: the **client app** (compliance passport, `/app/`) and the **Tremcore hub** (internal management, same `/app/` for Tremcore staff). One system; the hub controls the data and permissions behind the client app. There is also a public website at `/`. Branding: black and gold, clean and corporate, works on phone, tablet and desktop.
 
-Last checked against the code: 30 Nov 2026 (migrations up to 0046, 721 web checks and 423 database checks passing).
+Last checked against the code: 11 Dec 2026 (migrations up to 0051, 840 web checks and 489 database checks passing).
 
 ## Read first
 - `docs/DECISIONS.md` — the up-to-date log of what was decided and built, newest at the bottom. **If it disagrees with an older doc, DECISIONS.md wins.** Decisions in it must not be silently changed.
