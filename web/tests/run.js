@@ -2259,7 +2259,9 @@ const USERS = {
     check('phone app: subscribing buys the band product through Google and waits for the store to confirm', (await t.page.evaluate(() => window.__store.bought.join())) === 'tremcore_passport_3:month');
     await t.ctx.close();
     t = await newPage(nativeSeed, { site: base, billed: 'google' }); await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');
-    await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('[data-set=acct]'); await t.page.click('[data-set=acct]'); await t.page.waitForSelector('#store-manage');
+    await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('[data-set=plan]'); await t.page.click('[data-set=plan]'); await t.page.waitForSelector('[data-add-addon]');
+    check('phone app: Subscription Details offers add-ons not yet bought at the store\'s own price, for the whole business, never "per site"', (await t.page.locator('[data-add-addon=staff_signin]').innerText()).includes('£5.99') && (await t.page.locator('[data-add-addon=staff_signin]').innerText()).includes('per business') && !/per site/.test(await t.page.locator('[data-add-addon=staff_signin]').innerText()));
+    await t.page.click('[data-back]'); await t.page.waitForSelector('[data-set=acct]'); await t.page.click('[data-set=acct]'); await t.page.waitForSelector('#store-manage');
     check('phone app: an account paid through Google manages or cancels it in the phone\'s subscription settings, can restore purchases, and has no Stripe cancel button', (await t.page.locator('#cancel-start').count()) === 0 && (await t.page.locator('#store-restore-acct').count()) === 1);
     await t.page.click('#store-manage'); await t.page.waitForFunction(() => window.__opened.length > 0);
     check('phone app: Manage my subscription opens the store\'s own subscription page', (await t.page.evaluate(() => window.__opened[0])).includes('play.google.com/store/account/subscriptions'));

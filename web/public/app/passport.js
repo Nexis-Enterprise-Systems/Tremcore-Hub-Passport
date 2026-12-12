@@ -1017,7 +1017,15 @@
         ...addonsOwned.map((e) => h('div', { class: 'kv', 'data-addon': e.code }, h('span', {}, e.name), h('span', {}, costOf(e)))),
         stripeOwned.length ? h('div', { class: 'kv', id: 'addons-total' }, h('span', {}, 'Add-ons total'), h('span', {}, [stripeOwned.some((e) => !isYr(e)) ? money(stripeOwned.filter((e) => !isYr(e)).reduce((a, e) => a + perMonth(e), 0)) + ' + VAT per month' : null, stripeOwned.some(isYr) && stripeOwned.some((e) => !isYr(e)) ? ' and ' : null, stripeOwned.some(isYr) ? money(stripeOwned.filter(isYr).reduce((a, e) => a + perYear(e), 0)) + ' + VAT per year' : null].filter(Boolean).join(''))) : null
       ] : [h('div', { class: 'kv' }, h('span', {}, 'Add-ons'), h('span', {}, 'None'))];
-      const addLinks = lvl === 1 && isHead ? addonsNot.map((e) => h('button', { class: 'linkbtn', type: 'button', 'data-add-addon': e.code, onclick: () => viewExtra(e.code) }, 'Add ' + e.name + ' (' + money(e.price_pence) + (e.charged_per === 'site' ? ' per site' : '') + ' + VAT per month)')) : [];
+      // In the app, add-ons are sold through Apple/Google at one flat price for the whole business, never per site.
+      const addLinks = lvl === 1 && isHead ? addonsNot.map((e) => {
+        const st = TCN().native ? storePrices['tremcore_' + e.code] : null;
+        if (TCN().native && !st) return null;   // not on sale in this store yet (or the store has not answered)
+        const price = st ? (st.month ? st.month.price : st.year.price) : money(e.price_pence);
+        const per = st ? ' per business' : (e.charged_per === 'site' ? ' per site' : '');
+        const span = st && st.year && !st.month ? ' per year' : ' per month';
+        return h('button', { class: 'linkbtn', type: 'button', 'data-add-addon': e.code, onclick: () => viewExtra(e.code) }, 'Add ' + e.name + ' (' + price + per + ' + VAT' + span + ')');
+      }).filter(Boolean) : [];
       const plan = h('div', { class: 'card' }, h('h2', {}, 'Subscription Details'),
         h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', { id: 'plan-name' }, !rights.has_passport ? 'Add-ons only' : pkg ? 'Package: ' + pkg.name : lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Managed Compliance' : 'Property & Compliance Managed')),
         h('div', { class: 'kv' }, h('span', {}, 'Sites'), h('span', {}, String(n))),
