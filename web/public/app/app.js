@@ -48,7 +48,10 @@
   function show(...nodes) {
     document.body.classList.remove('hub', 'passport', 'formwide');
     if (window.TCHub) window.TCHub.unmount();
-    root.replaceChildren(h('img', { class: 'logo', src: '/img/logo-mark.png', alt: 'Tremcore' }), ...nodes);
+    // The Home screen carries its own logo and the notification bell at the very top (.homehead); the small corner
+    // logo here is only for every other screen, or it would push Home's own header (and the bell) down the page.
+    const onHome = nodes.some((n) => n && n.classList && n.classList.contains('appshell-home'));
+    root.replaceChildren(...(onHome ? [] : [h('img', { class: 'logo', src: '/img/logo-mark.png', alt: 'Tremcore' })]), ...nodes);
     const f = root.querySelector('input'); if (f) f.focus();
   }
   // No contact button at the top of client screens (removed at Aaron's request, 27 Nov 2026).
