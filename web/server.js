@@ -167,7 +167,7 @@ function launchEmail(person, link, siteUrl) {
   const lines = ['Hello' + (first ? ' ' + first : '') + ',', '',
     'Thank you for registering your interest in the Tremcore Compliance Passport' + (person.business_name ? ' for ' + person.business_name : '') + '. It is now open.',
     '', 'Sign up here: ' + link, '',
-    'The Self-Managed plan is ' + gbp(curPrices().monthly[0]) + ' a month + VAT for your first site and ' + gbp(curPrices().monthly[1]) + ' a month + VAT for each extra site (or pay yearly and save 15%). Your account opens as soon as your payment is confirmed.',
+    'The Self-Managed plan is ' + gbp(curPrices().monthly[0]) + ' a month for your first site and ' + gbp(curPrices().monthly[1]) + ' a month for each extra site (or pay yearly and save 15%). Your account opens as soon as your payment is confirmed.',
     '', 'If you have any questions, just reply to this email. If you would rather not hear from us again, reply with the word STOP and we will take you off the list.', '',
     'Kind regards,', 'Tremcore Ltd'];
   const subject = 'The Tremcore Compliance Passport is now open';
@@ -991,9 +991,9 @@ function offerEmail(row, link, siteUrl) {
     '',
     'Thank you for your interest in the Tremcore Compliance Passport. As promised, here is your introductory offer for the Self-Managed plan:',
     '',
-    '- First site: ' + now + ' a month + VAT for your first ' + mo + ' months (normally ' + full + ' a month + VAT).',
-    '- Each additional site: ' + extra + ' a month + VAT, the normal price.',
-    '- After ' + mo + ' months the first site moves to the normal ' + full + ' a month + VAT. Additional sites stay at ' + extra + '.',
+    '- First site: ' + now + ' a month for your first ' + mo + ' months (normally ' + full + ' a month).',
+    '- Each additional site: ' + extra + ' a month, the normal price.',
+    '- After ' + mo + ' months the first site moves to the normal ' + full + ' a month. Additional sites stay at ' + extra + '.',
     '',
     'To take the offer, sign up using this link. Your code is already filled in: ' + link,
     'Your code: ' + row.code + ' (use it by ' + until + '; it can be used once).',

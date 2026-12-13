@@ -296,7 +296,7 @@
       });
     } }, 'Save this client’s prices');
     return h('section', { class: 'card', id: 'client-prices' }, h('h2', {}, 'Prices for this client'),
-      h('p', { class: 'hint' }, 'Leave a box empty to use the standard price (shown in grey). Prices are before VAT. A change applies from their next invoice and also updates their Stripe subscription.'),
+      h('p', { class: 'hint' }, 'Leave a box empty to use the standard price (shown in grey). These are the full prices: Tremcore is not VAT registered, so no VAT is added. A change applies from their next invoice and also updates their Stripe subscription.'),
       h('div', { class: 'grid2' }, field('cp-mf', 'Monthly: first site, £', f.mf), field('cp-me', 'Monthly: each extra site, £', f.me)),
       h('div', { class: 'grid2' }, field('cp-af', 'Yearly: first site, £', f.af), field('cp-ae', 'Yearly: each extra site, £', f.ae)),
       h('h3', {}, 'Add-ons (a month)'),
@@ -534,7 +534,7 @@
     } }, 'Create flyer code');
     chrome('offers', h('h1', {}, 'Offers'),
       h('section', { class: 'card', id: 'flyer-card' }, h('h2', {}, 'Flyer code (always on)'),
-        h('p', { class: 'hint' }, 'A code that never runs out and can be used by any number of new sign-ups, for printing on flyers. It only works for a new sign-up, never on an account that is already paying, and you can switch it off at any time. Prices are per month + VAT for the first site, for the first 12 months.'),
+        h('p', { class: 'hint' }, 'A code that never runs out and can be used by any number of new sign-ups, for printing on flyers. It only works for a new sign-up, never on an account that is already paying, and you can switch it off at any time. Prices are per month for the first site, for the first 12 months.'),
         h('div', { class: 'grid2' }, field('fl-code', 'Code (leave blank to make one)', fcode), field('fl-price', 'First site price a month (£)', fprice)),
         field('fl-name', 'Label (for your own reference)', fname),
         h('div', { class: 'actions' }, fcreate), fout),
@@ -629,7 +629,7 @@
         h('section', { class: 'card' }, h('h2', {}, 'New managed offer code'),
           h('p', { class: 'hint' }, 'The client signs up with the link (monthly billing) and pays through Stripe at the price per site you set here, for all their sites. When the payment clears their account becomes Managed Compliance (view-only for them) with every add-on open. You can set a different price on each code.'),
           h('div', { class: 'grid2' }, field('mc-name', 'Client\u2019s name (optional)', name), field('mc-email', 'Client\u2019s email', email)),
-          h('div', { class: 'grid2' }, field('mc-price', 'Price per site a month, \u00a3 (before VAT)', price), h('div', { class: 'f' }, h('label', {}, 'Code is valid for'), days)),
+          h('div', { class: 'grid2' }, field('mc-price', 'Price per site a month, \u00a3', price), h('div', { class: 'f' }, h('label', {}, 'Code is valid for'), days)),
           h('div', { class: 'actions' }, make), out),
         h('section', { class: 'card' }, h('h2', {}, 'Make an existing client managed'),
           h('p', { class: 'hint' }, 'Moves a client you already have onto Tremcore Managed: Level 2, every add-on open, valued at the price per site below. This does not change what Stripe charges them: update their subscription in Stripe to match.'),
@@ -661,7 +661,7 @@
         h('section', { class: 'card' }, h('h2', {}, 'New landlord sub-hub'),
           h('p', { class: 'hint' }, 'For a landlord with many tenants. It is free to the landlord and is not advertised anywhere. The price per site is fixed here and the landlord cannot change it: it is the price a tenant pays Tremcore when the tenant is paying. The landlord then chooses their own core checks and invites tenants.'),
           h('div', { class: 'grid2' }, field('ld-name', 'Landlord company', name), field('ld-contact', 'Contact name (optional)', cname)),
-          h('div', { class: 'grid2' }, field('ld-email', 'Landlord\u2019s email', email), field('ld-price', 'Fixed price per site a month, \u00a3 (before VAT)', price)),
+          h('div', { class: 'grid2' }, field('ld-email', 'Landlord\u2019s email', email), field('ld-price', 'Fixed price per site a month, \u00a3', price)),
           h('div', { class: 'actions' }, make), out),
         h('h2', {}, 'Landlords'),
         h('div', { class: 'tablewrap' }, h('table', { id: 'landlord-table' }, h('thead', {}, h('tr', {}, ['Landlord', 'Contact', 'Price per site', 'Sites', 'Add a login'].map((x) => h('th', {}, x)))),
@@ -846,7 +846,7 @@
         const bytes = window.TCPdf.build({ title: title, subtitle: 'Tremcore Management Hub - ' + dstr, footer: 'Tremcore Management Hub',
           blocks: [{ p: 'Green lines show the figure going up from the period before, red lines show it going down.' }, { gap: 6 }, { chart: { labels, values: vals, tips: vals.map(fmt), axis: (v) => fmt(Math.round(v)) } }, { gap: 4 },
             { h: 'Figures' }, { table: { cols: [{ t: 'Period', w: 200 }, { t: title, w: 160 }, { t: 'Change', w: 135 }], rows: rows.map((r, i) => [r.label, fmt(vals[i]), i === 0 ? '-' : { t: (vals[i] > vals[i - 1] ? 'Up ' : vals[i] < vals[i - 1] ? 'Down ' : 'No change ') + (vals[i] === vals[i - 1] ? '' : fmt(Math.abs(vals[i] - vals[i - 1]))), c: vals[i] > vals[i - 1] ? 'green' : vals[i] < vals[i - 1] ? 'red' : 'grey' }]) } },
-            { small: 'Figures are worked out from the values recorded in the hub, before VAT.' }] });
+            { small: 'Figures are worked out from the values recorded in the hub.' }] });
         const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
         const a = h('a', { href: url, download: 'tremcore-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + new Date().toISOString().slice(0, 10) + '.pdf' });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -875,7 +875,7 @@
       h('div', { class: 'tablewrap' }, h('table', { id: 'report-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Period'), chartTh('Registered interest', () => repRows, (r) => r.reg, false, 'reg'), chartTh('Signed up', () => repRows, (r) => r.signed, false, 'signed'), chartTh('Current subscribers', () => repRows, (r) => r.subs, false, 'subscribers'), chartTh('New monthly revenue', () => repRows, (r) => r.added, true, 'monthly'), chartTh('New yearly value', () => repRows, (r) => r.added * 12, true, 'yearly'))), reportBody)),
       h('p', { class: 'hint' }, 'Tap any column heading to see it as a line chart.'),
       h('p', { class: 'hint' }, 'Current subscribers counts clients who are subscribed today, by the period they joined, so the latest figure is today\u2019s real number. Earlier periods do not include people who have since cancelled.'),
-      h('p', { class: 'hint' }, 'New revenue is the monthly value of clients who joined in that period, before VAT. It is worked out from the values recorded here, not from individual Stripe payments.'));
+      h('p', { class: 'hint' }, 'New revenue is the monthly value of clients who joined in that period. It is worked out from the values recorded here, not from individual Stripe payments.'));
     chrome('revenue', h('h1', {}, 'Revenue & growth'),
       h('div', { class: 'tiles' },
         tile('Monthly recurring revenue', money(mrr)), tile('Yearly run rate', money(mrr * 12)),
@@ -883,7 +883,7 @@
         tile('Free accounts', String(freeN)), tile('On trial', String(count('trial'))), tile('Past due', String(count('past_due'))),
         tile('Cancelled', String(count('cancelled'))), tile('Trial to paying', conv)),
       noValue ? h('div', { class: 'msg' }, noValue + ' active client' + (noValue === 1 ? ' has' : 's have') + ' no monthly value set, so the figures above are low. Set them on the Subscriptions page.') : null,
-      h('p', { class: 'hint' }, 'Based on the subscriptions and monthly values you record by hand. When Stripe is connected these will fill in automatically. Figures exclude VAT.'),
+      h('p', { class: 'hint' }, 'Based on the subscriptions and monthly values you record by hand. When Stripe is connected these will fill in automatically. No VAT is added to these figures.'),
       report,
       h('div', { class: 'grid2' },
         h('div', { class: 'card' }, h('h2', {}, 'Revenue by package'), h('div', { class: 'tablewrap' }, h('table', {},
@@ -1071,10 +1071,10 @@
     } }, 'Save prices');
     chrome('prices', h('h1', {}, 'Prices'),
       h('section', { class: 'card' }, h('h2', {}, 'Level 1: Self-Managed'),
-        h('p', { class: 'hint' }, 'The standard price for new sign-ups, before VAT. The payment page, sign-up emails and the prices shown on the website and in the app all use these. Clients who already subscribe keep what they pay now unless you change their own price.'),
+        h('p', { class: 'hint' }, 'The standard price for new sign-ups. The payment page, sign-up emails and the prices shown on the website and in the app all use these. Clients who already subscribe keep what they pay now unless you change their own price.'),
         h('div', { class: 'grid2' }, field('pr-mf', 'Monthly: first site, \u00a3', f.mf), field('pr-me', 'Monthly: each extra site, \u00a3', f.me)),
         h('div', { class: 'grid2' }, field('pr-af', 'Yearly: first site, \u00a3', f.af), field('pr-ae', 'Yearly: each extra site, \u00a3', f.ae))),
-      h('section', { class: 'card' }, h('h2', {}, 'Add-ons (a month, before VAT)'),
+      h('section', { class: 'card' }, h('h2', {}, 'Add-ons (a month)'),
         h('div', { class: 'grid2' }, ...ex.map((x) => field('pr-x-' + x.e.code, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : ' (per business)') + ', \u00a3', x.input)))),
       h('div', { class: 'actions' }, save), out);
     if (flash && flash.saved) { const o = document.getElementById('prices-out'); if (o) note(o, 'ok', 'Saved. New prices are live for sign-ups and payment pages within a minute.'); }
@@ -1101,7 +1101,7 @@
     };
     const xBoxes = extras.map((e) => ({ e, box: h('input', { type: 'checkbox', id: 'pk-x-' + e.code, checked: cur && (cur.extras || []).includes(e.code) ? true : null }) }));
     const yearlyNote = h('p', { class: 'hint', id: 'pk-yearly' });
-    const showYearly = () => { const a = toP(f.first.value), b = toP(f.extra.value); yearlyNote.textContent = a != null ? 'Yearly (15% off): ' + money(yearly(a)) + ' first site' + (b ? ', ' + money(yearly(b)) + ' each extra site' : '') + ', before VAT.' : ''; };
+    const showYearly = () => { const a = toP(f.first.value), b = toP(f.extra.value); yearlyNote.textContent = a != null ? 'Yearly (15% off): ' + money(yearly(a)) + ' first site' + (b ? ', ' + money(yearly(b)) + ' each extra site' : '') + '.' : ''; };
     f.first.addEventListener('input', showYearly); f.extra.addEventListener('input', showYearly); showYearly();
     const slug = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
     const save = h('button', { class: 'btn', type: 'button', id: 'pk-save', onclick: async () => {
@@ -1134,7 +1134,7 @@
         } }, 'Delete')));
     chrome('packages', h('h1', {}, 'Packages'),
       h('section', { class: 'card' }, h('h2', {}, 'Packages on offer'),
-        h('p', { class: 'hint' }, 'A package is a bundle with its own price, before VAT: the Compliance Passport and/or add-ons. Packages are not listed on the website: a customer gets one through the sign-up link you copy here and email to them. The add-ons in a package open at no extra charge when it is paid. Prices are a month for the first site and for each extra site; yearly is 15% off.'),
+        h('p', { class: 'hint' }, 'A package is a bundle with its own price: the Compliance Passport and/or add-ons. Packages are not listed on the website: a customer gets one through the sign-up link you copy here and email to them. The add-ons in a package open at no extra charge when it is paid. Prices are a month for the first site and for each extra site; yearly is 15% off.'),
         rows.length ? h('div', { class: 'tablewrap' }, h('table', { id: 'pk-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Package'), h('th', {}, 'Includes'), h('th', {}, 'Monthly'), h('th', {}, 'Yearly'), h('th', {}, 'Status'), h('th', {}, ''))), h('tbody', {}, ...rows.map(row)))) : h('p', { class: 'muted', id: 'pk-none' }, 'No packages yet.')),
       h('section', { class: 'card', id: 'pk-form' }, h('h2', {}, cur ? 'Edit package: ' + cur.name : 'Add a package'),
         field('pk-name', 'Name', f.name), field('pk-code', 'Code (used in records and links)', f.code, cur ? 'The code cannot change once made.' : null), field('pk-desc', 'Short description (shown at sign-up)', f.desc),

@@ -41,7 +41,7 @@
     { g: 'Compliance', q: 'How do I add or remove a check of my own?', a: 'On the Compliance screen tap Add a check for anything your premises need. To remove one, open it and tap Remove this check. Its documents are removed with it, and you are asked to confirm first.' },
     { g: 'Tasks', q: 'How do I add a new task?', a: 'Go to My Tasks and tap Add New Task. Give it a title, choose the site, add a due date and notes. If it should come back regularly, fill in Repeat every (months). You can have up to 10 repeating tasks.' },
     { g: 'Tasks', q: 'How do I complete or delete a task?', a: 'Open My Tasks and tap the task. You can mark it complete or remove it. Completed tasks stay in the list so you can see what was done.' },
-    { g: 'Add-ons', q: 'How do I unlock an add-on?', a: 'On the Home screen tap Buy Now on the add-on, choose to pay monthly or a year upfront (15% off), and pay on the secure Stripe page. Only the head-office user can add an add-on. Toolbox Talks is £2.99 and Staff Clock In / Out is £5.99 per site per month, and Poster Generator is £4.99 a month for the whole account. All prices are plus VAT.' },
+    { g: 'Add-ons', q: 'How do I unlock an add-on?', a: 'On the Home screen tap Buy Now on the add-on, choose to pay monthly or a year upfront (15% off), and pay on the secure Stripe page. Only the head-office user can add an add-on. Toolbox Talks is £2.99 and Staff Clock In / Out is £5.99 per site per month, and Poster Generator is £4.99 a month for the whole account.' },
     { g: 'Add-ons', q: 'Can I try an add-on before I buy it?', a: 'Tap any add-on card on Home to see what is included and the price. Nothing is charged until you pay on the Stripe page.' },
     { g: 'Add-ons', q: 'How long is the contract?', a: 'Add-ons are on a 12-month rolling contract. It renews for a further 12 months unless you request cancellation at least 30 days before the renewal date. You can pay monthly, or pay for 12 months upfront and save 15%.' },
     { g: 'Add-ons', q: 'How do I cancel an add-on?', a: 'Email Tremcore at info@tremcore.co.uk at least 30 days before your renewal date, saying which add-on you want to cancel. Otherwise it renews for a further 12 months.' },
@@ -207,7 +207,7 @@
     const extraOf = (code) => extras.find((e) => e.code === code) || EXTRA_DEFAULT.find((e) => e.code === code);
     // Paying a year upfront is 15% off twelve months, to the nearest 10p (the database works it out the same way and is what Stripe is charged).
     const yearlyPence = (e) => e.yearly_pence || Math.round(e.price_pence * 12 * 0.85 / 10) * 10;
-    const priceText = (e) => money(e.price_pence) + ' + VAT ' + (e.charged_per === 'site' ? 'per site, ' : '') + 'per month';
+    const priceText = (e) => money(e.price_pence) + ' ' + (e.charged_per === 'site' ? 'per site, ' : '') + 'per month';
     const legendLines = (c) => h('div', { class: 'lglist' },
       h('div', { class: 'lg' }, h('i', { class: 'dot green' }), c.green + ' compliant'),
       h('div', { class: 'lg' }, h('i', { class: 'dot amber' }), c.amber + ' due soon'),
@@ -238,9 +238,9 @@
         h('span', { class: 'aoc-btn' }, o.owned ? 'Active \u2013 open' : o.soon ? 'Coming soon' : [icon('lock'), 'Buy Now']));
       const live = (code, ik, blurb) => { const e = extraOf(code); if (e.owned) return null; const st = inApp ? storeOf(code) : null;
         if (inApp && !st) return null;   // not on sale in this store (or the store has not answered): nothing to show
-        return aoc({ code, icon: ik, name: e.name, blurb, price: st ? (st.month ? st.month.price : st.year.price) : money(e.price_pence), yearly: st ? (st.year ? st.year.price : null) : money(yearlyPence(e)), sub: st ? 'per business' : (e.charged_per === 'site' ? 'per site \u00b7 ' : '') + '+ VAT', owned: !!e.owned, go: () => viewExtra(code) }); };
+        return aoc({ code, icon: ik, name: e.name, blurb, price: st ? (st.month ? st.month.price : st.year.price) : money(e.price_pence), yearly: st ? (st.year ? st.year.price : null) : money(yearlyPence(e)), sub: st ? 'per business' : (e.charged_per === 'site' ? 'per site' : ''), owned: !!e.owned, go: () => viewExtra(code) }); };
       const promos = isL1 ? [live('toolbox_talks', 'chat', '30 talks, bespoke talks \u00a31.99 each'), live('staff_signin', 'clock', 'QR clock-in and attendance log'), live('posters', 'poster', '17 templates for print & social')].filter(Boolean) : [];
-      const soons = isL1 && !inApp ? SOON.map((x) => aoc({ code: x.code, icon: x.icon, name: x.name, blurb: x.short, price: money(x.price_pence), sub: '+ VAT', soon: true, go: () => viewSoon(x.code) })) : [];
+      const soons = isL1 && !inApp ? SOON.map((x) => aoc({ code: x.code, icon: x.icon, name: x.name, blurb: x.short, price: money(x.price_pence), sub: '', soon: true, go: () => viewSoon(x.code) })) : [];
       // The all-in-one offer under the add-on cards: it pulses to draw the eye. Hidden once the business already has every add-on that can be bought today.
       const bundleCard = () => !isL1 || inApp || !promos.length ? null : h('button', { class: 'bundle', type: 'button', 'data-bundle': 'all', onclick: () => viewBundle() },
         h('span', { class: 'aoc-ic', 'aria-hidden': 'true' }, icon('apps'), h('span', { class: 'aoc-lock' }, icon('lock'))),
@@ -669,7 +669,7 @@
       page('form', h('div', { class: 'card form', 'data-bundle-page': 'all' }, backTo('Back to home'), h('h1', {}, 'Unlock all 4 add-ons'),
         h('p', {}, 'Toolbox Talks, Staff Clock In / Out, Reviews and Poster Generator together on one subscription.'),
         h('ul', { class: 'ticks' }, ...names.map((n) => h('li', {}, n))),
-        h('p', { class: 'big goldbox' }, money(BUNDLE.price_pence) + ' + VAT per month'),
+        h('p', { class: 'big goldbox' }, money(BUNDLE.price_pence) + ' per month'),
         h('p', { class: 'muted' }, 'That saves ' + money(BUNDLE.save_pence) + ' a month compared with buying the four separately (prices for one site).'),
         h('div', { class: 'msg ok', role: 'status', id: 'bundle-note' }, 'Coming soon. The bundle opens as soon as Reviews is ready. Until then you can add Toolbox Talks, Staff Clock In / Out and Poster Generator on their own from Home.'),
         h('button', { class: 'btn ghost', type: 'button', id: 'bundle-back', onclick: () => viewHome() }, 'Back to add-ons')));
@@ -679,7 +679,7 @@
       tab = 'home';
       page('form', h('div', { class: 'card form', 'data-soon-page': code }, backTo('Back to home'), h('h1', {}, x.name), h('p', {}, x.intro),
         h('ul', { class: 'ticks' }, ...x.feats.map((f) => h('li', {}, f))),
-        h('p', { class: 'big goldbox' }, money(x.price_pence) + ' + VAT per month'),
+        h('p', { class: 'big goldbox' }, money(x.price_pence) + ' per month'),
         h('div', { class: 'msg ok', role: 'status', id: 'soon-note' }, 'Coming soon. ' + x.name + ' is not ready to add yet. We will let you know when it is.')));
     }
     // Poster Generator: a self-contained tool kept on our server. It opens in a locked-down frame that cannot reach the app's sign-in; the saved poster settings
@@ -728,10 +728,10 @@
         e.owned && state !== 'confirming'
           ? h('div', { class: 'msg ok', role: 'status' }, 'This add-on is active on your account.')
           : state === 'confirming' ? null : [h('p', { class: 'big goldbox' }, TCN().native && storePrices['tremcore_' + code] ? ((storePrices['tremcore_' + code].month || storePrices['tremcore_' + code].year).price + (storePrices['tremcore_' + code].month ? ' per month' : ' per year') + ', for your whole business') : priceText(e)),
-            e.charged_per === 'site' && !TCN().native ? h('p', { class: 'muted' }, 'This is charged for each site. You have ' + sites + (sites === 1 ? ' site' : ' sites') + ': ' + sites + ' × ' + money(e.price_pence) + ' = ' + money(total) + ' + VAT per month, or ' + money(yearlyPence(e) * qty) + ' + VAT for 12 months paid upfront.') : null,
+            e.charged_per === 'site' && !TCN().native ? h('p', { class: 'muted' }, 'This is charged for each site. You have ' + sites + (sites === 1 ? ' site' : ' sites') + ': ' + sites + ' × ' + money(e.price_pence) + ' = ' + money(total) + ' per month, or ' + money(yearlyPence(e) * qty) + ' for 12 months paid upfront.') : null,
             isHead && ((company && company.level) || 1) === 1 && !TCN().native ? h('fieldset', { class: 'payway', id: 'extra-way' }, h('legend', {}, 'How would you like to pay?'),
-              h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'extra-way', value: 'year', checked: true }), h('span', {}, h('strong', {}, 'Yearly upfront'), ' ' + money(yearlyPence(e) * qty) + ' + VAT a year \u00b7 save 15%')),
-              h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'extra-way', value: 'month' }), h('span', {}, h('strong', {}, 'Monthly'), ' ' + money(total) + ' + VAT a month'))) : null,
+              h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'extra-way', value: 'year', checked: true }), h('span', {}, h('strong', {}, 'Yearly upfront'), ' ' + money(yearlyPence(e) * qty) + ' a year \u00b7 save 15%')),
+              h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'extra-way', value: 'month' }), h('span', {}, h('strong', {}, 'Monthly'), ' ' + money(total) + ' a month'))) : null,
             TCN().native && ((company && company.level) || 1) === 1 ? storeBuyBlock(code, box)
             : isHead && ((company && company.level) || 1) === 1
               ? [h('button', { class: 'btn', id: 'extra-add', type: 'button', onclick: (ev) => { const w = document.querySelector('input[name=extra-way]:checked'); startExtraPayment(code, ev.target, box, w && w.value); } }, 'Add ' + e.name + ' · pay now'),
@@ -980,7 +980,7 @@
         const asName = F2.tidyBox(h('input', { id: 'as-name', maxlength: '120', placeholder: 'Site name', 'aria-label': 'New site name' }));
         const asAddr = F2.tidyBox(h('input', { id: 'as-addr', maxlength: '300', placeholder: 'Address (optional)', 'aria-label': 'New site address' }));
         const asPc = F2.tidyBox(h('input', { id: 'as-pc', maxlength: '12', placeholder: 'Postcode', 'aria-label': 'New site postcode' }), 'postcode');
-        const perSite = money(addSiteElig.per_site_pence) + ' + VAT ' + (addSiteElig.interval === 'year' ? 'a year' : 'a month');
+        const perSite = money(addSiteElig.per_site_pence) + ' ' + (addSiteElig.interval === 'year' ? 'a year' : 'a month');
         const asBtn = h('button', { class: 'btn small', id: 'add-site-btn', type: 'button', onclick: (ev) => ctx.busy(ev.target, async () => {
           const name = F2.cap(asName.value.trim());
           if (!name) return ctx.message(addSiteMsg, 'err', 'Enter the site name.');
@@ -999,7 +999,7 @@
           h('p', { class: 'muted small' }, 'Each extra site is ' + perSite + '.'));
       } else {
         const reason = isHead && (company && company.level) === 1 && addSiteElig && !addSiteElig.eligible ? ADD_SITE_REASON[addSiteElig.reason] : null;
-        addSiteBlock = h('p', { class: 'muted small', id: 'site-add-note' }, reason || ['To add another site, ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20a%20site' }, 'email Tremcore'), '. Each site is ' + money(TCP().monthly[1]) + ' + VAT per month.']);
+        addSiteBlock = h('p', { class: 'muted small', id: 'site-add-note' }, reason || ['To add another site, ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20a%20site' }, 'email Tremcore'), '. Each site is ' + money(TCP().monthly[1]) + ' per month.']);
       }
       const premises = h('div', { class: 'card' }, h('h2', {}, 'Manage Premises'), ...props.map(siteRow), addSiteBlock);
       const lvl = (company && company.level) || (ctx.req && ctx.req.level) || 1;
@@ -1012,10 +1012,10 @@
       const isYr = (e) => e.billing_interval === 'year';
       const viaStore = (e) => e.source === 'apple' || e.source === 'google';
       const stripeOwned = addonsOwned.filter((e) => !viaStore(e));
-      const costOf = (e) => viaStore(e) ? ('paid through ' + (e.source === 'apple' ? 'Apple' : 'Google') + ', ' + (isYr(e) ? 'yearly' : 'monthly')) : (e.charged_per === 'site' ? Math.max(n, 1) + (n === 1 ? ' site \u00d7 ' : ' sites \u00d7 ') + money(isYr(e) ? yearlyPence(e) : e.price_pence) + ' = ' : '') + (isYr(e) ? money(perYear(e)) + ' + VAT per year (paid upfront)' : money(perMonth(e)) + ' + VAT per month');
+      const costOf = (e) => viaStore(e) ? ('paid through ' + (e.source === 'apple' ? 'Apple' : 'Google') + ', ' + (isYr(e) ? 'yearly' : 'monthly')) : (e.charged_per === 'site' ? Math.max(n, 1) + (n === 1 ? ' site \u00d7 ' : ' sites \u00d7 ') + money(isYr(e) ? yearlyPence(e) : e.price_pence) + ' = ' : '') + (isYr(e) ? money(perYear(e)) + ' per year (paid upfront)' : money(perMonth(e)) + ' per month');
       const addonRows = addonsOwned.length ? [
         ...addonsOwned.map((e) => h('div', { class: 'kv', 'data-addon': e.code }, h('span', {}, e.name), h('span', {}, costOf(e)))),
-        stripeOwned.length ? h('div', { class: 'kv', id: 'addons-total' }, h('span', {}, 'Add-ons total'), h('span', {}, [stripeOwned.some((e) => !isYr(e)) ? money(stripeOwned.filter((e) => !isYr(e)).reduce((a, e) => a + perMonth(e), 0)) + ' + VAT per month' : null, stripeOwned.some(isYr) && stripeOwned.some((e) => !isYr(e)) ? ' and ' : null, stripeOwned.some(isYr) ? money(stripeOwned.filter(isYr).reduce((a, e) => a + perYear(e), 0)) + ' + VAT per year' : null].filter(Boolean).join(''))) : null
+        stripeOwned.length ? h('div', { class: 'kv', id: 'addons-total' }, h('span', {}, 'Add-ons total'), h('span', {}, [stripeOwned.some((e) => !isYr(e)) ? money(stripeOwned.filter((e) => !isYr(e)).reduce((a, e) => a + perMonth(e), 0)) + ' per month' : null, stripeOwned.some(isYr) && stripeOwned.some((e) => !isYr(e)) ? ' and ' : null, stripeOwned.some(isYr) ? money(stripeOwned.filter(isYr).reduce((a, e) => a + perYear(e), 0)) + ' per year' : null].filter(Boolean).join(''))) : null
       ] : [h('div', { class: 'kv' }, h('span', {}, 'Add-ons'), h('span', {}, 'None'))];
       // In the app, add-ons are sold through Apple/Google at one flat price for the whole business, never per site.
       const addLinks = lvl === 1 && isHead ? addonsNot.map((e) => {
@@ -1024,16 +1024,16 @@
         const price = st ? (st.month ? st.month.price : st.year.price) : money(e.price_pence);
         const per = st ? ' per business' : (e.charged_per === 'site' ? ' per site' : '');
         const span = st && st.year && !st.month ? ' per year' : ' per month';
-        return h('button', { class: 'linkbtn', type: 'button', 'data-add-addon': e.code, onclick: () => viewExtra(e.code) }, 'Add ' + e.name + ' (' + price + per + ' + VAT' + span + ')');
+        return h('button', { class: 'linkbtn', type: 'button', 'data-add-addon': e.code, onclick: () => viewExtra(e.code) }, 'Add ' + e.name + ' (' + price + per + span + ')');
       }).filter(Boolean) : [];
       const plan = h('div', { class: 'card' }, h('h2', {}, 'Subscription Details'),
         h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', { id: 'plan-name' }, !rights.has_passport ? 'Add-ons only' : pkg ? 'Package: ' + pkg.name : lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Managed Compliance' : 'Property & Compliance Managed')),
         h('div', { class: 'kv' }, h('span', {}, 'Sites'), h('span', {}, String(n))),
-        pkg ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, yearly ? money(yearlyPence({ price_pence: pkg.monthly_first_pence }) + yearlyPence({ price_pence: pkg.monthly_extra_pence }) * Math.max(n - 1, 0)) + ' + VAT per year' : money(pkg.monthly_first_pence + pkg.monthly_extra_pence * Math.max(n - 1, 0)) + ' + VAT per month')) :
-        lvl === 1 && rights.has_passport ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(TCP().annual[0] + TCP().annual[1] * Math.max(n - 1, 0)) + ' + VAT per year' : money(TCP().monthly[0] + TCP().monthly[1] * Math.max(n - 1, 0)) + ' + VAT per month')) : null,
+        pkg ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, yearly ? money(yearlyPence({ price_pence: pkg.monthly_first_pence }) + yearlyPence({ price_pence: pkg.monthly_extra_pence }) * Math.max(n - 1, 0)) + ' per year' : money(pkg.monthly_first_pence + pkg.monthly_extra_pence * Math.max(n - 1, 0)) + ' per month')) :
+        lvl === 1 && rights.has_passport ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(TCP().annual[0] + TCP().annual[1] * Math.max(n - 1, 0)) + ' per year' : money(TCP().monthly[0] + TCP().monthly[1] * Math.max(n - 1, 0)) + ' per month')) : null,
         // The introductory offer, while it lasts: the first site is cheaper until the end date, then the normal price carries on by itself.
         lvl === 1 && !yearly && company && company.offer_ends_at && new Date(company.offer_ends_at) > new Date()
-          ? h('div', { class: 'kv', id: 'offer-line' }, h('span', {}, 'Introductory offer'), h('span', {}, 'First site ' + money(799) + ' + VAT per month until ' + fmtDate(company.offer_ends_at.slice(0, 10)) + ', then ' + money(TCP().monthly[0]) + ' + VAT per month')) : null,
+          ? h('div', { class: 'kv', id: 'offer-line' }, h('span', {}, 'Introductory offer'), h('span', {}, 'First site ' + money(799) + ' per month until ' + fmtDate(company.offer_ends_at.slice(0, 10)) + ', then ' + money(TCP().monthly[0]) + ' per month')) : null,
         ...addonRows,
         h('div', { class: 'kv' }, h('span', {}, 'Status'), h('span', {}, company && company.subscription ? String(company.subscription).replace(/^./, (x) => x.toUpperCase()) : '–')),
         ...addLinks);
