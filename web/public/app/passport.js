@@ -601,9 +601,9 @@
       const e0 = (er && er.data) || null, contacts = (cr && cr.data) || [];
       const can = rights.can_edit;
       const box = h('div', {});
-      const F = [['assembly_point', 'Assembly Point', 'e-assembly'], ['gas_shutoff', 'Gas Company Phone Number', 'e-gas'], ['water_shutoff', 'Water Board Phone Number', 'e-water'], ['electric_shutoff', 'Electric Board Phone Number', 'e-electric']];
+      const F = [['assembly_point', 'Assembly Point', 'e-assembly'], ['gas_shutoff', 'Gas Shut-off Location', 'e-gas'], ['water_shutoff', 'Water Shut-off Location', 'e-water'], ['electric_shutoff', 'Electric Shut-off Location', 'e-electric']];
       const inputs = {};
-      F.forEach(([k, , id]) => { inputs[k] = h('input', Object.assign({ id, maxlength: '300', value: (e0 && e0[k]) || '', autocomplete: 'off' }, k === 'assembly_point' ? {} : { type: 'tel', inputmode: 'tel' })); });
+      F.forEach(([k, , id]) => { inputs[k] = h('input', { id, maxlength: '300', value: (e0 && e0[k]) || '', autocomplete: 'off' }); });
       const notes = h('textarea', { id: 'e-notes', rows: '3', maxlength: '2000' }, (e0 && e0.notes) || '');
       const saveBtn = h('button', { class: 'btn', id: 'e-save', type: 'button', onclick: async (ev) => ctx.busy(ev.target, async () => {
         const v = { assembly_point: inputs.assembly_point.value.trim(), gas_shutoff: inputs.gas_shutoff.value.trim(), water_shutoff: inputs.water_shutoff.value.trim(), electric_shutoff: inputs.electric_shutoff.value.trim(), notes: notes.value.trim() };
