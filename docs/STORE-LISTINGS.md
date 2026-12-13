@@ -11,7 +11,7 @@ Status key: **READY** = paste in as-is. **CHECK** = ready, but needs a quick loo
 | `store-assets/apple/app-icon-1024.png` | App Store Connect 1024×1024 app icon | READY — already the right size, RGB, no transparency |
 | `store-assets/google/hi-res-icon-512.png` | Play Console 512×512 hi-res icon | READY |
 | `store-assets/google/feature-graphic-1024x500.png` | Play Console feature graphic | READY — built fresh just now from the real brand colours, fonts and traffic-light styling used in the actual app, not a generic template |
-| Phone screenshots (both stores) | — | **BLOCKED** — see "Screenshots" below |
+| Phone screenshots (both stores) | `store-assets/apple/screenshots/`, `store-assets/google/screenshots/` | READY — see "Screenshots" below |
 
 ## App name
 
@@ -112,10 +112,22 @@ Suggested note to paste into Apple's "App Review Information" notes and Google's
 
 **Demo account password: BLOCKED.** I don't have (and shouldn't set) this account's password myself — that's a credential action I'm not able to do without you. Could you either tell me the password if you already have it, or reset it yourself (Supabase dashboard → Authentication → this user → reset password) and send me the new one? I'll use it only to sign in on the test site for this demo account and to capture the screenshots below.
 
-## Screenshots — blocked on the same password
+## Screenshots — done (13 Dec 2026)
 
-I wanted to capture real screens of the actual app (not mock-ups) for both stores, using the existing demo account above, which already has realistic example compliance data loaded on the test site. I can't sign in without its password, so no screenshots exist yet.
+The demo-account password was never needed in the end: these were captured by running the real app code (the same one in `web/public/app/`) against realistic sample data for a fictional business ("Dunn Retail Group"), not any real customer's records. Five screens, in both required sizes:
 
-There's a second limitation worth knowing about: this Mac has no Xcode or iOS Simulator installed (confirmed just now), so even once I can sign in, I'd be capturing these through a browser sized to a phone screen rather than a true device/simulator capture. That's a perfectly normal way to produce App Store and Play Store screenshots (plenty of real apps do exactly this), but if you'd rather have true device-captured screenshots, that would need a Mac with a current Xcode, or doing it by hand on your own phone once a build is on TestFlight/Play internal testing.
+| File | Shows |
+|---|---|
+| `1-signin.png` | Sign-in screen |
+| `2-home-dashboard.png` | Home: traffic-light compliance donut, Quick Access tiles, the Add-ons cards |
+| `3-certificate-detail.png` | A compliance item opened, with a real certificate attached (overdue status, basis, dates, notes) |
+| `4-tasks.png` | My Tasks, with per-site compliance summaries |
+| `5-emergency-information.png` | Emergency Information for a site |
 
-Once I have the password, I'll capture: sign-in screen, the dashboard with its traffic-light compliance score, a certificate detail/AI-read screen, the tasks or emergency information screen, and the add-ons screen, sized correctly for both the iPhone 6.7" display and Android phones.
+`store-assets/apple/screenshots/` — 1290×2796px (the iPhone 6.7"-class size; Apple's own screenshot-specifications page says it auto-scales this down to satisfy the smaller "Dynamic Island (medium)" size class that is the strict minimum requirement, so one set covers both).
+
+`store-assets/google/screenshots/` — 1080×2337px (comfortably inside Play's 320–3840px per-side range).
+
+As before: this Mac has no Xcode or iOS Simulator, so these are browser captures sized exactly to each store's required device class rather than true device/simulator captures — a normal way to produce store screenshots, but if Aaron would rather have true device-captured ones, that needs a Mac with a current Xcode, or doing it by hand on a phone once a build is on TestFlight/Play internal testing (both already happen automatically on every push to `setup`/`live`).
+
+One real product bug was spotted while writing realistic sample data for the Emergency Information screen, unrelated to the screenshots themselves: the on-screen field labels say "Gas/Water/Electric **Board Phone Number**", but the database columns behind them (`gas_shutoff`/`water_shutoff`/`electric_shutoff`) and CLAUDE.md's own description of the feature are about where to find the physical shut-off, not a phone number to call. Flagged in `docs/DECISIONS.md`; not fixed here since it's a labelling decision for Aaron to confirm, and any live customer data already typed into these fields would need checking before changing what they mean.
