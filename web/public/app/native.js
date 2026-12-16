@@ -120,5 +120,34 @@
     return openExternal(url || (platform === 'ios' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions'));
   }
 
-  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget, storeName, storeInit, storeReady, storeProducts, storeBuy, storeRestore, storeManage };
+  // ---- Saving a generated file (a compliance PDF, a CSV report) to the phone. There is no "Downloads" folder a web
+  // page can write to inside the app the way a real browser tab can, so a blob-URL <a download> link (which is what
+  // the website itself still uses, see the `else` branch) silently does nothing inside the app's WebView on either
+  // platform. Instead the file is written to the app's own cache and handed to the phone's own share sheet, where
+  // "Save to Files" (iPhone) or "Save to device" / a chosen app (Android) keeps it. Returns true if a save/share
+  // sheet was at least offered; the person may still cancel that sheet, which is not an error.
+  async function saveFile(filename, blob) {
+    if (!native) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      return true;
+    }
+    const FS = plugin('Filesystem'), Sh = plugin('Share');
+    if (!FS || !Sh) return false;
+    try {
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',').pop());
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      const written = await FS.writeFile({ path: filename, data: base64, directory: 'CACHE' });
+      await Sh.share({ title: filename, url: written.uri, dialogTitle: 'Save or share' });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget, storeName, storeInit, storeReady, storeProducts, storeBuy, storeRestore, storeManage, saveFile };
 })();

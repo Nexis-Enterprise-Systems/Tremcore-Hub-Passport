@@ -2231,6 +2231,11 @@ const USERS = {
         checkPermissions: async () => ({ receive: 'prompt' }), requestPermissions: async () => { window.__pushCalls.push('ask'); return { receive: 'granted' }; },
         register: async () => { window.__pushCalls.push('register'); setTimeout(() => listeners.registration && listeners.registration({ value: 'test-device-token-1234567890abcdef' }), 10); } };
       const browser = { open: async (o) => { window.__opened.push(o.url); } };
+      // A generated report (PDF/CSV) cannot use a plain <a download> blob link inside the app's WebView (no
+      // Downloads folder it can write to), so it is written to the cache and handed to the phone's share sheet.
+      window.__fsWrites = []; window.__shares = [];
+      const filesystem = { writeFile: async (o) => { window.__fsWrites.push(o); return { uri: 'file:///cache/' + o.path }; } };
+      const share = { share: async (o) => { window.__shares.push(o); } };
       // A pretend RevenueCat: Google product names (base plan after the colon), store prices, purchases recorded in window.__store
       window.__store = { configured: null, user: null, bought: [], restored: 0 };
       const prod = (id, price) => ({ identifier: id, packageType: id.endsWith(':year') ? 'ANNUAL' : 'MONTHLY', product: { identifier: id, priceString: price, price: Number(price.replace('£', '')), currencyCode: 'GBP', title: id } });
@@ -2241,7 +2246,7 @@ const USERS = {
         purchasePackage: async (o) => { const id = o.aPackage.product.identifier; if (window.__store.refuse) { const e = new Error('cancelled'); e.userCancelled = true; throw e; } window.__store.bought.push(id); return { productIdentifier: id, customerInfo: { entitlements: { active: {} } } }; },
         restorePurchases: async () => { window.__store.restored += 1; return { customerInfo: {} }; }, getCustomerInfo: async () => ({ customerInfo: { managementURL: 'https://play.google.com/store/account/subscriptions?sku=x', entitlements: { active: {} } } }) };
       // Shaped like the real phone bridge: plugins live on Capacitor.Plugins and there is NO registerPlugin (that is in @capacitor/core, which the app does not load).
-      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { PushNotifications: push, Browser: browser, Purchases: purchases } };
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { PushNotifications: push, Browser: browser, Purchases: purchases, Filesystem: filesystem, Share: share } };
       // Some bridges publish only the plugin headers: the app then builds the plugin from them with nativePromise, as @capacitor/core does.
       if (cfg.headers) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', PluginHeaders: [{ name: 'Browser', methods: [{ name: 'open', rtype: 'promise' }, { name: 'close', rtype: 'promise' }] }],
         addListener: () => ({ remove() {} }), nativePromise: async (pl, m, o) => { window.__opened.push(pl + '.' + m + ':' + o.url); } };
@@ -2309,6 +2314,16 @@ const USERS = {
     check('phone app: Open on a Word document asks for a short-lived private link and hands it to the phone\'s browser', od.signed.length === 1 && od.opened.includes('/healthz?doc=s1%2Fi1') && od.viewer === 0 && od.err === 0);
     od = await openDocNative({ site: base, docs: 'cert.docx', headers: true });
     check('phone app: when the bridge publishes only plugin headers, the Browser plugin is built from them and Open still works', od.opened.startsWith('Browser.open:') && od.opened.includes('/healthz?doc=s1%2Fi1') && od.err === 0);
+
+    // A generated report (the compliance PDF, a CSV) cannot use a plain <a download> blob link inside the app's
+    // WebView — there is no Downloads folder it can write to — so it is saved through Filesystem + Share instead.
+    t = await newPage(nativeSeed, { site: base, docs: 'photo.png' }); await login(t.page, 'site@t'); await t.page.waitForSelector('.summary');
+    await t.page.click('[data-nav=compliance]'); await t.page.waitForSelector('#report-pdf');
+    await t.page.click('#report-pdf');
+    for (let i = 0; i < 40 && !(await t.page.evaluate(() => window.__shares.length)); i++) await t.page.waitForTimeout(50);
+    const fsReport = await t.page.evaluate(() => ({ writes: window.__fsWrites, shares: window.__shares }));
+    check('phone app: Download full report (PDF) saves to the phone through Filesystem + Share, not a dead <a download> link', fsReport.writes.length === 1 && fsReport.writes[0].path.endsWith('.pdf') && fsReport.writes[0].directory === 'CACHE' && fsReport.shares.length === 1 && fsReport.shares[0].url === 'file:///cache/' + fsReport.writes[0].path);
+    await t.ctx.close();
   }
 
   { // Clive: the sales hub (hub > Clive)

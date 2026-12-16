@@ -166,9 +166,8 @@
             { h: 'Attendance and signatures (' + people.length + ')' }, { p: 'Each person listed signed on screen to confirm they attended this talk and understood it.' }, { gap: 4 },
             ...people.map((p) => ({ sig: { name: p.full_name, when: 'Signed ' + when(p.signed_at), strokes: p.signature } })),
             { gap: 10 }, { small: 'Talk content is general guidance and does not replace your own risk assessments or professional advice.' }] });
-        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-        const a = h('a', { href: url, download: 'toolbox-talk-' + s.delivered_on + '-' + s.talk_title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.pdf' });
-        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+        const name = 'toolbox-talk-' + s.delivered_on + '-' + s.talk_title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.pdf';
+        window.TCNative.saveFile(name, new Blob([bytes], { type: 'application/pdf' }));
       } }, 'Download PDF');
       api.page('form', h('div', { class: 'card form', 'data-record-page': id }, api.back('Back to records', () => viewRecords()),
         h('h1', {}, s.talk_title), msg ? h('div', { class: 'msg ok', role: 'status' }, msg) : null,
