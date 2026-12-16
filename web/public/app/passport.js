@@ -1110,9 +1110,35 @@
         h('p', { class: 'muted' }, rights.can_edit ? 'We email you before a check or task falls due, and again if it becomes overdue, so nothing slips past you.' : 'Tremcore manages your renewals and will be in touch before anything falls due.'),
         h('p', { class: 'muted small' }, 'Reminders go to the email address you sign in with.'));
       const acct = h('div', { class: 'card' }, h('h2', {}, 'My account'), ...(ctx.account || []));
+      // Delete My Account: Apple Guideline 5.1.1(v) requires self-service deletion wherever an app lets someone
+      // create an account. Head-office only (same reasoning as Manage Premises adding a site); a site user is
+      // told to ask them, rather than seeing a button that would not work. Ends access immediately through
+      // request_account_deletion() (migration 0052) and, for a Stripe-billed account, stops the next charge too.
+      const delMsg = h('div', {});
+      const storeBilled = company && (company.billed_by === 'apple' || company.billed_by === 'google');
+      const deleteAcct = h('div', { class: 'card' }, h('h2', {}, 'Delete My Account'),
+        isHead ? [
+          h('p', { class: 'muted' }, 'This permanently deletes your Tremcore Passport account. Everyone signed in to it is signed out straight away, and your records are permanently removed 14 days after that.'),
+          storeBilled ? h('p', { class: 'msg warn' }, 'Your subscription is billed through ' + (company.billed_by === 'apple' ? 'Apple' : 'Google') + '. Deleting your account here does not cancel that subscription by itself, please also cancel it in your phone’s subscription settings, or you will keep being charged.') : null,
+          delMsg,
+          h('button', { class: 'btn small ghost', id: 'delete-account-btn', type: 'button', onclick: (ev) => {
+            if (!confirm('Delete your Tremcore Passport account? Everyone will be signed out immediately, and this cannot be undone once the 14 days are up.')) return;
+            ctx.busy(ev.target, async () => {
+              const { data: { session } } = await sb.auth.getSession();
+              let r, j; try {
+                r = await fetch(TCN().api('/api/delete-account'), { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || '') } });
+                j = await r.json().catch(() => ({}));
+              } catch (e) { return ctx.message(delMsg, 'err', 'Sorry, that did not work. Please check your connection and try again.'); }
+              if (!r.ok) return ctx.message(delMsg, 'err', j.error || 'Sorry, that did not work. Please try again.');
+              try { await TCN().pushForget(sb); } catch (e) { /* ignore */ }
+              try { await sb.auth.signOut(); } finally { window.location.reload(); }
+            });
+          } }, 'Delete my account')
+        ] : h('p', { class: 'muted' }, 'Ask your head-office user to delete the account.'));
       // Settings is a menu of rows (as in the prototype); each row opens its own page with a back arrow.
       const PARTS = [['biz', 'Business Information', biz, 'M3 11l9-8 9 8v10H3z M9 21v-6h6v6'], ['premises', 'Manage Premises', premises, 'M4 21V8l8-5 8 5v13 M9 21v-7h6v7'], ['plan', 'Subscription Details', plan, 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4'],
-        ['reminders', 'Reminder Emails', reminders, 'M4 6h16v12H4z M4 7l8 6 8-6'], ['custom', 'Customised Tasks', custom, 'M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5'], ['help', 'Help & Support', help, 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.7 M12 17h.01'], ['acct', 'My account', acct, 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 3.6-7 8-7s8 3 8 7']];
+        ['reminders', 'Reminder Emails', reminders, 'M4 6h16v12H4z M4 7l8 6 8-6'], ['custom', 'Customised Tasks', custom, 'M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5'], ['help', 'Help & Support', help, 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.7 M12 17h.01'], ['acct', 'My account', acct, 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 3.6-7 8-7s8 3 8 7'],
+        ['delete', 'Delete My Account', deleteAcct, 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13']];
       if (part) {
         const cur = PARTS.find((x) => x[0] === part);
         if (cur) return shell('settings', h('div', { class: 'card settitle' }, backBtn('Back to settings', () => viewSettings()), h('h1', {}, cur[1]), ...heading(note), box), cur[2]);

@@ -401,6 +401,40 @@ async function handleCancellation(req, res) {
   } catch (e) { console.error('cancellation error', e.message); return out(502, { error: sorry }); }
 }
 
+// ---- Deleting your own account (Apple Guideline 5.1.1(v): required wherever an app lets someone create one).
+// Head-office only, same token-based permission pattern as cancellation. Ends access immediately, and if the
+// subscription is through Stripe, cancels it with us right away too (not at the end of the period, since this
+// is deletion, not notice). A store-billed (Apple/Google) account cannot be cancelled by our server at all, by
+// design, only the person or the store can do that, so they are told plainly to also cancel it in their phone's
+// own subscription settings; their Tremcore account and data are still deleted on schedule either way.
+async function handleDeleteAccount(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
+  const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
+  if (checkoutLimited(ip)) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return out(401, { error: 'Please sign in again.' });
+  const mine = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' };
+  const rpc = (name) => fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: mine, body: '{}', signal: AbortSignal.timeout(8000) });
+  const sorry = 'Sorry, we could not complete that with our payment provider. Your account has still been scheduled for deletion; please contact Tremcore so we can check your subscription was also stopped.';
+  try {
+    const br = await rpc('my_deletion_billing');
+    if (br.status === 401) return out(401, { error: 'Please sign in again.' });
+    if (!br.ok) return out(403, { error: 'Only the head-office user can do this.' });
+    const billing = (await br.json())[0] || {};
+    const dr = await rpc('request_account_deletion');
+    if (!dr.ok) return out(403, { error: 'We could not delete your account. Please contact Tremcore.' });
+    if (billing.billed_by === 'stripe' && billing.stripe_subscription_id) {
+      if (!STRIPE_SECRET_KEY) return out(200, { ok: true, deleted_at: await dr.json(), stripe: false, warning: sorry });
+      const sr = await fetch(STRIPE_API + '/v1/subscriptions/' + encodeURIComponent(billing.stripe_subscription_id), { method: 'DELETE',
+        headers: { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64') }, signal: AbortSignal.timeout(10000) });
+      if (!sr.ok) { console.error('stripe cancellation on delete failed', sr.status); return out(200, { ok: true, deleted_at: await dr.json(), stripe: false, warning: sorry }); }
+    }
+    return out(200, { ok: true, deleted_at: await dr.json(), stripe: billing.billed_by === 'stripe', store: billing.billed_by === 'apple' || billing.billed_by === 'google' });
+  } catch (e) { console.error('delete account error', e.message); return out(502, { error: 'Sorry, that did not work. Please try again, or contact Tremcore.' }); }
+}
+
 // ---- One client's own prices. Only a Tremcore administrator (signed in with 2FA) can do this: the database checks that and stores the prices, then we change the
 // client's Stripe subscription lines so their NEXT invoice uses the new prices (nothing is refunded or charged for the current period).
 // If Stripe refuses, the database prices are put back so the two always agree.
@@ -1153,6 +1187,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && pathname === '/api/addon-ticket') return handleAddonTicket(req, res);
   if (req.method === 'POST' && pathname === '/api/send-reminders') return handleSendReminders(req, res);
   if (req.method === 'POST' && pathname === '/api/cancellation') return handleCancellation(req, res);
+  if (req.method === 'POST' && pathname === '/api/delete-account') return handleDeleteAccount(req, res);
   if (req.method === 'POST' && pathname === '/api/client-price') return handleClientPrice(req, res);
   if (req.method === 'POST' && pathname === '/api/add-site') return handleAddSite(req, res);
   if (req.method === 'POST' && pathname === '/api/interest') return handleInterest(req, res);

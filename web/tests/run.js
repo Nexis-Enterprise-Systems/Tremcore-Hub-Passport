@@ -1721,7 +1721,7 @@ const USERS = {
     await t.page.selectOption('#e-site', 's2'); await t.page.waitForSelector('#e-assembly');
     check('emergency: each site has its own details', (await t.page.locator('#e-assembly').inputValue()) === '' && (await t.page.locator('.econ').count()) === 0);
     await t.page.click('[data-back]'); await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('.setmenu');
-    check('settings: a menu lists business info, premises, subscription, reminder emails, customised tasks, help, account and log out', (await t.page.locator('.setrow .setlabel').allInnerTexts()).join('|') === 'Business Information|Manage Premises|Subscription Details|Reminder Emails|Customised Tasks|Help & Support|My account|Log Out');
+    check('settings: a menu lists business info, premises, subscription, reminder emails, customised tasks, help, account, delete and log out', (await t.page.locator('.setrow .setlabel').allInnerTexts()).join('|') === 'Business Information|Manage Premises|Subscription Details|Reminder Emails|Customised Tasks|Help & Support|My account|Delete My Account|Log Out');
     await t.page.click('[data-nav=home]'); await t.page.waitForSelector('#view-other');
     check('core/other: Home shows Core and Other counts and the Other button opens the Other group', (await t.page.locator('#view-full .cnt').count()) === 1 && (await t.page.locator('#view-other .cnt').count()) === 1);
     await t.page.click('#view-other'); await t.page.waitForSelector('[data-group]');
@@ -1791,6 +1791,32 @@ const USERS = {
       await t4.page.click('[data-nav=settings]'); await t4.page.waitForSelector('.setmenu'); await t4.page.click('[data-set=premises]'); await t4.page.waitForSelector('#site-add-note');
       check('add a site: an account bought through the app is told to add it in the app, not shown the old email-Tremcore note (store_billed reason key)', (await t4.page.locator('#site-add-note').innerText()).includes('bought in the app') && (await t4.page.locator('#add-site-btn').count()) === 0);
       await t4.ctx.close();
+    }
+    { // Settings > Delete My Account (Apple Guideline 5.1.1(v): account deletion wherever account creation exists)
+      const t5 = await newPage(appSeed, { companyExtra: { billed_by: 'stripe', stripe_subscription_id: 'sub_test_123' } });
+      await login(t5.page, 'site@t'); await t5.page.waitForSelector('#view-full');
+      await t5.page.click('[data-nav=settings]'); await t5.page.waitForSelector('.setmenu'); await t5.page.click('[data-set=delete]'); await t5.page.waitForSelector('#delete-account-btn');
+      check('delete account: the head-office user sees the delete button and no store-specific warning for a Stripe-billed account', (await t5.page.locator('#delete-account-btn').count()) === 1 && (await t5.page.locator('.msg.warn').count()) === 0);
+      let delAuth = null;
+      await t5.page.route('**/api/delete-account', (rt) => { delAuth = rt.request().headers()['authorization']; rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, deleted_at: new Date().toISOString(), stripe: true }) }); });
+      t5.page.once('dialog', (d) => d.accept());
+      await t5.page.click('#delete-account-btn');
+      await t5.page.waitForSelector('#email');
+      check('delete account: confirming calls the server with the signed-in session, and the person ends up signed out', !!delAuth && delAuth.startsWith('Bearer ') && (await t5.page.locator('#email').count()) === 1);
+      await t5.ctx.close();
+
+      const t6 = await newPage(appSeed, { companyExtra: { billed_by: 'google', stripe_subscription_id: null } });
+      await login(t6.page, 'site@t'); await t6.page.waitForSelector('#view-full');
+      await t6.page.click('[data-nav=settings]'); await t6.page.waitForSelector('.setmenu'); await t6.page.click('[data-set=delete]'); await t6.page.waitForSelector('#delete-account-btn');
+      const warnText = await t6.page.locator('.msg.warn').innerText();
+      check('delete account: a store-billed account is warned it must also be cancelled in the phone\'s own subscription settings', warnText.includes('Google') && warnText.includes('subscription settings'));
+      await t6.ctx.close();
+
+      const t7 = await newPage(appSeed, { role: 'client_site', rights: { can_edit: true, can_manage: true } });
+      await login(t7.page, 'site@t'); await t7.page.waitForSelector('#view-full');
+      await t7.page.click('[data-nav=settings]'); await t7.page.waitForSelector('.setmenu'); await t7.page.click('[data-set=delete]');
+      check('delete account: a site user (not head office) is told to ask the head-office user, with no button shown', (await t7.page.locator('#delete-account-btn').count()) === 0 && (await t7.page.locator('.appbody').innerText()).includes('Ask your head-office user'));
+      await t7.ctx.close();
     }
     // a view-only user: sees tasks and emergency details but cannot change them
     t = await newPage(appSeed, { rights: { can_edit: false, can_manage: false } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#view-full');
