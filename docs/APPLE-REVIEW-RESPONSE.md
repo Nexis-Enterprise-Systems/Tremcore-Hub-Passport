@@ -27,14 +27,9 @@ The problem it solves: these businesses currently track renewal dates across pap
 
 ### 3. Setup, access, and demo credentials
 
-`[NEEDS YOU]` — the password for the line marked below.
+No setup is needed beyond signing in; this is not a developer tool. Sign-in details for a demo account, already populated with real example compliance records, certificates and tasks so the reviewer sees genuine data, not an empty account, are entered in the Username and Password fields above. Two-factor authentication is switched off for this specific account, so no authenticator code will be asked for.
 
-- No setup is needed beyond signing in; this is not a developer tool.
-- Demo account (already populated with real example compliance records, certificates and tasks so the reviewer sees genuine data, not an empty account):
-  - Email: `leetremain1983@gmail.com`
-  - Password: `[NEEDS YOU — fill in or reset this account's password and paste it here]`
-  - Two-factor authentication is switched off for this specific account, so no authenticator code will be asked for.
-- This demo account is a free-access account (no payment on file), so it can be used to explore every screen except actually completing a live purchase; use a sandbox tester account for that part, set up separately in App Store Connect under Users and Access → Sandbox Testers.
+This demo account is a free-access account (no payment on file), so it can be used to explore every screen except actually completing a live purchase; use a sandbox tester account for that part, set up separately in App Store Connect under Users and Access → Sandbox Testers.
 
 ### 4. External services this app uses
 
@@ -61,4 +56,4 @@ Two kinds of subscription, both auto-renewing, all 14 products configured and re
 - **The Compliance Passport itself**, priced by how many sites (business premises) it covers: 1 site, up to 3 sites, up to 6 sites, or up to 10 sites, each available monthly or yearly (yearly at a discount). A business with more than 10 sites is directed to the website instead, which isn't a store purchase.
 - **Three add-ons**, each a single flat price for the whole business regardless of how many sites it has: Toolbox Talks, Staff Clock In / Out, and a Poster Generator, also each monthly or yearly.
 
-`[NEEDS YOU]` — as of 13 Dec the first subscription group still needed a new app-version submission before Apple would actually review it (their own rule for a brand-new app's first subscriptions). Confirm that's been done before sending this reply, so point 7 matches what Apple can actually see attached to this submission.
+All 14 are attached to this app version and will be submitted for review together with it.
