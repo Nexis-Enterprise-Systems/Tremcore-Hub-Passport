@@ -54,7 +54,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: env.HAS_ANDROID_KEYSTORE == 'true'
         with: { name: tremcore-passport-android-release, path: native/android/app/build/outputs/bundle/release/app-release.aab }
-      - name: Publish straight to Google Play's internal testing (setup only: testers there sign in against the test site, so a live build, which points at the real site, must never reach that track)
+      - name: "Publish straight to Google Play's internal testing (setup only - testers there sign in against the test site, so a live build, which points at the real site, must never reach that track)"
         if: env.HAS_ANDROID_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT == 'true' && github.ref_name == 'setup'
         uses: r0adkll/upload-google-play@v1
         with:
