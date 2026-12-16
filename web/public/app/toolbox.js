@@ -157,9 +157,10 @@
       if (!s) return viewRecords();
       const people = (ar && ar.data) || [];
       const when = (x) => new Date(x).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-      const pdf = h('button', { class: 'btn', id: 'rec-pdf', type: 'button', onclick: () => {
+      const pdfMsg = h('div', {});
+      const pdf = h('button', { class: 'btn', id: 'rec-pdf', type: 'button', onclick: async () => {
         const co = api.companyName();
-        const bytes = window.TCPdf.build({ title: 'Toolbox Talk Record', subtitle: (co ? co + ' - ' : '') + api.siteName(s.property_id), footer: 'Tremcore Compliance Passport',
+        const bytes = window.TCPdf.build({ brand: true, title: 'Toolbox Talk Record', subtitle: (co ? co + ' - ' : '') + api.siteName(s.property_id), footer: 'Tremcore Compliance Passport',
           blocks: [{ h: s.talk_title }, { kv: ['Category', s.talk_category || ''] }, { kv: ['Date', api.shortDate(s.delivered_on)] }, { kv: ['Site', api.siteName(s.property_id)] }, { kv: ['Given by', s.presenter] },
             s.notes ? { kv: ['Notes', s.notes] } : { gap: 0 },
             { h: 'Key points covered' }, ...(s.talk_points || []).map((p) => ({ li: p })),
@@ -167,7 +168,8 @@
             ...people.map((p) => ({ sig: { name: p.full_name, when: 'Signed ' + when(p.signed_at), strokes: p.signature } })),
             { gap: 10 }, { small: 'Talk content is general guidance and does not replace your own risk assessments or professional advice.' }] });
         const name = 'toolbox-talk-' + s.delivered_on + '-' + s.talk_title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.pdf';
-        window.TCNative.saveFile(name, new Blob([bytes], { type: 'application/pdf' }));
+        const ok = await window.TCNative.savePdf(name, bytes);
+        if (!ok) api.ctx.message(pdfMsg, 'err', 'Sorry, that did not work. Please try again.');
       } }, 'Download PDF');
       api.page('form', h('div', { class: 'card form', 'data-record-page': id }, api.back('Back to records', () => viewRecords()),
         h('h1', {}, s.talk_title), msg ? h('div', { class: 'msg ok', role: 'status' }, msg) : null,
@@ -175,7 +177,7 @@
         h('div', { class: 'kv' }, h('span', {}, 'Given by'), h('span', {}, s.presenter)), s.notes ? h('div', { class: 'kv' }, h('span', {}, 'Notes'), h('span', {}, s.notes)) : null,
         h('h2', {}, 'Attendance (' + people.length + ')'),
         ...people.map((p) => h('div', { class: 'econ', 'data-attendee': p.id }, h('span', {}, h('strong', {}, p.full_name), h('span', { class: 'muted small' }, ' · signed ' + when(p.signed_at))), h('span', { class: 'sigwrap' }, sigSvg(p.signature)))),
-        pdf));
+        pdf, pdfMsg));
     }
 
     // ---------- the company's own talks (head office) ----------

@@ -120,34 +120,34 @@
     return openExternal(url || (platform === 'ios' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions'));
   }
 
-  // ---- Saving a generated file (a compliance PDF, a CSV report) to the phone. There is no "Downloads" folder a web
-  // page can write to inside the app the way a real browser tab can, so a blob-URL <a download> link (which is what
-  // the website itself still uses, see the `else` branch) silently does nothing inside the app's WebView on either
-  // platform. Instead the file is written to the app's own cache and handed to the phone's own share sheet, where
-  // "Save to Files" (iPhone) or "Save to device" / a chosen app (Android) keeps it. Returns true if a save/share
-  // sheet was at least offered; the person may still cancel that sheet, which is not an error.
-  async function saveFile(filename, blob) {
+  // ---- saving a report (CSV or PDF). The web app's usual trick (a blob: link with a download attribute) opens a
+  // real save dialog in a desktop browser, but the phone app's own webview does not: tapping it does nothing. On the
+  // phone, write the file to the app's private cache instead and hand it to the phone's own Share sheet, which lets
+  // a person save it to Files / Drive, email it, or open it straight into a spreadsheet or PDF viewer.
+  function bytesToBase64(bytes) {
+    let bin = ''; const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(bin);
+  }
+  // data is text for a CSV (isText true) or a Uint8Array of raw bytes for a PDF (isText false).
+  async function saveFile(filename, data, mime, isText) {
     if (!native) {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = filename;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([isText ? '﻿' + data : data], { type: mime }));
+      a.download = filename; document.body.appendChild(a); a.click(); a.remove();
       return true;
     }
-    const FS = plugin('Filesystem'), Sh = plugin('Share');
-    if (!FS || !Sh) return false;
+    const F = plugin('Filesystem'), Sh = plugin('Share'); if (!F || !Sh) return false;
     try {
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',').pop());
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(blob);
-      });
-      const written = await FS.writeFile({ path: filename, data: base64, directory: 'CACHE' });
-      await Sh.share({ title: filename, url: written.uri, dialogTitle: 'Save or share' });
+      const w = await F.writeFile(isText ? { path: filename, data: '﻿' + data, directory: 'CACHE', encoding: 'utf8' }
+        : { path: filename, data: bytesToBase64(data), directory: 'CACHE' });
+      const u = await F.getUri({ path: filename, directory: 'CACHE' });
+      await Sh.share({ title: filename, url: (u && u.uri) || w.uri, dialogTitle: 'Save or send ' + filename });
       return true;
     } catch (e) { return false; }
   }
+  const saveCsv = (filename, text) => saveFile(filename, text, 'text/csv', true);
+  const savePdf = (filename, bytes) => saveFile(filename, bytes, 'application/pdf', false);
 
-  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget, storeName, storeInit, storeReady, storeProducts, storeBuy, storeRestore, storeManage, saveFile };
+  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget, storeName, storeInit, storeReady, storeProducts, storeBuy, storeRestore, storeManage, saveCsv, savePdf };
 })();
