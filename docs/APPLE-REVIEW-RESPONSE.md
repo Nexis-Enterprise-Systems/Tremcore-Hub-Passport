@@ -2,7 +2,7 @@
 
 Paste this into the App Store Connect Resolution Center reply, and also into the Notes field of App Review Information, exactly as Apple's message asks for both.
 
-**Before sending**: two things below are marked `[NEEDS YOU]` — don't submit until those are filled in or the underlying gap is fixed. See the two flags raised separately about account deletion and whether in-app purchases are actually live on this build.
+**Before sending**: the things below marked `[NEEDS YOU]` — don't submit until those are filled in or the underlying gap is fixed. One of the two flags raised separately, whether in-app purchases are actually live, has since been resolved: RevenueCat is now fully connected on both stores and all 14 products are ready to submit (see `docs/DECISIONS.md`, 13 Dec). The account deletion gap is still open and still needs your decision first.
 
 ---
 
@@ -48,7 +48,7 @@ The problem it solves: these businesses currently track renewal dates across pap
 
 ### 5. Regional differences
 
-The app functions identically everywhere; there is no region-based change in features or content. It is designed specifically for UK businesses (pricing in GBP plus VAT, compliance categories such as EICR and Legionella risk assessments that reflect UK regulatory practice), rather than varying itself by the region the device reports.
+The app functions identically everywhere; there is no region-based change in features or content. It is designed specifically for UK businesses (pricing in GBP, no VAT added as Tremcore Ltd is not VAT registered, and compliance categories such as EICR and Legionella risk assessments that reflect UK regulatory practice), rather than varying itself by the region the device reports.
 
 ### 6. Regulated industry / protected third-party material
 
@@ -56,11 +56,9 @@ Tremcore Passport is a record-keeping and reminder tool. It does not carry out i
 
 ### 7. What can be purchased with In-App Purchase
 
-`[NEEDS YOU to confirm this is accurate for the build actually submitted — see the flag above]`
-
-Two kinds of subscription, both auto-renewing:
+Two kinds of subscription, both auto-renewing, all 14 products configured and ready in App Store Connect:
 
 - **The Compliance Passport itself**, priced by how many sites (business premises) it covers: 1 site, up to 3 sites, up to 6 sites, or up to 10 sites, each available monthly or yearly (yearly at a discount). A business with more than 10 sites is directed to the website instead, which isn't a store purchase.
-- **Three add-ons**, each a single flat price for the whole business regardless of how many sites it has: Toolbox Talks, Staff Clock In / Out, and a Poster Generator.
+- **Three add-ons**, each a single flat price for the whole business regardless of how many sites it has: Toolbox Talks, Staff Clock In / Out, and a Poster Generator, also each monthly or yearly.
 
-All prices and the exact product list are configured in App Store Connect under this app's own Subscriptions section.
+`[NEEDS YOU]` — as of 13 Dec the first subscription group still needed a new app-version submission before Apple would actually review it (their own rule for a brand-new app's first subscriptions). Confirm that's been done before sending this reply, so point 7 matches what Apple can actually see attached to this submission.
