@@ -120,5 +120,34 @@
     return openExternal(url || (platform === 'ios' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions'));
   }
 
-  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget, storeName, storeInit, storeReady, storeProducts, storeBuy, storeRestore, storeManage };
+  // ---- saving a report (CSV or PDF). The web app's usual trick (a blob: link with a download attribute) opens a
+  // real save dialog in a desktop browser, but the phone app's own webview does not: tapping it does nothing. On the
+  // phone, write the file to the app's private cache instead and hand it to the phone's own Share sheet, which lets
+  // a person save it to Files / Drive, email it, or open it straight into a spreadsheet or PDF viewer.
+  function bytesToBase64(bytes) {
+    let bin = ''; const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(bin);
+  }
+  // data is text for a CSV (isText true) or a Uint8Array of raw bytes for a PDF (isText false).
+  async function saveFile(filename, data, mime, isText) {
+    if (!native) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([isText ? '﻿' + data : data], { type: mime }));
+      a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      return true;
+    }
+    const F = plugin('Filesystem'), Sh = plugin('Share'); if (!F || !Sh) return false;
+    try {
+      const w = await F.writeFile(isText ? { path: filename, data: '﻿' + data, directory: 'CACHE', encoding: 'utf8' }
+        : { path: filename, data: bytesToBase64(data), directory: 'CACHE' });
+      const u = await F.getUri({ path: filename, directory: 'CACHE' });
+      await Sh.share({ title: filename, url: (u && u.uri) || w.uri, dialogTitle: 'Save or send ' + filename });
+      return true;
+    } catch (e) { return false; }
+  }
+  const saveCsv = (filename, text) => saveFile(filename, text, 'text/csv', true);
+  const savePdf = (filename, bytes) => saveFile(filename, bytes, 'application/pdf', false);
+
+  window.TCNative = { native, platform, site, api, origin, openExternal, pushRegister, pushForget, storeName, storeInit, storeReady, storeProducts, storeBuy, storeRestore, storeManage, saveCsv, savePdf };
 })();

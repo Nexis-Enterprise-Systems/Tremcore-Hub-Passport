@@ -870,10 +870,28 @@
           h('td', { class: 'out-' + j.outState }, cell(j.outState === 'early' ? 't-late' : '', outTime, j.outNote)));
       });
       const late = rows.filter((r) => r.judged && r.judged.inState === 'late').length, early = rows.filter((r) => r.judged && r.judged.inState === 'early').length;
-      const csv = () => { const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+      const repMsg = h('div', {});
+      const csv = async () => { const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
         const lines = [['Site', 'Date', 'Name', 'Shift', 'In', 'In note', 'Out', 'Out note'].map(q).join(',')].concat(rows.map((r) => [siteName(pid), r.date, r.name, r.shift ? r.shift.start_time + ' to ' + r.shift.end_time : 'No shift set',
           r.att ? londonTime(r.att.clocked_in) : 'No clock-in', r.judged ? r.judged.inNote || (r.judged.inState === 'ontime' ? 'on time' : '') : '', r.att ? (r.att.clocked_out ? londonTime(r.att.clocked_out) : r.att.no_clock_out ? 'No clock-out' : 'Still in') : '', r.judged ? r.judged.outNote : ''].map(q).join(',')));
-        const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })), download: 'shift-report-' + rg.from + '-to-' + rg.to + '.csv' }); document.body.appendChild(a); a.click(); a.remove(); };
+        const ok = await TCN().saveCsv('shift-report-' + rg.from + '-to-' + rg.to + '.csv', lines.join('\r\n'));
+        if (!ok) ctx.message(repMsg, 'err', 'Sorry, that did not work. Please try again.'); };
+      const pdf = async () => {
+        const rows2 = rows.map((r) => {
+          const sh = r.shift ? r.shift.start_time + ' to ' + r.shift.end_time : 'No shift set';
+          if (r.kind === 'none') return [dlabel(r.date), r.name, sh, { t: 'No clock-in', c: 'grey' }, '-'];
+          const j = r.judged, a = r.att;
+          const outTime = a.clocked_out ? londonTime(a.clocked_out) : a.no_clock_out ? 'No clock-out' : 'Still in';
+          return [dlabel(r.date), r.name, sh,
+            { t: londonTime(a.clocked_in), c: j.inState === 'late' ? 'red' : j.inState === 'early' ? 'green' : undefined, sub: j.inNote },
+            { t: outTime, c: j.outState === 'early' ? 'red' : undefined, sub: j.outNote }];
+        });
+        const bytes = window.TCPdf.build({ brand: true, title: 'Shift Report', subtitle: siteName(pid) + ' · ' + rg.from + ' to ' + rg.to + ' · UK times', footer: 'Tremcore Staff Clock In / Out',
+          blocks: [{ p: late + (late === 1 ? ' late start' : ' late starts') + ', ' + early + (early === 1 ? ' early start' : ' early starts') + '.' },
+            { small: 'Red = clocked in late, or left before the end of the shift. Green = clocked in ' + SH.EARLY_MINUTES + ' or more minutes early. Anything else is shown plain.' }, { gap: 6 },
+            { table: { cols: [{ t: 'Day', w: 85 }, { t: 'Person', w: 110 }, { t: 'Shift', w: 110 }, { t: 'In', w: 95 }, { t: 'Out', w: 95 }], rows: rows2 } }] });
+        const ok2 = await TCN().savePdf('shift-report-' + rg.from + '-to-' + rg.to + '.pdf', bytes);
+        if (!ok2) ctx.message(repMsg, 'err', 'Sorry, that did not work. Please try again.'); };
       page('form', h('div', { class: 'card form' }, backBtn('Back to people', () => viewClock(null, pid, from)), h('h1', {}, 'Shift report'), h('p', { class: 'muted' }, siteName(pid) + ' · UK times'),
         h('div', { class: 'btnrow' }, h('button', { class: 'btn small ghost', type: 'button', id: 'rep-prev', onclick: () => go({ from: SH.addDays(rg.from, -7), to: SH.addDays(rg.to, -7) }) }, '← Previous week'),
           h('button', { class: 'btn small ghost', type: 'button', id: 'rep-this', onclick: () => go(SH.weekOf(today)) }, 'This week'),
@@ -883,7 +901,7 @@
         rows.length ? h('p', { class: 'small', id: 'rep-sum' }, late + (late === 1 ? ' late start' : ' late starts') + ', ' + early + (early === 1 ? ' early start' : ' early starts') + '.') : null,
         rows.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'shiftrep', id: 'shift-table' }, h('thead', {}, h('tr', {}, ...['Day', 'Person', 'Shift', 'In', 'Out'].map((x) => h('th', {}, x)))), h('tbody', {}, ...trs)))
           : h('p', { class: 'muted' }, 'Nothing to show for these dates. Set up shifts with the Shifts button, and the report fills in as people clock in.'),
-        rows.length ? h('button', { class: 'btn ghost', type: 'button', id: 'rep-csv', onclick: csv }, 'Download as a spreadsheet (CSV)') : null));
+        rows.length ? h('div', { class: 'btnrow' }, h('button', { class: 'btn ghost', type: 'button', id: 'rep-csv', onclick: csv }, 'Download as a spreadsheet (CSV)'), h('button', { class: 'btn ghost', type: 'button', id: 'rep-pdf', onclick: pdf }, 'Download as a PDF')) : null, repMsg));
     }
 
     // ---------- Staff Clock In / Out: the QR code, who is on site now, and the attendance record ----------
@@ -919,13 +937,26 @@
             rights.can_edit ? h('button', { class: 'btn small ghost', type: 'button', 'data-clockout': x.id, onclick: async () => { const u = await sb.from('staff_attendance').update({ clocked_out: new Date().toISOString() }).eq('id', x.id); again(u.error ? 'Sorry, that did not work.' : 'Clocked out.'); } }, 'Clock out') : null))
             : h('p', { class: 'muted' }, 'Nobody is clocked in right now.'));
         const byDay = []; att.forEach((x) => { const d = londonDay(x.clocked_in); let g = byDay.find((y) => y.d === d); if (!g) byDay.push(g = { d, rows: [] }); g.rows.push(x); });
-        const csv = () => { const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; const day = (i) => i ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(i)) : '';
-          const lines = [['Site', 'Name', 'Date', 'In', 'Out', 'Hours', 'Note'].map(q).join(',')].concat(att.slice().reverse().map((x) => [siteName(pid), x.member_name, day(x.clocked_in), londonTime(x.clocked_in), londonTime(x.clocked_out), x.clocked_out ? hoursText(x.clocked_in, x.clocked_out) : '', x.no_clock_out ? 'No clock-out recorded' : (!x.clocked_out ? 'Still in' : (x.closed_by === 'manager' ? 'Clocked out by manager' : ''))].map(q).join(',')));
-          const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })), download: 'attendance-' + siteName(pid).replace(/[^\w]+/g, '-').toLowerCase() + '.csv' }); document.body.append(a); a.click(); a.remove(); };
-        const recCard = h('div', { class: 'card', id: 'clock-record' }, h('div', { class: 'titlerow' }, h('h2', {}, 'Attendance record'), att.length ? h('button', { class: 'btn small ghost', type: 'button', id: 'clock-csv', onclick: csv }, 'Download (spreadsheet)') : null),
+        const recMsg = h('div', {});
+        const noteFor = (x) => x.no_clock_out ? 'No clock-out recorded' : (!x.clocked_out ? 'Still in' : (x.closed_by === 'manager' ? 'Clocked out by a manager' : ''));
+        const csv = async () => { const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; const day = (i) => i ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(i)) : '';
+          const lines = [['Site', 'Name', 'Date', 'In', 'Out', 'Hours', 'Note'].map(q).join(',')].concat(att.slice().reverse().map((x) => [siteName(pid), x.member_name, day(x.clocked_in), londonTime(x.clocked_in), londonTime(x.clocked_out), x.clocked_out ? hoursText(x.clocked_in, x.clocked_out) : '', noteFor(x)].map(q).join(',')));
+          const ok = await TCN().saveCsv('attendance-' + siteName(pid).replace(/[^\w]+/g, '-').toLowerCase() + '.csv', lines.join('\r\n'));
+          if (!ok) ctx.message(recMsg, 'err', 'Sorry, that did not work. Please try again.'); };
+        const pdf = async () => {
+          const rows2 = att.slice().reverse().map((x) => { const note = noteFor(x);
+            return [londonDay(x.clocked_in), x.member_name, londonTime(x.clocked_in), x.clocked_out ? londonTime(x.clocked_out) : '-', x.clocked_out ? hoursText(x.clocked_in, x.clocked_out) : '-',
+              note ? { t: note, c: x.no_clock_out ? 'red' : !x.clocked_out ? 'amber' : 'grey' } : '-']; });
+          const bytes = window.TCPdf.build({ brand: true, title: 'Attendance Record', subtitle: siteName(pid) + ' · generated ' + londonDay(new Date().toISOString()), footer: 'Tremcore Staff Clock In / Out',
+            blocks: [{ table: { cols: [{ t: 'Date', w: 85 }, { t: 'Name', w: 115 }, { t: 'In', w: 65 }, { t: 'Out', w: 65 }, { t: 'Hours', w: 65 }, { t: 'Note', w: 100 }], rows: rows2 } },
+              { gap: 10 }, { small: 'Every clock in and out recorded for this site. "Still in" means no clock-out has been recorded yet.' }] });
+          const ok = await TCN().savePdf('attendance-' + siteName(pid).replace(/[^\w]+/g, '-').toLowerCase() + '.pdf', bytes);
+          if (!ok) ctx.message(recMsg, 'err', 'Sorry, that did not work. Please try again.'); };
+        const recCard = h('div', { class: 'card', id: 'clock-record' }, h('div', { class: 'titlerow' }, h('h2', {}, 'Attendance record'),
+          att.length ? h('div', { class: 'btnrow' }, h('button', { class: 'btn small ghost', type: 'button', id: 'clock-csv', onclick: csv }, 'Download (spreadsheet)'), h('button', { class: 'btn small ghost', type: 'button', id: 'clock-pdf', onclick: pdf }, 'Download (PDF)')) : null),
           att.length ? byDay.map((g) => h('div', { class: 'daygroup' }, h('h3', {}, g.d), g.rows.map((x) => h('div', { class: 'econ', 'data-att': x.id }, h('span', {}, h('strong', {}, x.member_name)),
             h('span', { class: 'muted small' }, x.no_clock_out ? 'In ' + londonTime(x.clocked_in) + ' · no clock-out recorded' : x.clocked_out ? londonTime(x.clocked_in) + ' to ' + londonTime(x.clocked_out) + ' · ' + hoursText(x.clocked_in, x.clocked_out) + (x.closed_by === 'manager' ? ' (clocked out by a manager)' : '') : 'In ' + londonTime(x.clocked_in) + ' · still in')))))
-            : h('p', { class: 'muted' }, 'No one has clocked in yet. The record of every clock in and out will appear here.'));
+            : h('p', { class: 'muted' }, 'No one has clocked in yet. The record of every clock in and out will appear here.'), recMsg);
         wrap.replaceChildren(qrCard, nowCard, recCard);
       })();
       return wrap;

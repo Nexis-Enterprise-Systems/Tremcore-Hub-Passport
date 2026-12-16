@@ -1920,6 +1920,8 @@ const USERS = {
     { const rec = await t.page.locator('#clock-record').innerText(); check('clock: the attendance record shows times and hours, and flags a missing clock-out', rec.includes('Al Smith') && /8 h 30 min/.test(rec) && rec.includes('no clock-out recorded') && rec.includes('still in')); }
     { const dl = t.page.waitForEvent('download'); await t.page.click('#clock-csv'); const d = await dl; const txt = require('fs').readFileSync(await d.path(), 'utf8');
       check('clock: the record downloads as a spreadsheet file with a row per clock-in', d.suggestedFilename().startsWith('attendance-') && txt.split('\r\n').length === 4 && txt.includes('No clock-out recorded') && txt.includes('Harbour') === false); }
+    { const dl = t.page.waitForEvent('download'); await t.page.click('#clock-pdf'); const d = await dl; const b = require('fs').readFileSync(await d.path()).toString('latin1');
+      check('clock: the record also downloads as a real, branded PDF (a gold-on-black letterhead, not a bare document)', d.suggestedFilename().startsWith('attendance-') && d.suggestedFilename().endsWith('.pdf') && b.startsWith('%PDF-') && b.includes('Attendance Record') && b.includes('TREMCORE') && b.includes('0.04 0.04 0.04 rg') && b.includes('Al Smith')); }
     await t.page.click('#clock-poster'); await t.page.waitForSelector('#poster svg');
     check('clock: the poster has the site name, the QR code and simple steps', (await t.page.locator('#poster').innerText()).includes('Clock in / out') && (await t.page.locator('#poster li').count()) === 3 && (await t.page.locator('#poster-print').count()) === 1);
     await t.page.click('[data-back]'); await t.page.waitForSelector('#clock-regen');
@@ -1960,6 +1962,8 @@ const USERS = {
     check('report: shows the summary of late and early starts and a colour key', (await t.page.locator('#rep-sum').innerText()).includes('1 late start') && (await t.page.locator('#rep-key').innerText()).includes('Red'));
     const dlP = t.page.waitForEvent('download'); await t.page.click('#rep-csv'); const dlf = await dlP;
     check('report: can be downloaded as a spreadsheet', /shift-report-.*\.csv$/.test(dlf.suggestedFilename()));
+    { const dlQ = t.page.waitForEvent('download'); await t.page.click('#rep-pdf'); const dlg = await dlQ; const b = require('fs').readFileSync(await dlg.path()).toString('latin1');
+      check('report: can also be downloaded as a real, branded PDF with the late/early starts coloured in the table', /shift-report-.*\.pdf$/.test(dlg.suggestedFilename()) && b.startsWith('%PDF-') && b.includes('Shift Report') && b.includes('TREMCORE') && b.includes('Jo Bloggs') && b.includes('0.80 0.12 0.12 rg') && b.includes('0.08 0.55 0.25 rg')); }
     await t.page.click('[data-back]'); await t.page.waitForSelector('#s-add');
     await t.page.click('[data-toggle-staff=m1]'); await t.page.waitForSelector('text=Marked as not active.');
     check('staff: a person can be marked not active without losing them', (await t.page.locator('[data-staff=m1] .tag').innerText()) === 'Not active');
@@ -2205,6 +2209,10 @@ const USERS = {
         checkPermissions: async () => ({ receive: 'prompt' }), requestPermissions: async () => { window.__pushCalls.push('ask'); return { receive: 'granted' }; },
         register: async () => { window.__pushCalls.push('register'); setTimeout(() => listeners.registration && listeners.registration({ value: 'test-device-token-1234567890abcdef' }), 10); } };
       const browser = { open: async (o) => { window.__opened.push(o.url); } };
+      // A pretend Filesystem + Share, for saving a CSV on the phone (the blob/anchor trick the web app uses does not work inside the phone's webview).
+      window.__saved = [];
+      const filesystem = { writeFile: async (o) => ({ uri: 'file:///cache/' + o.path }), getUri: async (o) => ({ uri: 'file:///cache/' + o.path }) };
+      const share = { share: async (o) => { window.__saved.push({ title: o.title, url: o.url }); } };
       // A pretend RevenueCat: Google product names (base plan after the colon), store prices, purchases recorded in window.__store
       window.__store = { configured: null, user: null, bought: [], restored: 0 };
       const prod = (id, price) => ({ identifier: id, packageType: id.endsWith(':year') ? 'ANNUAL' : 'MONTHLY', product: { identifier: id, priceString: price, price: Number(price.replace('£', '')), currencyCode: 'GBP', title: id } });
@@ -2215,7 +2223,7 @@ const USERS = {
         purchasePackage: async (o) => { const id = o.aPackage.product.identifier; if (window.__store.refuse) { const e = new Error('cancelled'); e.userCancelled = true; throw e; } window.__store.bought.push(id); return { productIdentifier: id, customerInfo: { entitlements: { active: {} } } }; },
         restorePurchases: async () => { window.__store.restored += 1; return { customerInfo: {} }; }, getCustomerInfo: async () => ({ customerInfo: { managementURL: 'https://play.google.com/store/account/subscriptions?sku=x', entitlements: { active: {} } } }) };
       // Shaped like the real phone bridge: plugins live on Capacitor.Plugins and there is NO registerPlugin (that is in @capacitor/core, which the app does not load).
-      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { PushNotifications: push, Browser: browser, Purchases: purchases } };
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { PushNotifications: push, Browser: browser, Purchases: purchases, Filesystem: filesystem, Share: share } };
       // Some bridges publish only the plugin headers: the app then builds the plugin from them with nativePromise, as @capacitor/core does.
       if (cfg.headers) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', PluginHeaders: [{ name: 'Browser', methods: [{ name: 'open', rtype: 'promise' }, { name: 'close', rtype: 'promise' }] }],
         addListener: () => ({ remove() {} }), nativePromise: async (pl, m, o) => { window.__opened.push(pl + '.' + m + ':' + o.url); } };
@@ -2251,6 +2259,9 @@ const USERS = {
     await t.page.click('[data-nav=settings]'); await t.page.waitForSelector('#set-logout'); await t.page.click('#set-logout'); await t.page.waitForSelector('h1');
     const before = await t.page.evaluate(() => JSON.parse(sessionStorage.getItem('tc_test_calls') || '[]').filter((c) => c[0] === 'rpc:push_forget').map((c) => c[1]));
     check('phone app: signing out forgets this phone first, so the next person to sign in does not get these reminders', (await h1(t.page)) === 'Sign in' && before.length === 1 && before[0].p_token === 'test-device-token-1234567890abcdef');
+    { const ok = await t.page.evaluate(() => window.TCNative.saveCsv('attendance-high-street.csv', 'Site,Name\r\nHigh Street,Jo Bloggs'));
+      const saved = await t.page.evaluate(() => window.__saved[0]);
+      check('phone app: a CSV report is written to the phone\'s own storage and handed to the Share sheet (the web download trick does not work in the app\'s webview)', ok === true && saved && saved.title === 'attendance-high-street.csv' && saved.url === 'file:///cache/attendance-high-street.csv'); }
     check('phone app: no errors in the browser console', t.problems.length === 0);
     await t.ctx.close();
     t = await newPage(nativeSeed, { site: base, access: { state: 'awaiting_payment', is_head: true } }); await login(t.page, 'site@t'); await t.page.waitForSelector('#store-subscribe');

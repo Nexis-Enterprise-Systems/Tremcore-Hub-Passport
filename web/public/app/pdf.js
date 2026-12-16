@@ -11,9 +11,23 @@
   // blocks: ... { table: { cols: [{ t: 'Check', w: 170 }, ...], rows: [[cell, ...]], colour: colIndex } } where a cell is text, or { t: 'text', c: 'green|amber|red|grey', sub: 'smaller second line' }
   // blocks: ... { chart: { labels: [], values: [], tips: [], axis: fn } }
   // blocks: { h: 'Heading' } { p: 'text' } { li: 'bullet' } { kv: ['Label', 'Value'] } { sig: { name, when, strokes } } { gap: n } { small: 'text' }
+  // doc.brand: true adds a gold-on-black Tremcore letterhead band to the top of every page and a quiet grey rule above
+  // the footer, so a report looks like it came from the business rather than a blank text file. It only draws inside
+  // the existing top and bottom margins, so it never has to change how much room the body text has to work with.
+  const GOLD = '0.80 0.65 0.30';
   function build(doc) {
     const pages = []; let cur = null, y = 0;
-    const newPage = () => { cur = []; pages.push(cur); y = H - M; };
+    let text = null; // assigned once the real text() helper exists below; newPage only runs after that, never before.
+    const newPage = () => {
+      cur = []; pages.push(cur); y = H - M;
+      if (doc.brand) {
+        cur.push('0.04 0.04 0.04 rg 0 ' + num(H - 42) + ' ' + W + ' 42 re f 0 g');
+        cur.push(GOLD + ' RG 1.2 w 0 ' + num(H - 42) + ' m ' + W + ' ' + num(H - 42) + ' l S 0 G 0.8 w');
+        text(M, H - 27, 15, 'TREMCORE', true, 'gold');
+        const tag = 'Compliance Passport', tw = clean(tag).length * 9 * 0.5;
+        text(W - M - tw, H - 26, 9, tag, false, 'cream');
+      }
+    };
     const need = (h) => { if (!cur || y - h < M) newPage(); };
     const wrap = (text, size, width, bold) => {
       const cw = size * (bold ? 0.56 : 0.5), max = Math.max(8, Math.floor(width / cw)), out = [];
@@ -27,8 +41,8 @@
       }
       return out;
     };
-    const RGB = { green: '0.08 0.55 0.25', amber: '0.80 0.50 0.00', red: '0.80 0.12 0.12', grey: '0.40 0.40 0.40' };
-    const text = (x, yy, size, str, bold, col) => cur.push('BT ' + (col && RGB[col] ? RGB[col] + ' rg ' : '') + '/' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + num(x) + ' ' + num(yy) + ' Td (' + esc(str) + ') Tj ' + (col && RGB[col] ? '0 g ' : '') + 'ET');
+    const RGB = { green: '0.08 0.55 0.25', amber: '0.80 0.50 0.00', red: '0.80 0.12 0.12', grey: '0.40 0.40 0.40', gold: GOLD, cream: '0.90 0.88 0.80' };
+    text = (x, yy, size, str, bold, col) => cur.push('BT ' + (col && RGB[col] ? RGB[col] + ' rg ' : '') + '/' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + num(x) + ' ' + num(yy) + ' Td (' + esc(str) + ') Tj ' + (col && RGB[col] ? '0 g ' : '') + 'ET');
     const para = (str, size, opts) => {
       opts = opts || {}; const x = M + (opts.indent || 0), lines = wrap(str, size, W - 2 * M - (opts.indent || 0), opts.bold), lh = size * 1.35;
       lines.forEach((ln, i) => { need(lh); y -= lh; if (opts.bullet && i === 0) text(M + 6, y, size, '-', false); text(x, y, size, ln, opts.bold); });
@@ -94,7 +108,8 @@
     add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     const kids = [];
     pages.forEach((p, i) => {
-      const body = p.join('\n') + '\nBT /F1 8 Tf ' + M + ' 30 Td (' + esc((doc.footer || '') + '   Page ' + (i + 1) + ' of ' + pages.length) + ') Tj ET';
+      const body = p.join('\n') + (doc.brand ? '\n0.6 w 0.75 0.75 0.75 RG ' + M + ' 42 m ' + (W - M) + ' 42 l S 0 G 0.8 w' : '') +
+        '\nBT ' + (doc.brand ? RGB.grey + ' rg ' : '') + '/F1 8 Tf ' + M + ' 30 Td (' + esc((doc.footer || '') + '   Page ' + (i + 1) + ' of ' + pages.length) + ') Tj ' + (doc.brand ? '0 g ' : '') + 'ET';
       const c = add('<< /Length ' + body.length + ' >>\nstream\n' + body + '\nendstream');
       const pg = add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + c + ' 0 R >>');
       kids.push(pg + ' 0 R');
