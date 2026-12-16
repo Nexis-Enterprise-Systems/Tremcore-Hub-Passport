@@ -1925,3 +1925,66 @@ select 'add site: the rollback used when Stripe refuses removes the site just ad
   (select count(*) = 1 from properties where company_id = '60000000-0000-0000-0000-00000000000d')
   and (select monthly_value_pence = 1499 from companies where id = '60000000-0000-0000-0000-00000000000d') as ok;
 rollback;
+
+-- 0052: self-service account deletion (Apple Guideline 5.1.1(v)) ------------------------------------------------
+begin;
+insert into companies (id, name, level, has_passport, billed_by, billing_interval, free_access, package_code, monthly_value_pence, stripe_subscription_id)
+values ('70000000-0000-0000-0000-00000000000e', 'Delete Test Co', 1, true, 'stripe', 'monthly', false, null, 1499, 'sub_delete_test');
+insert into properties (id, company_id, name) values ('70000000-0000-0000-0000-00000000001e', '70000000-0000-0000-0000-00000000000e', 'Site 1');
+insert into auth.users (id, email) values ('70000000-0000-0000-0000-00000000002e', 'delete-test-head@t');
+insert into profiles (id, full_name, role, company_id, perm, active) values ('70000000-0000-0000-0000-00000000002e', 'Delete Test Head', 'client_super', '70000000-0000-0000-0000-00000000000e', 'full', true);
+insert into auth.users (id, email) values ('70000000-0000-0000-0000-00000000003e', 'delete-test-user@t');
+insert into profiles (id, full_name, role, company_id, perm, active) values ('70000000-0000-0000-0000-00000000003e', 'Delete Test Site User', 'client_site', '70000000-0000-0000-0000-00000000000e', 'full', true);
+\set delHead '70000000-0000-0000-0000-00000000002e'
+\set delUser '70000000-0000-0000-0000-00000000003e'
+
+-- Billing lookup first, while the account is still live: this is also the real order the server itself uses
+-- (web/server.js reads who to bill before calling request_account_deletion), and a company correctly fails
+-- company_access_ok once it really has been deleted, so there is nothing meaningful left to look up afterwards.
+select * from chk('delete account: the server''s own billing lookup (my_deletion_billing) sees the right subscription for the head-office user', :'delHead', 'aal2',
+  $$select billed_by = 'stripe' and stripe_subscription_id = 'sub_delete_test' from my_deletion_billing()$$);
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub', '70000000-0000-0000-0000-00000000003e', true); perform set_config('request.jwt.claims', '{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform * from my_deletion_billing(); e := 'allowed'; exception when insufficient_privilege then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'a site user could read the deletion billing lookup: %', e; end if; end $$;
+select 'delete account: the billing lookup is head-office only, same as everywhere else billing is read' as test, true as ok;
+do $$ declare e text; begin
+  set local role anon;
+  begin perform * from my_deletion_billing(); e := 'allowed'; exception when insufficient_privilege then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'anon could call my_deletion_billing: %', e; end if; end $$;
+select 'delete account: the billing lookup is not open to the public' as test, true as ok;
+
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub', '70000000-0000-0000-0000-00000000003e', true); perform set_config('request.jwt.claims', '{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform request_account_deletion(); e := 'allowed'; exception when insufficient_privilege then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'a site user (not head office) could delete the account: %', e; end if; end $$;
+select 'delete account: a site user (not head office) is refused' as test, true as ok;
+
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub', '70000000-0000-0000-0000-00000000002e', true); perform set_config('request.jwt.claims', '{"aal":"aal1"}', true);
+  set local role authenticated;
+  begin perform request_account_deletion(); e := 'allowed'; exception when insufficient_privilege then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'head office deleted the account without 2FA: %', e; end if; end $$;
+select 'delete account: the head-office user needs 2FA, same as everything else this serious' as test, true as ok;
+
+-- request_account_deletion() is volatile (it deactivates the caller's own login): called through a CTE so it
+-- runs exactly once, not twice the way "x between a and b" would evaluate a bare function call x (Postgres
+-- expands BETWEEN to "x >= a and x <= b", calling a non-CTE'd x a second time against the now-deactivated account).
+select * from chk('delete account: a head-office user with 2FA can delete it, and gets today back as the end date', :'delHead', 'aal2',
+  $$with d as (select request_account_deletion() as t) select t between now() - interval '1 minute' and now() + interval '1 minute' from d$$);
+select 'delete account: access ends today (not a month''s notice like a plain cancellation), the subscription is marked cancelled, and deletion is scheduled 14 days out' as test,
+  (select subscription = 'cancelled' and access_ends_at between now() - interval '1 minute' and now() + interval '1 minute'
+     and delete_after between now() + interval '13 days 23 hours' and now() + interval '14 days 1 hour'
+   from companies where id = '70000000-0000-0000-0000-00000000000e') as ok;
+select 'delete account: every login on the account, head office and site user alike, is deactivated straight away' as test,
+  (select bool_and(not active) from profiles where company_id = '70000000-0000-0000-0000-00000000000e') as ok;
+
+do $$ declare e text; begin
+  perform set_config('request.jwt.claim.sub', '70000000-0000-0000-0000-00000000002e', true); perform set_config('request.jwt.claims', '{"aal":"aal2"}', true);
+  set local role authenticated;
+  begin perform request_account_deletion(); e := 'allowed'; exception when insufficient_privilege then e := sqlstate; end;
+  reset role; if e <> '42501' then raise exception 'a deactivated head-office login could still act: %', e; end if; end $$;
+select 'delete account: once deactivated, that same login is genuinely locked out, not just told the account is gone' as test, true as ok;
+rollback;

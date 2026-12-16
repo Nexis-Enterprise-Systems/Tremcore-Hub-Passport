@@ -2,7 +2,7 @@
 
 Paste this into the App Store Connect Resolution Center reply, and also into the Notes field of App Review Information, exactly as Apple's message asks for both.
 
-**Before sending**: the things below marked `[NEEDS YOU]` — don't submit until those are filled in or the underlying gap is fixed. One of the two flags raised separately, whether in-app purchases are actually live, has since been resolved: RevenueCat is now fully connected on both stores and all 14 products are ready to submit (see `docs/DECISIONS.md`, 13 Dec). The account deletion gap is still open and still needs your decision first.
+**Before sending**: the things below marked `[NEEDS YOU]` — don't submit until those are filled in. Both flags raised earlier are now resolved: RevenueCat is fully connected on both stores with all 14 products ready (13 Dec), and account deletion is now built (16 Dec, migration 0052) — Settings > Delete My Account, head-office only.
 
 ---
 
@@ -14,7 +14,7 @@ Paste this into the App Store Connect Resolution Center reply, and also into the
 2. Sign in (use the demo account below).
 3. The typical flow: Home screen (compliance score, quick access) → Compliance → open an item and open a certificate/photo attached to it → Tasks → Emergency Information → Settings.
 4. **Account registration**: the sign-up screen, picking a site band and completing it.
-5. **Account deletion**: once it exists (see the flag above) — show opening it from Settings and completing it.
+5. **Account deletion**: Settings → Delete My Account → confirm. Shows the person is signed out straight away.
 6. **Paid content**: open an add-on (or the subscription screen if not yet subscribed) and go far enough into the purchase flow to show Apple's own payment sheet appearing. Use a sandbox tester account so nothing is really charged.
 
 There's no user-generated content in this app (a business's own compliance records aren't public or shared between businesses), so no reporting/blocking flow is needed or expected in the recording.
