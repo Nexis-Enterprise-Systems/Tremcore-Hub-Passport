@@ -1,6 +1,6 @@
 'use strict';
 // Stripe helpers, kept free of network calls so they can be tested on their own.
-// Prices are in pence and exclude VAT. They match the sign-up page and the database (migration 0014).
+// Prices are in pence (Tremcore is not VAT registered, so nothing is added). They match the sign-up page and the database (migration 0014).
 const crypto = require('crypto');
 
 const PRICES = { monthly: [1499, 799], annual: [15290, 8150] };   // [first site, each extra site]

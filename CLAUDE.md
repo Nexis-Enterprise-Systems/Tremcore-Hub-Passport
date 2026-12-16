@@ -19,7 +19,7 @@ Last checked against the code: 11 Dec 2026 (migrations up to 0051, 840 web check
 - Compliance items carry a basis: legal / standard / best practice. The legal-basis wording is illustrative and **needs professional review**; never present it as legal advice.
 - **Core and Other checks**: the ten standard core checks plus the business's own; each site has its own list of checks.
 - **Multi-site clients**: a head-office **super user** sees all sites and a dashboard split by site; each site gets its own login with `view` / `update` / `full` permission limited to assigned sites.
-- **No free trial**: a business signs up and pays through Stripe; the account opens only when payment is confirmed. Prices are **before VAT**; yearly is 15% off.
+- **No free trial**: a business signs up and pays through Stripe; the account opens only when payment is confirmed. Tremcore is **not VAT registered**, so no VAT is added to any price; yearly is 15% off.
 
 ### Prices
 - Standard prices (Level 1 first site and each extra site, monthly and yearly, and each add-on) are set by an administrator on the hub **Prices** page and stored in the database (`app_settings`, `extras`). The server serves them at `/api/prices`; the website and app read them from there and the payment pages and emails use them. The numbers typed into the code (monthly £14.99 / £7.99, yearly £152.90 / £81.50) are only **fall-backs if the server can't be reached**; if the standard prices change, keep those fall-backs in step.

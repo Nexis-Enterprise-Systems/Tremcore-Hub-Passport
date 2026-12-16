@@ -25,7 +25,7 @@
   // Capital letter at the start of every word (after a space, hyphen or apostrophe); other letters are left as typed. The database does the same on save.
   const titleCase = (t) => String(t || '').replace(/(^|[\s\-'])([a-z])/g, (m, a, b) => a + b.toUpperCase());
   const tidy = (input) => { input.addEventListener('blur', () => { input.value = titleCase(input.value.trim()); }); return input; };
-  // Prices in pence, excluding VAT: first site then each extra site; yearly is 15% off.
+  // Prices in pence (Tremcore is not VAT registered, so nothing is added): first site then each extra site; yearly is 15% off.
   // The standard prices are set in the hub (Prices page) and read from the server when the app starts; these are the fallback if that fails.
   const PRICE = { monthly: [1499, 799], annual: [15290, 8150] };
   let catalog = { packages: [], extras: [] };   // packages built in the hub and the add-ons, for the sign-up form (from the server at start)
@@ -48,7 +48,10 @@
   function show(...nodes) {
     document.body.classList.remove('hub', 'passport', 'formwide');
     if (window.TCHub) window.TCHub.unmount();
-    root.replaceChildren(h('img', { class: 'logo', src: '/img/logo-mark.png', alt: 'Tremcore' }), ...nodes);
+    // The Home screen carries its own logo and the notification bell at the very top (.homehead); the small corner
+    // logo here is only for every other screen, or it would push Home's own header (and the bell) down the page.
+    const onHome = nodes.some((n) => n && n.classList && n.classList.contains('appshell-home'));
+    root.replaceChildren(...(onHome ? [] : [h('img', { class: 'logo', src: '/img/logo-mark.png', alt: 'Tremcore' })]), ...nodes);
     const f = root.querySelector('input'); if (f) f.focus();
   }
   // No contact button at the top of client screens (removed at Aaron's request, 27 Nov 2026).
@@ -569,7 +572,7 @@
       bill('monthly', !!linkCode, 'Monthly', monthlyTxt),
       bill('annual', !linkCode, 'Yearly, save 15%', annualTxt),
       inApp ? h('p', { class: 'muted small', id: 'su-store-note' }, 'Priced by the number of sites: up to 1, 3, 6 or 10. Paid through ' + (TCN().storeName || 'the app store') + ' on the next screen; the subscription renews automatically until you cancel it in your phone\'s subscription settings.')
-        : h('p', { class: 'muted small' }, pounds(PRICE.monthly[0]) + ' a month for your first site and ' + pounds(PRICE.monthly[1]) + ' a month for each extra site (yearly: ' + pounds(PRICE.annual[0]) + ' and ' + pounds(PRICE.annual[1]) + '). Prices exclude VAT. Your first site includes a head-office user and one manager; each extra site includes one more user. Payment is taken when you sign up and your account opens as soon as it is confirmed.'));
+        : h('p', { class: 'muted small' }, pounds(PRICE.monthly[0]) + ' a month for your first site and ' + pounds(PRICE.monthly[1]) + ' a month for each extra site (yearly: ' + pounds(PRICE.annual[0]) + ' and ' + pounds(PRICE.annual[1]) + '). No VAT is added to these prices. Your first site includes a head-office user and one manager; each extra site includes one more user. Payment is taken when you sign up and your account opens as soon as it is confirmed.'));
     const btn = h('button', { class: 'btn', type: 'submit' }, inApp ? 'Sign up' : 'Sign up and pay');
     const form = h('form', { novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
