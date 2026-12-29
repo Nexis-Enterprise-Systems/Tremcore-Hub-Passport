@@ -1,6 +1,6 @@
 # Tremcore Compliance Passport and Management Hub
 
-Owner: Aaron Loveday (Tremcore Ltd). Two connected parts: the **client app** (compliance passport, `/app/`) and the **Tremcore hub** (internal management, same `/app/` for Tremcore staff). One system; the hub controls the data and permissions behind the client app. There is also a public website at `/`. Branding: black and gold, clean and corporate, works on phone, tablet and desktop.
+Owner: Tremcore Ltd. Developer: Aaron Loveday. Two connected parts: the **client app** (compliance passport, `/app/`) and the **Tremcore hub** (internal management, same `/app/` for Tremcore staff). One system; the hub controls the data and permissions behind the client app. There is also a public website at `/`. Branding: black and gold, clean and corporate, works on phone, tablet and desktop.
 
 Last checked against the code: 11 Dec 2026 (migrations up to 0051, 840 web checks and 489 database checks passing).
 
@@ -51,7 +51,7 @@ Invite-only, never advertised, free to the landlord. Tremcore sets one **fixed p
 ## Environments and releases
 - Supabase **staging** project: "TREMCORE Test". A separate production project exists for the live site. Never run experiments against production.
 - Hosting is Railway, from GitHub (`Nexis-Enterprise-Systems/tremcore-hub-passport`). **Branch `setup` = the test site; branch `live` = the live site.** Never push to `main`.
-- Work on the working branch, push to `setup` (`git push origin <branch>:setup`), and tell Aaron it is ready to check. **Push to `live` only when Aaron says exactly "push live".**
+- Work on the working branch, push to `setup` (`git push origin <branch>:setup`), and tell Lee Tremain (director, Tremcore Ltd) it is ready to check. **Push to `live` only when Lee says exactly "push live".**
 - Database changes are numbered files in `supabase/migrations/` (never edit an applied migration). Aaron applies them by pasting the file into the Supabase SQL editor, so when you add one, say so plainly and give him the file. Say whether the website needs a migration run before it works.
 - End every commit with the two trailer lines the session supplies (`Co-Authored-By: ...` and `Claude-Session: ...`).
 
