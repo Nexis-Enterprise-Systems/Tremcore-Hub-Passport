@@ -1,0 +1,89 @@
+/* The 3D gold finish (30 Dec 2026). Loaded last on every page: it changes how things look, never where they sit.
+   Pictures: /img/logo-3d.webp, /img/skyline-3d*.webp and /img/ico/*.webp are rendered; see docs/DECISIONS.md. */
+:root{
+  --metal:linear-gradient(180deg,#fff3cb 0,#f3d992 16%,#dcb45f 47%,#bf8f3c 50%,#d3a750 72%,#f0d48c 94%,#fbe7b0 100%);
+  --metal-text:linear-gradient(180deg,#fff1c6 0,#f8e0a0 30%,#deb968 51%,#b88838 57%,#d2a552 72%,#f3d88f 88%,#fff1c6 100%);
+  --metal-line:linear-gradient(90deg,#7d5a1c,#f6dfa0 18%,#c9983f 38%,#fff0c4 52%,#c9983f 66%,#f0d38a 84%,#7d5a1c);
+  --edge:linear-gradient(160deg,rgba(255,232,170,.62) 0,rgba(190,144,62,.34) 22%,rgba(110,82,34,.20) 55%,rgba(222,184,102,.42) 100%);
+  --face:linear-gradient(168deg,#1d1a13 0,#14110c 42%,#0c0a07 100%);
+}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+
+/* logo banner */
+.masthead{background:radial-gradient(ellipse 46% 70% at 50% 44%,rgba(226,180,92,.17),transparent 72%),#000;padding-top:30px}
+.masthead a{position:relative;display:inline-block;line-height:0}
+.mast-logo,.foot-logo{mix-blend-mode:normal;height:auto}
+.mast-logo{width:330px;max-width:78vw;filter:drop-shadow(0 10px 16px rgba(0,0,0,.85)) drop-shadow(0 0 26px rgba(226,180,92,.18))}
+.foot-logo{width:210px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.8))}
+.mast-sheen{position:absolute;inset:0;pointer-events:none;-webkit-mask:url(/img/logo-3d.webp) center/100% 100% no-repeat;mask:url(/img/logo-3d.webp) center/100% 100% no-repeat;background:linear-gradient(108deg,transparent 42%,rgba(255,250,228,.85) 50%,transparent 58%) 130% 0/300% 100% no-repeat;animation:sheen 9s ease-in-out 1.2s infinite}
+@keyframes sheen{0%{background-position:130% 0}22%,100%{background-position:-40% 0}}
+.skyline{margin-top:4px;padding-bottom:6px}
+.skyline img{display:block;width:100%;height:auto;max-width:2600px;margin:0 auto;filter:drop-shadow(0 5px 7px rgba(0,0,0,.9))}
+.rule{background:var(--metal-line);height:3px;box-shadow:0 1px 0 rgba(0,0,0,.8),0 0 18px rgba(226,180,92,.22)}
+
+/* gold lettering: a band of light on every line, and a thin dark edge underneath so it stands off the page */
+.gt,.h1,.h2,.hm h1,.hm h2,.hm .gt,.hm .hero-video .explore{background-image:var(--metal-text);background-size:100% 1.12em;background-size:100% 1lh;background-repeat:repeat-y;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #6b4a17) drop-shadow(0 4px 9px rgba(0,0,0,.75))}
+.hm .pc-num,.hm .p-app,.tcp-price b,.tcp-feature .tcp-price b{background:linear-gradient(180deg,#fff1c6 8%,#f3d78e 34%,#d8b05a 54%,#b78636 58%,#e2be70 82%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #6b4a17) drop-shadow(0 3px 7px rgba(0,0,0,.7))}
+.hm .al-h{background:none;color:#f8f2e4;filter:none}
+.eyebrow,.hm .kicker,.hm .pc-kick{color:#e6c173}
+.hm .say{font:italic 400 clamp(19px,2.2vw,23px)/1.4 var(--serif);color:#e6c173;margin-bottom:12px}
+.f-slogan,.slogan{background-size:100% 100%}
+
+/* buttons: polished bar */
+.btn.solid,.hm .btn-primary{background:var(--metal);color:#1b1204;border-color:transparent;text-shadow:0 1px 0 rgba(255,246,214,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -1px 0 rgba(94,62,14,.55),0 1px 0 #5d4013,0 10px 24px rgba(0,0,0,.55),0 0 26px rgba(226,180,92,.16);position:relative;overflow:hidden;font-weight:600}
+.btn.solid::after,.hm .btn-primary::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 40%,rgba(255,255,255,.7) 50%,transparent 60%) 140% 0/260% 100% no-repeat;transition:background-position .7s ease}
+.btn.solid:hover::after,.hm .btn-primary:hover::after{background-position:-40% 0}
+.btn.solid:active,.hm .btn-primary:active{transform:translateY(1px);box-shadow:inset 0 2px 5px rgba(80,52,10,.6),0 1px 0 #5d4013}
+.btn.ghost,.hm .btn-ghost,details.askdd>summary.btn{border:1px solid transparent;background:linear-gradient(180deg,#1b1711,#0c0a07) padding-box,linear-gradient(180deg,#e9cb86,#7b5c26 55%,#c39a4b) border-box;color:#f4ead0;box-shadow:inset 0 1px 0 rgba(255,240,200,.10),0 8px 20px rgba(0,0,0,.45)}
+.btn.ghost:hover,.hm .btn-ghost:hover{border-color:transparent;color:#ffe7ab;filter:brightness(1.15)}
+.hm .btn svg{flex:none}
+
+/* panels: dark glass with a gold rim */
+.card,.tile,ol.steps li,.plan-card,.locked,.hm .card,.hm .p-col,.tcp-card{border:1px solid transparent;background:var(--face) padding-box,var(--edge) border-box;box-shadow:inset 0 1px 0 rgba(255,240,200,.07),0 18px 40px rgba(0,0,0,.45)}
+.hm .pricecard,.hm .addon,.tcp-feature,.hm .p-col.best,.plan-card,.hm .cta{border:1.5px solid transparent;background:radial-gradient(120% 90% at 20% 0,#2c2414 0,#15110a 46%,#0b0906 100%) padding-box,linear-gradient(160deg,#fff0c2 0,#c9983f 22%,#6e5120 52%,#e8c67c 82%,#a87a2e 100%) border-box;box-shadow:inset 0 1px 0 rgba(255,240,200,.14),0 26px 60px rgba(0,0,0,.6),0 0 44px rgba(226,180,92,.10)}
+a.tile:hover{border-color:transparent;filter:brightness(1.12)}
+.hm .badge,.tcp-feature .tcp-tag{background:var(--metal);color:#1b1204;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 4px 12px rgba(0,0,0,.6)}
+.vidwrap{border:2px solid transparent;background:linear-gradient(#000,#000) padding-box,linear-gradient(160deg,#fff0c2 0,#c9983f 20%,#6e5120 50%,#e8c67c 80%,#a87a2e 100%) border-box;box-shadow:0 34px 80px rgba(0,0,0,.7),0 0 60px rgba(226,180,92,.13)}
+.fld{border-color:#5c4d2c;background-color:#100e0a;box-shadow:inset 0 2px 5px rgba(0,0,0,.6)}
+.fld:focus{outline:2px solid #e6c173;outline-offset:1px}
+
+/* 3D icons, ticks and step numbers */
+.ico3d{display:block;width:64px;height:64px;margin:0 0 14px -3px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.7))}
+.ico3d.lg{width:76px;height:76px;margin:-4px 0 0 -6px;flex:none}
+.hm img.ico3d{margin:0 0 14px -3px}.hm img.ico3d.lg{margin:-4px 0 0 -6px}
+ol.steps .no3d{width:72px;height:72px}
+.tile h3.h3{font-family:var(--serif)}
+.plan-card li::before,.ticks li::before,.hm .ticks li::before{content:"";flex:none;width:22px;height:22px;background:url(/img/ico/tick.webp) center/contain no-repeat;border-radius:0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.7))}
+.vplay{width:92px;height:92px;border:0;padding:0;background:url(/img/ico/play.webp) center/contain no-repeat;box-shadow:none;filter:drop-shadow(0 12px 18px rgba(0,0,0,.75))}
+.vplay svg{display:none}
+.vplay:hover{background:url(/img/ico/play.webp) center/contain no-repeat;filter:drop-shadow(0 12px 18px rgba(0,0,0,.75)) brightness(1.15)}
+.dot.g,.hm .g{background:radial-gradient(circle at 35% 28%,#c9ffe1,#3dbb76 45%,#176a3e)}
+.dot.a,.hm .a{background:radial-gradient(circle at 35% 28%,#ffe6c0,#f2902f 45%,#8f4a08)}
+.dot.r,.hm .r{background:radial-gradient(circle at 35% 28%,#ffd3d4,#f0545a 45%,#861c22)}
+.dot.m,.hm .n{background:radial-gradient(circle at 35% 28%,#efece2,#8f8978 45%,#4a463b)}
+.lights .dot{width:16px;height:16px;box-shadow:0 2px 5px rgba(0,0,0,.6)}
+.bar{height:16px;border-radius:8px;box-shadow:inset 0 2px 1px rgba(255,255,255,.35),inset 0 -3px 4px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.5)}
+summary .plus{background:var(--metal);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700;font-size:26px}
+nav.main a[aria-current=page]{border-image:var(--metal-line) 1}
+.f-rule{height:2px;background:var(--metal-line);opacity:1}
+
+/* tidying found in the page check, 30 Dec 2026 */
+.hm .wrap.features{padding:44px 22px 0}
+.sec .center-head+.vidwrap{margin-top:36px}
+.demo-video{padding-top:72px}
+.f-nav{gap:4px 22px}.f-nav a{padding:8px 2px}.f-mail{padding:8px 4px;margin-top:10px}
+.cd dd a{color:var(--text);text-decoration:none;font-weight:600;display:inline-block;padding:4px 0}.cd dd a:hover{color:var(--gold2)}
+@media (max-width:560px){.f-slogan{font-size:clamp(10.5px,3.1vw,13px);letter-spacing:.1em;white-space:nowrap}.mast-logo{width:290px}}
+/* five cards: three, then two in the middle, with no empty corner */
+@media (min-width:961px){.hm .five{grid-template-columns:repeat(6,1fr)}.hm .five>*{grid-column:span 2}.hm .five>:nth-child(4){grid-column:2/span 2}}
+@media (prefers-reduced-motion:reduce){.mast-sheen{display:none}}
+/* add-on prices were shrinking to the size of "pcm"; small section titles were taking the paragraph size */
+.hm .p-std span[data-price],.hm .p-app span[data-price]{font-size:inherit;font-weight:inherit}
+.hm .p-col{gap:6px}
+.hm .head .kicker{font-size:12px;color:#e6c173;margin:0 0 14px}
+.hm .head .say{font-size:clamp(19px,2.2vw,23px);color:#e6c173;margin:0 0 12px}
+/* the high street beside "Your premises, in your hands" (it had an empty half on a computer) */
+.hm .prem{display:block;width:100%;height:auto;border-radius:20px;border:1.5px solid transparent;background:linear-gradient(#000,#000) padding-box,linear-gradient(160deg,#fff0c2,#c9983f 22%,#6e5120 52%,#e8c67c 82%,#a87a2e) border-box;box-shadow:0 30px 70px rgba(0,0,0,.65),0 0 50px rgba(226,180,92,.10)}
+.hm .premwrap .head{margin-bottom:28px}
+@media (min-width:961px){.hm .premwrap{display:grid;grid-template-columns:1fr 1.05fr;gap:56px;align-items:center}.hm .premwrap .head{margin:0}}
+.tcp{margin-top:34px}

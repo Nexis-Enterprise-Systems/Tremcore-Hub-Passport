@@ -2,8 +2,9 @@
 """Generates the static website pages in web/public from the copy below.
 Run:  python3 web/tools/build-site.py     (the generated pages are committed, so Railway needs no build step)
 Placeholders in [SQUARE BRACKETS] must be replaced before launch (see docs/DECISIONS.md)."""
-import os
+import os, datetime
 OUT = os.path.join(os.path.dirname(__file__), '..', 'public')
+YEAR = datetime.date.today().year   # site.js keeps the footer year right after this
 PHONE, EMAIL, HOURS, CO = '', 'info@tremcore.co.uk', '', '17507064'
 # No postal address is shown anywhere (the old one was a personal address). Add a business address here later if one is wanted.
 ADDR = ''
@@ -15,6 +16,8 @@ HOURS_DT = f'<div><dt>Opening hours</dt><dd>{HOURS}</dd></div>' if HOURS else ''
 ARROW = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 PLAY = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>'
 LOCK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="#d4af55" stroke-width="1.4"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="#d4af55" stroke-width="1.4"/></svg>'
+# 3D gold icons, rendered in Blender (web/public/img/ico). Decorative: the words beside them say what they mean.
+def ico(n, cls=''): return f'<img class="ico3d{" " + cls if cls else ""}" src="/img/ico/{n}.webp" width="192" height="192" alt="" loading="lazy">'
 NAV = [('/', 'Home'), ('/passport/', 'The passport'), ('/what-you-get/', 'What you get'), ('/how-it-works/', 'How it works'), ('/contact/', 'Contact')]
 
 # The passport is not open to the public yet (Nov 2026): every "Sign up" button becomes "Register your interest", which opens the interest-list form.
@@ -48,7 +51,7 @@ def page(path, title, desc, body, current, noindex=False, extra_css=''):
 <meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:type" content="website">
 <link rel="icon" href="/img/favicon.png"><link rel="apple-touch-icon" href="/img/icon-180.png">
 <link rel="preload" href="/fonts/tcserif-700.ttf" as="font" type="font/ttf" crossorigin><link rel="preload" href="/fonts/tcsans-400.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="/site.css">{css}
+<link rel="stylesheet" href="/site.css">{css}<link rel="stylesheet" href="/gold.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -56,20 +59,20 @@ def page(path, title, desc, body, current, noindex=False, extra_css=''):
   <nav class="main" id="nav" aria-label="Main">{nav}</nav>
   <div class="hdr-actions"><a class="btn ghost" href="/app/?login=1">Login</a><a class="btn solid" href="{SIGNUP_HREF}">{SIGNUP_LABEL}</a><button class="btn ghost menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button></div>
 </div></header>
-<div class="masthead"><a href="/" aria-label="Tremcore Ltd home"><img class="mast-logo" src="/img/masthead-logo.jpg" alt="Tremcore Ltd" width="300" height="233"></a><p class="slogan gt">The smarter way to stay compliant</p></div>
-<div class="skyline" aria-hidden="true"><svg class="sky sd" viewBox="0 0 2200 169" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><defs><linearGradient id="gsd" gradientUnits="userSpaceOnUse" x1="0" x2="2200" y1="0" y2="0"><stop offset="0" stop-color="#CF9A3E"/><stop offset=".5" stop-color="#E2C484"/><stop offset="1" stop-color="#DEAA45"/></linearGradient></defs><path d="M0 149 L168.4 147.3 L421.0 147.3 L421.0 150.7 L168.4 150.7 Z" fill="url(#gsd)"/><path d="M2200 149 L2031.6 147.3 L1779.0 147.3 L1779.0 150.7 L2031.6 150.7 Z" fill="url(#gsd)"/><path class="link" d="M740.0 147.3 L1027.5 147.3 L1090.6 149.0 L1027.5 150.7 L740.0 150.7 Z M1460.0 147.3 L1172.5 147.3 L1109.4 149.0 L1172.5 150.7 L1460.0 150.7 Z" fill="url(#gsd)"/><path d="M421.0 149.0 L421.0 117.0 L453.0 117.0 L453.0 149.0 L486.0 149.0 L486.0 102.0 L513.0 102.0 L518.0 110.0 L530.0 110.0 L530.0 125.0 L553.0 125.0 L553.0 49.0 L568.0 49.0 L583.0 7.0 L598.0 35.0 L612.0 35.0 L612.0 125.0 L640.0 125.0 L640.0 75.0 L683.0 75.0 L683.0 135.0 L706.0 135.0 L706.0 112.0 L740.0 112.0 L740.0 149.0" fill="none" stroke="url(#gsd)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M1779.0 149.0 L1779.0 117.0 L1747.0 117.0 L1747.0 149.0 L1714.0 149.0 L1714.0 102.0 L1687.0 102.0 L1682.0 110.0 L1670.0 110.0 L1670.0 125.0 L1647.0 125.0 L1647.0 49.0 L1632.0 49.0 L1617.0 7.0 L1602.0 35.0 L1588.0 35.0 L1588.0 125.0 L1560.0 125.0 L1560.0 75.0 L1517.0 75.0 L1517.0 135.0 L1494.0 135.0 L1494.0 112.0 L1460.0 112.0 L1460.0 149.0" fill="none" stroke="url(#gsd)" stroke-width="3.4" stroke-linejoin="miter"/><path class="gem" d="M1100.0 132 L1117.0 149 L1100.0 166 L1083.0 149 Z" fill="#E2C484"/></svg><svg class="sky sm" viewBox="0 0 1100 174" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><defs><linearGradient id="gsm" gradientUnits="userSpaceOnUse" x1="0" x2="1100" y1="0" y2="0"><stop offset="0" stop-color="#CF9A3E"/><stop offset=".5" stop-color="#E2C484"/><stop offset="1" stop-color="#DEAA45"/></linearGradient></defs><path d="M0 149 L40.4 147.3 L101.0 147.3 L101.0 150.7 L40.4 150.7 Z" fill="url(#gsm)"/><path d="M1100 149 L1059.6 147.3 L999.0 147.3 L999.0 150.7 L1059.6 150.7 Z" fill="url(#gsm)"/><path class="link" d="M420.0 147.3 L516.7 147.3 L537.9 149.0 L516.7 150.7 L420.0 150.7 Z M680.0 147.3 L583.3 147.3 L562.1 149.0 L583.3 150.7 L680.0 150.7 Z" fill="url(#gsm)"/><path d="M101.0 149.0 L101.0 117.0 L133.0 117.0 L133.0 149.0 L166.0 149.0 L166.0 102.0 L193.0 102.0 L198.0 110.0 L210.0 110.0 L210.0 125.0 L233.0 125.0 L233.0 49.0 L248.0 49.0 L263.0 7.0 L278.0 35.0 L292.0 35.0 L292.0 125.0 L320.0 125.0 L320.0 75.0 L363.0 75.0 L363.0 135.0 L386.0 135.0 L386.0 112.0 L420.0 112.0 L420.0 149.0" fill="none" stroke="url(#gsm)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M999.0 149.0 L999.0 117.0 L967.0 117.0 L967.0 149.0 L934.0 149.0 L934.0 102.0 L907.0 102.0 L902.0 110.0 L890.0 110.0 L890.0 125.0 L867.0 125.0 L867.0 49.0 L852.0 49.0 L837.0 7.0 L822.0 35.0 L808.0 35.0 L808.0 125.0 L780.0 125.0 L780.0 75.0 L737.0 75.0 L737.0 135.0 L714.0 135.0 L714.0 112.0 L680.0 112.0 L680.0 149.0" fill="none" stroke="url(#gsm)" stroke-width="3.4" stroke-linejoin="miter"/><path class="gem" d="M550.0 127 L572.0 149 L550.0 171 L528.0 149 Z" fill="#E2C484"/></svg></div>
+<div class="masthead"><a href="/" aria-label="Tremcore Ltd home"><img class="mast-logo" src="/img/logo-3d.webp" alt="Tremcore Ltd" width="1000" height="766" fetchpriority="high"><i class="mast-sheen" aria-hidden="true"></i></a><p class="slogan gt">The smarter way to stay compliant</p></div>
+<div class="skyline" aria-hidden="true"><picture><source media="(max-width:700px)" srcset="/img/skyline-3d-m.webp" width="1500" height="254"><img src="/img/skyline-3d.webp" width="2600" height="220" alt=""></picture></div>
 <main id="main">
 {body}
 </main>
 <div class="rule"></div>
 <footer><div class="wrap fcenter">
-  <a href="/" aria-label="Tremcore Ltd home"><img class="foot-logo" src="/img/masthead-logo.jpg" alt="Tremcore Ltd" width="190" height="147" loading="lazy"></a>
+  <a href="/" aria-label="Tremcore Ltd home"><img class="foot-logo" src="/img/logo-3d.webp" alt="Tremcore Ltd" width="1000" height="766" loading="lazy"></a>
   <p class="f-slogan gt">The smarter way to stay compliant</p>
   <p class="f-sub">Compliance passports for commercial premises.</p>
   <div class="f-rule"></div>
   <nav class="f-nav" aria-label="Footer">{foot}<a href="/app/?login=1">Login</a></nav>
   <a class="f-mail" href="mailto:{EMAIL}">{EMAIL}</a>
-  <p class="legal">&copy; 2026 Tremcore Ltd &middot; Company number {CO}</p>
+  <p class="legal">&copy; <span id="yr">{YEAR}</span> Tremcore Ltd &middot; Company number {CO}</p>
 </div></footer>
 <script src="/site.js"></script>
 </body>
@@ -103,7 +106,7 @@ home = '''<div class="hm"><!-- HERO -->
         <p class="pc-small">Pay yearly and save 15%.</p>
         <div class="pc-ctas">
           <a href="/register/" class="btn btn-primary">Register your interest</a>
-          <a href="#passport-video" class="btn btn-ghost">▶ Watch the video</a>
+          <a href="#passport-video" class="btn btn-ghost">@@PLAY@@ Watch the video</a>
         </div>
       </div>
       <div class="phone-wrap">
@@ -121,7 +124,7 @@ home = '''<div class="hm"><!-- HERO -->
       </div>
       <div class="grid g2">
         <article class="addon">
-          <div class="addon-top"><div class="icon lg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" stroke-width="2.6"/></svg></div><div><h3>Toolbox Talks</h3><p class="addon-sub">Short, ready-to-deliver safety briefings for your team, written for UK workplaces.</p></div></div>
+          <div class="addon-top">@@ICO:message-circle-more lg@@<div><h3>Toolbox Talks</h3><p class="addon-sub">Short, ready-to-deliver safety briefings for your team, written for UK workplaces.</p></div></div>
           <ul class="ticks">
             <li>A library of 30 talks across Health &amp; Safety, Fire Safety, Wellbeing, Workplace Responsibilities and industry-specific topics</li>
             <li>Each talk shows its running time, typically 6 to 15 minutes</li>
@@ -136,7 +139,7 @@ home = '''<div class="hm"><!-- HERO -->
           <a href="/register/" class="btn btn-primary full">Register your interest</a>
         </article>
         <article class="addon">
-          <div class="addon-top"><div class="icon lg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><h3>Staff Clock In / Out</h3><p class="addon-sub">Know who is on site at any moment, which matters for fire roll calls and payroll.</p></div></div>
+          <div class="addon-top">@@ICO:clock-3 lg@@<div><h3>Staff Clock In / Out</h3><p class="addon-sub">Know who is on site at any moment, which matters for fire roll calls and payroll.</p></div></div>
           <ul class="ticks">
             <li>A printable A4 QR poster for your entrance. Staff scan it, tap their name, then clock in or out</li>
             <li>Live attendance log showing who is on site right now</li>
@@ -155,21 +158,22 @@ home = '''<div class="hm"><!-- HERO -->
 
     <div class="wrap features">
       <div class="grid g3">
-        <div class="card"><div class="icon">●</div><h3>A clear picture at a glance</h3><p>Colour-coded statuses make it easy to see what&rsquo;s up to date, what&rsquo;s due soon and what requires attention.</p></div>
-        <div class="card"><div class="icon">?</div><h3>Honest about gaps</h3><p>Missing certificates and dates are shown plainly, never hidden.</p></div>
-        <div class="card"><div class="icon">▢</div><h3>Phone, tablet or desktop</h3><p>Check any site from wherever you are.</p></div>
+        <div class="card">@@ICO:gauge@@<h3>A clear picture at a glance</h3><p>Colour-coded statuses make it easy to see what&rsquo;s up to date, what&rsquo;s due soon and what requires attention.</p></div>
+        <div class="card">@@ICO:file-question-mark@@<h3>Honest about gaps</h3><p>Missing certificates and dates are shown plainly, never hidden.</p></div>
+        <div class="card">@@ICO:monitor-smartphone@@<h3>Phone, tablet or desktop</h3><p>Check any site from wherever you are.</p></div>
       </div>
     </div>
   </div>
 
   <!-- PASSPORT -->
   <section>
-    <div class="wrap">
+    <div class="wrap premwrap">
       <div class="head">
-        <p class="kicker">The Tremcore passport brings it all together in one place.</p>
+        <p class="say">The Tremcore passport brings it all together in one place.</p>
         <h2>Your premises, in your hands</h2>
         <p>Each site gets its own passport: every record and every renewal, kept together.</p>
       </div>
+      <img class="prem" src="/img/high-street.webp" width="1190" height="950" loading="lazy" alt="A 3D model of The Red Lion, a traditional pub on a high street corner at night">
     </div>
   </section>
 
@@ -181,12 +185,12 @@ home = '''<div class="hm"><!-- HERO -->
         <h2>There's a lot more behind the passport</h2>
         <p>Built for people who look after commercial premises, whether that's one site or a whole estate.</p>
       </div>
-      <div class="grid g3">
-        <div class="card"><div class="icon">◫</div><h3>Your whole estate</h3><p>Every site's status side by side.</p></div>
-        <div class="card"><div class="icon">!</div><h3>What matters most</h3><p>Clearly labelled priorities, so you know where to start.</p></div>
-        <div class="card"><div class="icon">◷</div><h3>Reminders</h3><p>Timely alerts before renewals fall due.</p></div>
-        <div class="card"><div class="icon">⚿</div><h3>Protected records</h3><p>Private by default, with control over who sees what.</p></div>
-        <div class="card"><div class="icon">✎</div><h3>Tailored checks</h3><p>Add custom checks that suit your premises.</p></div>
+      <div class="grid g3 five">
+        <div class="card">@@ICO:building-2@@<h3>Your whole estate</h3><p>Every site's status side by side.</p></div>
+        <div class="card">@@ICO:flag@@<h3>What matters most</h3><p>Clearly labelled priorities, so you know where to start.</p></div>
+        <div class="card">@@ICO:bell-ring@@<h3>Reminders</h3><p>Timely alerts before renewals fall due.</p></div>
+        <div class="card">@@ICO:lock-keyhole@@<h3>Protected records</h3><p>Private by default, with control over who sees what.</p></div>
+        <div class="card">@@ICO:sliders-horizontal@@<h3>Tailored checks</h3><p>Add custom checks that suit your premises.</p></div>
       </div>
     </div>
   </section>
@@ -222,17 +226,18 @@ home = '''<div class="hm"><!-- HERO -->
     </div>
   </section></div>'''
 
+CAT_ICO = {'Fire safety': 'flame', 'Electrical': 'zap', 'Water hygiene': 'droplets', 'Building and services': 'building', 'Further services': 'layers-2', 'Tailored to your premises': 'pencil-ruler', 'Your records, kept private.': 'shield-check', 'Private document storage': 'folder-lock', 'Changes tracked': 'history'}
 def cat(t, p, lis):
     ul = '<ul>' + ''.join(f'<li>{x}</li>' for x in lis) + '</ul>' if lis else ''
-    return f'<div class="tile"><span class="rule"></span><div class="h3">{t}</div><p>{p}</p>{ul}</div>'
-passport = f'''<section class="sec alt"><div class="wrap"><div class="center-head"><div class="eyebrow">See it in action</div><h2 class="h2">Everything in one place, made simple.</h2><p class="lead">Take a quick look at how the platform works, including compliance tracking, certificates, important dates, site management, toolbox talks and staff attendance.</p></div><div class="vidwrap"><video id="passport-video" controls preload="metadata" playsinline poster="/media/img/film-poster.jpg" width="720" height="1280" aria-label="Tremcore Compliance Passport film, about 1 minute 45 seconds"><source src="/media/tremcore-film.mp4" type="video/mp4">Your browser can&rsquo;t play this video.</video></div></div></section>
+    return f'<div class="tile">{ico(CAT_ICO[t])}<h3 class="h3">{t}</h3><p>{p}</p>{ul}</div>'
+passport = f'''<section class="sec alt"><div class="wrap"><div class="center-head"><div class="eyebrow">See it in action</div><h1 class="h2">Everything in one place, made simple.</h1><p class="lead">Take a quick look at how the platform works, including compliance tracking, certificates, important dates, site management, toolbox talks and staff attendance.</p></div><div class="vidwrap"><video id="passport-video" controls preload="metadata" playsinline poster="/media/img/film-poster.jpg" width="720" height="1280" aria-label="Tremcore Compliance Passport film, about 1 minute 45 seconds"><source src="/media/tremcore-film.mp4" type="video/mp4">Your browser can&rsquo;t play this video.</video></div></div></section>
 <section class="sec"><div class="wrap"><div class="eyebrow">What it covers</div><h2 class="h2">Everything your property needs to stay safe and compliant.</h2><p class="lead">Each property&rsquo;s passport brings together the relevant safety checks and requirements in one place. You can also add your own checks to cover any specific needs or requirements unique to your premises.</p>
 <div class="grid3">''' + cat('Fire safety','Assessments, alarms, lighting and equipment.',['Fire risk assessments','Fire alarm servicing','Emergency lighting']) + cat('Electrical','Installation and equipment testing.',['Installation condition reports','Portable appliance testing']) + cat('Water hygiene','Keeping water systems safe.',['Legionella risk assessments','Temperature monitoring']) + cat('Building and services','The wider fabric and plant.',['Asbestos management','Gas and heating','Air conditioning']) + cat('Further services','Further services available, all built in and ready to activate in your core passport.',[]) + cat('Tailored to your premises','Add your own checks and requirements to cover anything specific to your property or business, from kitchen extract cleaning to specialist equipment inspections.',[]) + f'''</div>
 <p class="small" style="margin-top:28px;max-width:70ch">These are examples. Which checks apply, and how often, depends on the premises, the equipment, current legislation and guidance, and your risk assessment. Nothing here is legal advice.</p></div></section>
 <section class="sec alt"><div class="wrap"><div class="grid2" style="align-items:center"><div><div class="eyebrow">Traffic lights</div><h2 class="h2">See where you stand in a second</h2><p class="lead">Every check is assigned a due date and colour-coded status, making it easy to see what&rsquo;s up to date and what needs attention. Where a date hasn&rsquo;t been recorded, this is clearly highlighted rather than being shown as compliant.</p>
 <div class="lights"><div><span class="dot g"></span><span><b>In date.</b> More than 30 days to go.</span></div><div><span class="dot a"></span><span><b>Due soon.</b> Due within 30 days.</span></div><div><span class="dot r"></span><span><b>Overdue.</b> Past the due date.</span></div><div><span class="dot m"></span><span><b>No date.</b> No due date has been recorded.</span></div></div></div>
 <div class="card"><div class="bar" aria-hidden="true"></div><div style="margin-top:20px"><b>Your score, across every site</b><p style="color:var(--mute);margin:6px 0 14px">We&rsquo;ll show you how your own properties would look.</p>{SIGNUP}</div></div></div></div></section>
-<section class="sec alt"><div class="wrap"><div class="eyebrow">Privacy and control</div><h2 class="h2">Your records stay yours</h2><div class="grid3">''' + ''.join(f'<div class="tile"><span class="rule"></span><div class="h3">{a}</div><p>{b}</p></div>' for a,b in [('Your records, kept private.','Each company has access only to its own properties, information and records, ensuring your business data remains separate and confidential.'),('Private document storage','Certificates, documents and uploaded photos are stored securely.'),('Changes tracked','Changes to your compliance records are recorded, giving you a clear history of updates and activity.')]) + '</div></div></section>' + """<section class="sec"><div class="wrap center-head"><div class="eyebrow">On your phone</div><h2 class="h2">Your whole passport in your pocket</h2><p class="lead">Your score, your checks and your tasks, wherever you are.</p>@@PHONE@@</div></section>""" + cta('Ready to see your own sites&rsquo; compliance score?','Sign up today, it only takes a few minutes!')
+<section class="sec alt"><div class="wrap"><div class="eyebrow">Privacy and control</div><h2 class="h2">Your records stay yours</h2><div class="grid3">''' + ''.join(f'<div class="tile">{ico(CAT_ICO[a])}<h3 class="h3">{a}</h3><p>{b}</p></div>' for a,b in [('Your records, kept private.','Each company has access only to its own properties, information and records, ensuring your business data remains separate and confidential.'),('Private document storage','Certificates, documents and uploaded photos are stored securely.'),('Changes tracked','Changes to your compliance records are recorded, giving you a clear history of updates and activity.')]) + '</div></div></section>' + """<section class="sec"><div class="wrap center-head"><div class="eyebrow">On your phone</div><h2 class="h2">Your whole passport in your pocket</h2><p class="lead">Your score, your checks and your tasks, wherever you are.</p>@@PHONE@@</div></section>""" + cta('Ready to see your own sites&rsquo; compliance score?','Sign up today, it only takes a few minutes!')
 
 def faq(q, a): return f'<details><summary><span>{q}</span><span class="plus" aria-hidden="true">+</span></summary><p>{a}</p></details>'
 rows = ''.join(f'<div class="drow"><span class="dot {c}"></span><span>{t}</span><span class="lab">{l}</span></div>' for c,t,l in [('g','Fire risk assessment','In date'),('a','Fire alarm service and test','Due in 12d'),('r','Portable appliance testing','Overdue 4d'),('m','Kitchen extract cleaning','No date'),('g','Legionella risk assessment','In date')])
@@ -283,13 +288,13 @@ what = f'''<section class="sec"><div class="wrap"><div class="center-head"><div 
     </div>
   </div>
 </section>
-<div class="center-head"><h2 class="h2">One passport, tailored to your business.</h2><p class="lead">Whether you have one location or several, tell us a little about your business and we&rsquo;ll put together a personalised quote based on your requirements.</p></div>
+<div class="center-head"><h1 class="h2">One passport, tailored to your business.</h1><p class="lead">Whether you have one location or several, tell us a little about your business and we&rsquo;ll put together a personalised quote based on your requirements.</p></div>
 {row_open}<article class="plan-card"><div class="eyebrow">The Compliance Passport</div><h3 class="h3" style="font-size:36px">Self-Managed</h3><p style="color:var(--mute)">For businesses that want to keep their own records and arrange their own inspections.</p>
 <ul><li>Your own digital compliance passport</li><li>Traffic-light view of every property</li><li>Reminders before anything lapses</li><li>Upload and keep your certificates safe</li><li>Add your own checks for your premises</li></ul>
-<div class="quote">Tailored to your premises. Ask for a quote.<div class="row" style="margin-top:16px">{SIGNUP}<a class="btn ghost" href="#demo-player">{PLAY} Watch the preview</a><a class="btn ghost" href="/contact/?package=1">Ask a question</a></div></div></article>
+<div class="quote">Tailored to your premises. Ask for a quote.<div class="row" style="margin-top:16px">{SIGNUP}<a class="btn ghost" href="#demo">{PLAY} Watch the video</a><a class="btn ghost" href="/contact/?package=1">Ask a question</a></div></div></article>
 {managed_html if SHOW_MANAGED else ""}{row_close}<div id="demo" class="demo-video"><div class="center-head"><div class="eyebrow">See it in action</div><h2 class="h2">Everything in one place, made simple.</h2></div><div class="vidwrap"><video id="passport-video" controls preload="metadata" playsinline poster="/media/img/film-poster.jpg" width="720" height="1280" aria-label="Tremcore Compliance Passport film, about 1 minute 45 seconds"><source src="/media/tremcore-film.mp4" type="video/mp4">Your browser can&rsquo;t play this video.</video></div></div></div></section>''' + cta('','')
-how = f'''<section class="sec"><div class="wrap"><div class="eyebrow">How it works</div><h2 class="h2">Simple to start. Easy to live with.</h2>
-<ol class="steps"><li><span class="no">01</span><div class="h3">Get Started</div><p>Create your account and add your first site. It&rsquo;s quick and easy, and only takes a few minutes to get started.</p></li><li><span class="no">02</span><div class="h3">Add your records</div><p>Upload certificates, enter due dates and add the checks specific to your premises. Each site has its own passport, ready on your mobile or desktop.</p></li><li><span class="no">03</span><div class="h3">Stay on top of it</div><p>Keep your records up to date and keep your property safe.</p></li></ol></div></section>
+how = f'''<section class="sec"><div class="wrap"><div class="eyebrow">How it works</div><h1 class="h2">Simple to start. Easy to live with.</h1>
+<ol class="steps"><li>{ico("n1", "no3d")}<h2 class="h3">Get started</h2><p>Create your account and add your first site. It&rsquo;s quick and easy, and only takes a few minutes to get started.</p></li><li>{ico("n2", "no3d")}<h2 class="h3">Add your records</h2><p>Upload certificates, enter due dates and add the checks specific to your premises. Each site has its own passport, ready on your mobile or desktop.</p></li><li>{ico("n3", "no3d")}<h2 class="h3">Stay on top of it</h2><p>Keep your records up to date and keep your property safe.</p></li></ol></div></section>
 <section class="sec alt" id="faq"><div class="wrap"><div class="eyebrow">Questions</div><h2 class="h2">Before you ask</h2><p class="lead">Something not covered here? Get in touch and we will answer it.</p><div class="faq">''' + ''.join(faq(q,a) for q,a in [
 ('Is every check on the list a legal requirement?','No. The list shows common checks for commercial premises. What applies to your property, and how often, depends on the premises, the equipment, current legislation and guidance, and your risk assessment. If you are unsure, ask us.'),
 ('Can I keep using my own contractors?','Yes. You stay in control. You choose your own contractors and record the results in your passport.'),
@@ -298,8 +303,8 @@ how = f'''<section class="sec"><div class="wrap"><div class="eyebrow">How it wor
 ('Does it work on a phone?','Yes. It is designed to work on phones, tablets and computers.'),
 ('Can I see it before I decide?','Watch the short preview on this site. The passport is simple to use, and we are adding short training videos so you can learn it at your own pace. If you have a question first, ask us.'),
 ('How much does it cost?','<span data-price="l1.m0">&pound;14.99</span> a month for your first site, which includes a head-office user and one manager, and <span data-price="l1.m1">&pound;7.99</span> a month for each extra site, which includes one more user. Pay yearly and save 15%. No VAT is added to these prices.')]) + '</div></div></section>' + cta('Have a question we haven&rsquo;t answered?','Send us a message and we will get back to you.')
-contact = f'''<section class="sec"><div class="wrap contact"><div><div class="eyebrow">Contact us</div><h2 class="h2">Get in Touch</h2><p class="lead">For further information about our packages or to discuss the options available, please get in touch. We&rsquo;d be happy to answer any questions and help you find the package best suited to your property.</p>
-<dl class="cd">{PHONE_DT}<div><dt>Email</dt><dd>{EMAIL}</dd></div>{HOURS_DT}</dl></div>
+contact = f'''<section class="sec"><div class="wrap contact"><div><div class="eyebrow">Contact us</div><h1 class="h2">Get in touch</h1><p class="lead">For further information about our packages or to discuss the options available, please get in touch. We&rsquo;d be happy to answer any questions and help you find the package best suited to your property.</p>
+<dl class="cd">{PHONE_DT}<div><dt>Email</dt><dd><a href="mailto:{EMAIL}">{EMAIL}</a></dd></div>{HOURS_DT}</dl></div>
 <form class="f card" id="enquiry" method="post" action="/api/enquiry"><div class="two"><div><label class="lbl" for="f-name">Your name</label><input class="fld" id="f-name" name="name" type="text" autocomplete="name" required maxlength="120"></div><div><label class="lbl" for="f-company">Company</label><input class="fld" id="f-company" name="company" type="text" autocomplete="organization" maxlength="160"></div></div>
 <div class="two"><div><label class="lbl" for="f-email">Email</label><input class="fld" id="f-email" name="email" type="email" autocomplete="email" required maxlength="200"></div><div><label class="lbl" for="f-phone">Phone</label><input class="fld" id="f-phone" name="phone" type="tel" autocomplete="tel" maxlength="40"></div></div>
 <div class="two"><div><label class="lbl" for="f-sites">Number of properties</label><select class="fld" id="f-sites" name="sites"><option value="1">1</option><option value="2-5">2 to 5</option><option value="6-20">6 to 20</option><option value="20+">More than 20</option></select></div><div><label class="lbl" for="f-topic">Subject</label><select class="fld" id="f-topic" name="topic"><option value="">Not sure yet</option><option value="multisite">Free multi-site hub</option><option value="other">Other</option></select></div></div>
@@ -310,7 +315,7 @@ contact = f'''<section class="sec"><div class="wrap contact"><div><div class="ey
 
 
 register = f'''<section class="sec"><div class="wrap contact"><div><div class="eyebrow">Coming soon</div><h1 class="h2">Register your interest</h1><p class="lead">The Self-Managed Compliance Passport is opening soon. Tell us about your business and we will email you the moment you can sign up. There is no payment now and no obligation.</p>
-<dl class="cd"><div><dt>Email</dt><dd>{EMAIL}</dd></div></dl></div>
+<dl class="cd"><div><dt>Email</dt><dd><a href="mailto:{EMAIL}">{EMAIL}</a></dd></div></dl></div>
 <form class="f card" id="interest" method="post" action="/api/interest"><div class="two"><div><label class="lbl" for="r-name">Your name</label><input class="fld" id="r-name" name="name" type="text" autocomplete="name" required maxlength="120"></div><div><label class="lbl" for="r-email">Email address</label><input class="fld" id="r-email" name="email" type="email" autocomplete="email" required maxlength="200"></div></div>
 <div><label class="lbl" for="r-biz">Business name</label><input class="fld" id="r-biz" name="business_name" type="text" autocomplete="organization" required maxlength="160"></div>
 <div><label class="lbl" for="r-addr">Business address</label><textarea class="fld" id="r-addr" name="business_address" rows="3" autocomplete="street-address" required maxlength="400"></textarea></div>
@@ -353,13 +358,16 @@ terms = f'''<section class="sec"><div class="wrap narrow"><div class="eyebrow">T
 </div></section>'''
 
 
-home = home.replace('@@ASKUP@@', ask_menu('cband')).replace('@@PHONE@@', PHONE3D)
+import re
+home = re.sub(r'@@ICO:([a-z0-9-]+)( lg)?@@', lambda m: ico(m[1], (m[2] or '').strip()), home)
+home = home.replace('@@ASKUP@@', ask_menu('cband')).replace('@@PHONE@@', PHONE3D).replace('@@PLAY@@', PLAY)
 passport = passport.replace('@@PHONE@@', PHONE3D)
 page('/', 'Tremcore | Compliance passports for commercial premises', 'One clear view of certificates, due dates and reminders across your commercial properties.', home, '/', extra_css='home.css')
 page('/passport/', 'The passport | Tremcore', 'The checks that keep a building safe, with traffic lights and reminders, in one place.', passport, '/passport/')
 page('/what-you-get/', 'What you get | Tremcore', 'The Self-Managed Compliance Passport, quoted to suit your premises.', what, '/what-you-get/')
 page('/how-it-works/', 'How it works | Tremcore', 'Simple to start, easy to live with. Common questions answered.', how, '/how-it-works/')
 page('/contact/', 'Contact us | Tremcore', 'Ask us a question about the Compliance Passport.', contact, '/contact/')
+page('/404/', 'Page not found | Tremcore', 'That page could not be found.', '<section class="sec"><div class="wrap center-head"><div class="eyebrow">Page not found</div><h1 class="h2">Sorry, we can&rsquo;t find that page</h1><p class="lead">It may have moved, or the link may be out of date.</p><div class="row" style="justify-content:center;margin-top:28px"><a class="btn solid" href="/">Go to the home page</a><a class="btn ghost" href="/contact/">Contact us</a></div></div></section>', '', noindex=True)
 print('built the pages')
 page('/privacy/', 'Privacy notice | Tremcore', 'How Tremcore uses your information.', privacy, '/privacy/', noindex=True)
 page('/register/', 'Register your interest | Tremcore', 'Be first to know when the Tremcore Compliance Passport opens.', register, '/register/')

@@ -1218,10 +1218,14 @@ const server = http.createServer((req, res) => {
   if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'Forbidden');
   fs.stat(file, (err, st) => {
     if (!err && st.isDirectory()) { res.writeHead(301, { Location: pathname + '/' }); return res.end(); }
-    if (err || !st.isFile()) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' }, area);
+    if (err || !st.isFile()) {
+      // A person who follows an old link on the website gets a proper page with a way back; everything else gets a plain answer.
+      if (area === 'site' && /\btext\/html\b/.test(req.headers.accept || '')) return fs.readFile(path.join(PUBLIC_DIR, '404', 'index.html'), (e2, page) => send(res, 404, e2 ? 'Not found' : page, { 'Content-Type': e2 ? 'text/plain' : TYPES['.html'], 'Cache-Control': 'no-store' }, area));
+      return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' }, area);
+    }
     const ext = path.extname(file).toLowerCase();
     // The shell and service worker must always be fresh; images can be cached.
-    const cache = ['.png', '.jpg', '.jpeg', '.mp4', '.ttf'].includes(ext) ? 'public, max-age=86400' : area === 'clock' ? 'no-store' : 'no-cache';
+    const cache = ['.png', '.jpg', '.jpeg', '.webp', '.mp4', '.ttf'].includes(ext) ? 'public, max-age=86400' : area === 'clock' ? 'no-store' : 'no-cache';
     const base = Object.assign(securityHeaders(area), { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': cache, 'Accept-Ranges': 'bytes' });
     // Video needs byte ranges (phones ask for the file in pieces).
     const rg = ext === '.mp4' && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');

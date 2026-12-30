@@ -20,6 +20,9 @@
     }).catch(function () { /* keep the printed prices */ });
   }
 
+  // footer year
+  var yr = $('#yr'); if (yr) yr.textContent = String(new Date().getFullYear());
+
   // mobile menu
   var mb = $('.menu'), nav = $('nav.main');
   if (mb && nav) mb.addEventListener('click', function () {

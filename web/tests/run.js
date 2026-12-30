@@ -2105,9 +2105,17 @@ const USERS = {
     let signupOpen = false;
     await pg.route('**/rest/v1/rpc/signup_open', (rt) => rt.fulfill({ status: 200, contentType: 'application/json', body: String(signupOpen) }));
     pg.on('console', (m) => { if (m.type() === 'error') probs.push(m.text()); }); pg.on('pageerror', (e) => probs.push(String(e)));
-    for (const [u, h] of [['/', 'Commercial property compliance'], ['/passport/', 'Everything in one place, made simple.'], ['/what-you-get/', 'One passport'], ['/how-it-works/', 'Simple to start'], ['/contact/', 'Get in Touch']]) {
+    for (const [u, h] of [['/', 'Commercial property compliance'], ['/passport/', 'Everything in one place, made simple.'], ['/what-you-get/', 'One passport'], ['/how-it-works/', 'Simple to start'], ['/contact/', 'Get in touch']]) {
       await pg.goto(base + u); check('website page loads: ' + u, (await pg.locator('h1,h2').first().innerText()).toLowerCase().includes(h.toLowerCase()));
     }
+    for (const u of ['/', '/passport/', '/what-you-get/', '/how-it-works/', '/contact/', '/register/', '/terms/', '/privacy/']) {
+      await pg.goto(base + u);
+      check('page has one main heading, the 3D logo and no broken pictures or dead jump links: ' + u, await pg.evaluate(async () => {
+        const im = [...document.images]; im.forEach((i) => { i.loading = 'eager'; }); await Promise.all(im.map((i) => i.decode().catch(() => {})));
+        return document.querySelectorAll('h1').length === 1 && !!document.querySelector('.mast-logo[src="/img/logo-3d.webp"]') && im.every((i) => i.naturalWidth > 0) && [...document.querySelectorAll('main a[href^="#"]')].every((a) => document.querySelector(a.getAttribute('href')));
+      }));
+    }
+    { const r = await fetch(base + '/no-such-page/', { headers: { accept: 'text/html' } }); const t = await r.text(); check('a wrong address shows the friendly page with a way home, still marked 404', r.status === 404 && t.includes('find that page') && t.includes('href="/"')); }
     await pg.goto(base + '/');
     check('website shows no passport sign-in', (await pg.locator('text=Sign in').count()) === 0 && (await pg.locator('a[href="/app/?login=1"]').count()) >= 1);
     check('website never mentions Level 2 or 3 or jobs', !/Level 2|Level 3|Raise a Job|Managed Compliance/i.test(await pg.locator('body').innerText()));
@@ -2116,7 +2124,7 @@ const USERS = {
     await pg.goto(base + '/'); { const t = await pg.locator('body').innerText(); check('home page: Sound familiar section and Yours to run card are gone, the passport cards are gone, and the new wording is in', !/Sound familiar|Yours to run|Certificates in inboxes|Your reminders/i.test(t) && t.includes('More add-ons = better value with Tremcore.') && t.includes('A clear picture at a glance') && t.toLowerCase().includes('the tremcore passport brings it all together in one place.') && (await pg.locator('.hm .features .card').count()) === 3); }
     await pg.goto(base + '/passport/'); { const t = await pg.locator('body').innerText(); check('passport page: no "and more", new Further services card, 3 privacy cards, new closing wording', !/and more/i.test(t) && t.includes('Further services') && t.includes('Tailored to your premises') && !/Rules enforced/i.test(t) && t.includes('Changes tracked') && t.includes('No due date has been recorded.') && t.includes('Sign up today, it only takes a few minutes!')); }
     await pg.goto(base + '/what-you-get/');
-    check('what you get page shows the 3 price boxes above the new heading, with the bottom section keeping both buttons and no heading', (await pg.locator('.tcp-card').count()) === 3 && (await pg.locator('.tcp-feature .tcp-price b').innerText()) === '£14.99' && (await pg.locator('h2:has-text("One passport, tailored to your business.")').count()) === 1 && (await pg.locator('.cta h2').count()) === 0 && (await pg.locator('.cta a.btn.solid[href="/register/"]').count()) === 1 && (await pg.locator('.cta .askdd').count()) === 1);
+    check('what you get page shows the 3 price boxes above the new heading, with the bottom section keeping both buttons and no heading', (await pg.locator('.tcp-card').count()) === 3 && (await pg.locator('.tcp-feature .tcp-price b').innerText()) === '£14.99' && (await pg.locator('h1:has-text("One passport, tailored to your business.")').count()) === 1 && (await pg.locator('.cta h2').count()) === 0 && (await pg.locator('.cta a.btn.solid[href="/register/"]').count()) === 1 && (await pg.locator('.cta .askdd').count()) === 1);
     await pg.goto(base + '/contact/?topic=multisite'); check('contact form subject offers the subjects and the link preselects one', (await pg.locator('#f-topic option').allInnerTexts()).join('|') === 'Not sure yet|Free multi-site hub|Other' && (await pg.locator('#f-topic').inputValue()) === 'multisite' && (await pg.locator('#f-pkg').count()) === 0);
     await pg.goto(base + '/what-you-get/'); await pg.waitForTimeout(400);
     check('website has Register your interest buttons everywhere and no "Book a demo" anywhere', (await pg.locator('a.btn.solid[href="/register/"]:visible').count()) >= 2 && !/book (a|my) demo/i.test(await pg.locator('body').innerText()) && (await pg.locator('.hdr-actions a.btn.solid').innerText()) === 'Register your interest');
