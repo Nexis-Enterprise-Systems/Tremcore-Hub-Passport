@@ -174,10 +174,10 @@ const USERS = {
     return realFetch(u, o);
   };
   const post = (body, h) => realFetch(base + '/api/enquiry', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json' }, h || {}), body: JSON.stringify(body) });
-  let r = await post({ name: 'Sam', email: 'sam@example.com', sites: '2-5', package: '1', topic: 'website', message: 'Hi' });
+  let r = await post({ name: 'Sam', email: 'sam@example.com', sites: '2-5', package: '1', topic: 'multisite', message: 'Hi' });
   check('enquiry is stored through the public key only', r.status === 200 && sent.length === 1 && sent[0].u.endsWith('/rest/v1/enquiries') && sent[0].o.headers.apikey === 'anon-public-key' && !JSON.stringify(sent[0]).includes('SERVICE-SECRET'));
   check('enquiry fields are mapped', JSON.parse(sent[0].o.body).package_interest === 'self_managed' && JSON.parse(sent[0].o.body).sites === '2-5');
-  check('enquiry subject is added to the start of the message', JSON.parse(sent[0].o.body).message === 'Question about: Website\n\nHi');
+  check('enquiry subject is added to the start of the message', JSON.parse(sent[0].o.body).message === 'Question about: Free multi-site hub\n\nHi');
   r = await post({ name: 'Sam', email: 'sam@example.com', package: '2' }); check('enquiry about Managed Service is stored as such', r.status === 200 && JSON.parse(sent[sent.length - 1].o.body).package_interest === 'managed_service');
   r = await post({ name: '', email: 'sam@example.com' }); check('enquiry needs a name', r.status === 422);
   r = await post({ name: 'Sam', email: 'nope' }); check('enquiry needs a valid email', r.status === 422);
@@ -2116,8 +2116,8 @@ const USERS = {
     await pg.goto(base + '/'); { const t = await pg.locator('body').innerText(); check('home page: Sound familiar section and Yours to run card are gone, the passport cards are gone, and the new wording is in', !/Sound familiar|Yours to run|Certificates in inboxes|Your reminders/i.test(t) && t.includes('More add-ons = better value with Tremcore.') && t.includes('A clear picture at a glance') && t.toLowerCase().includes('the tremcore passport brings it all together in one place.') && (await pg.locator('.hm .features .card').count()) === 3); }
     await pg.goto(base + '/passport/'); { const t = await pg.locator('body').innerText(); check('passport page: no "and more", new Further services card, 3 privacy cards, new closing wording', !/and more/i.test(t) && t.includes('Further services') && t.includes('Tailored to your premises') && !/Rules enforced/i.test(t) && t.includes('Changes tracked') && t.includes('No due date has been recorded.') && t.includes('Sign up today, it only takes a few minutes!')); }
     await pg.goto(base + '/what-you-get/');
-    check('what you get page shows the 7 price boxes above the new heading, with the bottom section keeping both buttons and no heading', (await pg.locator('.tcp-card').count()) === 7 && (await pg.locator('.tcp-feature .tcp-price b').innerText()) === '£14.99' && (await pg.locator('h2:has-text("One passport, tailored to your business.")').count()) === 1 && (await pg.locator('.cta h2').count()) === 0 && (await pg.locator('.cta a.btn.solid[href="/register/"]').count()) === 1 && (await pg.locator('.cta .askdd').count()) === 1);
-    await pg.goto(base + '/contact/?topic=social'); check('contact form subject offers the three subjects and the link preselects one', (await pg.locator('#f-topic option').allInnerTexts()).join('|') === 'Not sure yet|Free multi-site hub|Website|Social media management|Other' && (await pg.locator('#f-topic').inputValue()) === 'social' && (await pg.locator('#f-pkg').count()) === 0);
+    check('what you get page shows the 3 price boxes above the new heading, with the bottom section keeping both buttons and no heading', (await pg.locator('.tcp-card').count()) === 3 && (await pg.locator('.tcp-feature .tcp-price b').innerText()) === '£14.99' && (await pg.locator('h2:has-text("One passport, tailored to your business.")').count()) === 1 && (await pg.locator('.cta h2').count()) === 0 && (await pg.locator('.cta a.btn.solid[href="/register/"]').count()) === 1 && (await pg.locator('.cta .askdd').count()) === 1);
+    await pg.goto(base + '/contact/?topic=multisite'); check('contact form subject offers the subjects and the link preselects one', (await pg.locator('#f-topic option').allInnerTexts()).join('|') === 'Not sure yet|Free multi-site hub|Other' && (await pg.locator('#f-topic').inputValue()) === 'multisite' && (await pg.locator('#f-pkg').count()) === 0);
     await pg.goto(base + '/what-you-get/'); await pg.waitForTimeout(400);
     check('website has Register your interest buttons everywhere and no "Book a demo" anywhere', (await pg.locator('a.btn.solid[href="/register/"]:visible').count()) >= 2 && !/book (a|my) demo/i.test(await pg.locator('body').innerText()) && (await pg.locator('.hdr-actions a.btn.solid').innerText()) === 'Register your interest');
     check('website has a single "Login" button in the header and footer, both leading to the app', (await pg.locator('.hdr-actions a[href="/app/?login=1"]').innerText()) === 'Login' && (await pg.locator('footer a[href="/app/?login=1"]').innerText()) === 'Login' && (await pg.locator('text=Client login').count()) === 0);
@@ -2130,23 +2130,24 @@ const USERS = {
     signupOpen = false;
     for (const u of ['/terms/', '/privacy/']) { await pg.goto(base + u); check('legal page loads and says a few clauses are pending solicitor review: ' + u, (await pg.locator('.quote').innerText()).includes('pending a full solicitor review') && (await pg.locator('meta[name=robots]').getAttribute('content')) === 'noindex'); }
     await pg.goto(base + '/');
-    check('new home page: phone picture, both add-ons, the websites and media section and the "winning customers" wording', (await pg.locator('.hm img.appphone').count()) === 1 && (await pg.locator('.hm .addon').count()) === 2 && (await pg.locator('#websites').innerText()).includes('winning customers.') && (await pg.locator('#websites a[href="/media/"]').count()) === 1);
-    check('every page shares the logo banner, centred menu and footer: home, passport, contact, media', await (async () => { for (const u of ['/', '/passport/', '/contact/', '/media/']) { await pg.goto(base + u); if ((await pg.locator('.masthead .mast-logo').count()) !== 1 || (await pg.locator('header.top nav.main a').count()) !== 6 || (await pg.locator('footer .f-nav').count()) !== 1) return false; } return true; })());
+    check('new home page: phone picture, both add-ons, and no websites or media sections (removed 30 Dec 2026)', (await pg.locator('.hm img.appphone').count()) === 1 && (await pg.locator('.hm .addon').count()) === 2 && (await pg.locator('#websites, #media-video').count()) === 0);
+    check('every page shares the logo banner, centred menu and footer: home, passport, contact', await (async () => { for (const u of ['/', '/passport/', '/contact/']) { await pg.goto(base + u); if ((await pg.locator('.masthead .mast-logo').count()) !== 1 || (await pg.locator('header.top nav.main a').count()) !== 5 || (await pg.locator('footer .f-nav').count()) !== 1) return false; } return true; })());
     await pg.goto(base + '/');
     // Self-Managed showcase video: home (under the phone), passport page and what-you-get; the old 20-second walkthrough is gone
     for (const u of ['/', '/passport/', '/what-you-get/']) {
       await pg.goto(base + u);
-      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="/media/tremcore-self-managed-showcase-2.mp4"]').count()) === 1);
-      check('Ask us a question drop-down lists the three subjects on ' + u, (await pg.locator('details.askdd:visible .askmenu a, details.askdd .askmenu a').count()) >= 4);
+      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="/media/tremcore-film.mp4"]').count()) === 1);
+      check('Ask us a question drop-down lists the subjects on ' + u, (await pg.locator('details.askdd:visible .askmenu a, details.askdd .askmenu a').count()) >= 2);
       check('big play button is centred on the video on ' + u, (await pg.locator('.vidwrap .vplay').count()) >= 1);
       check('the old 20-second walkthrough is gone from ' + u, (await pg.locator('#demo-player').count()) === 0 && !(await pg.content()).includes('20-second'));
     }
     await pg.goto(base + '/');
     check('home video sits under the phone picture', await pg.evaluate(() => { const v = document.querySelector('#passport-video').getBoundingClientRect(), p = document.querySelector('.hm .appphone').getBoundingClientRect(); return v.top >= p.bottom - 1; }));
     {
-      const r1 = await fetch(base + '/media/tremcore-self-managed-showcase-2.mp4', { headers: { Range: 'bytes=0-99' } });
+      const r1 = await fetch(base + '/media/tremcore-film.mp4', { headers: { Range: 'bytes=0-99' } });
       check('showcase video is served in ranges so it can play and skip', r1.status === 206 && (await r1.arrayBuffer()).byteLength === 100);
-      check('showcase poster image is served', (await fetch(base + '/media/img/sm-poster-2.jpg')).status === 200);
+      check('the removed Media page sends people to the home page', (await fetch(base + '/media/', { redirect: 'manual' })).headers.get('location') === '/' && (await fetch(base + '/media/red-lion/', { redirect: 'manual' })).status === 302);
+      check('showcase poster image is served', (await fetch(base + '/media/img/film-poster.jpg')).status === 200);
     }
     // contact form, using a faked server reply
     await pg.goto(base + '/contact/');

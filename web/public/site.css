@@ -230,7 +230,7 @@ details.askdd>summary{padding:0 22px;margin:0;display:inline-flex;align-items:ce
 .skyline .sm{display:none}
 @media (max-width:700px){.skyline .sd{display:none}.skyline .sm{display:block}}
 
-.appphone.big{display:block;width:290px;max-width:84vw;height:auto;margin:28px auto 0;filter:drop-shadow(0 30px 50px rgba(0,0,0,.7)) drop-shadow(0 0 60px rgba(212,175,85,.12))}
+
 .tcp{max-width:760px;margin:28px auto 44px;padding:0 4px;font-family:inherit;color:#F3EEE4}
 .tcp *{box-sizing:border-box}
 .tcp-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px 16px}
@@ -252,3 +252,18 @@ details.askdd>summary{padding:0 22px;margin:0;display:inline-flex;align-items:ce
   .tcp-grid{grid-template-columns:1fr;gap:22px}
   .tcp-feature .tcp-price b{font-size:46px}
 }
+
+/* 3D phone: a rendered phone picture with the app screen fitted onto the glass. --k is the phone's size (1 = 981px wide). */
+.p3d{--k:.335;position:relative;width:calc(981px*var(--k));height:calc(1900px*var(--k));margin:0 auto}
+@media (max-width:359px){.p3d{--k:.29}}
+.p3d .appphone{display:block;width:100%;height:100%;filter:drop-shadow(0 30px 45px rgba(0,0,0,.75)) drop-shadow(0 0 70px rgba(212,175,85,.16))}
+.p3d-stage{position:absolute;left:0;top:0;width:981px;height:1900px;transform:scale(var(--k));transform-origin:0 0;pointer-events:none}
+.p3d-scr{position:absolute;left:0;top:0;width:587px;height:1281px;border-radius:88px;overflow:hidden;background:#050403;transform-origin:0 0;transform:matrix3d(1.20480188,0.000974327424,0,-6.52074838e-05,-0.122240387,1.34874235,0,-1.15359153e-05,0,0,1,0,173.386993,37.2939987,0,1)}
+.p3d-page{position:absolute;left:0;top:0;width:587px;height:2018px;max-width:none;animation:p3d-roll 18s ease-in-out 2s infinite}
+.p3d-nav{position:absolute;left:0;bottom:0;width:587px;height:100px;max-width:none}
+.p3d-cam{position:absolute;left:228px;top:16px;width:131px;height:37px;border-radius:19px;background:#000}
+.p3d-shine{position:absolute;inset:0;background:linear-gradient(112deg,rgba(255,250,240,.10) 0,rgba(255,250,240,.045) 26%,rgba(255,250,240,0) 26.4%,rgba(255,250,240,0) 33%,rgba(255,250,240,.03) 33.4%,rgba(255,250,240,.008) 47%,rgba(255,250,240,0) 47.4%)}
+@keyframes p3d-roll{0%,22%{transform:translateY(0)}42%,70%{transform:translateY(-803px)}90%,100%{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.p3d-page{animation:none}}
+@media (min-width:961px){.center-head .p3d{--k:.38}}
+.center-head .p3d{margin-top:32px}

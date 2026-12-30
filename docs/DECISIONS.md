@@ -520,3 +520,13 @@ Aaron asked for three changes on 1 Dec 2026. All three are enforced by the datab
 ## 29 Dec 2026: slogan and approvals (Lee Tremain)
 - Website slogan is now "The smarter way to stay compliant" in the header and footer of every page (`web/tools/build-site.py`); spacing tightened on phones so it stays on one line. The home page video and the internal Clive tool still show the old "smart way" wording.
 - CLAUDE.md: owner is Tremcore Ltd, developer Aaron Loveday. Lee Tremain (director) now gives the "push live" go-ahead.
+
+## 30 Dec 2026: websites and media services taken off the website (Lee Tremain)
+- Removed the "Websites & media" offer and the "Tremcore Media" video section from the home page, the Media page and its menu links, the Red Lion example site, the four matching price boxes on What you get (website, social media, reviews, posters), and "Website" / "Social media management" from the enquiry subjects.
+- Old links to `/media/` go to the home page (`web/server.js`). The Poster Generator add-on inside the app is unchanged. Everything removed is still in the git history.
+
+## 30 Dec 2026: 3D phone on the home page (Lee Tremain)
+- The flat phone picture is now a rendered 3D gold phone, turned and tilted, with the same app screen. The phone is one picture (`img/phone-3d.webp`); the screen (`img/phone-screen.webp`, `img/phone-nav.webp`) is fitted onto the glass with CSS in `site.css` (`.p3d`, used on the home and passport pages) and slowly rolls so the whole screen can be seen at a real phone's proportions. It stays still for visitors who ask for less motion.
+
+## 30 Dec 2026: new home page film (Lee Tremain)
+- `web/public/media/tremcore-film.mp4` (1 min 44, 720x1280, voice-over, music) replaces the old showcase video on the home, passport and What you get pages, with a new poster picture. It uses the new slogan and shows real screens from the current app; the old one showed "+ VAT" prices, which was wrong.
