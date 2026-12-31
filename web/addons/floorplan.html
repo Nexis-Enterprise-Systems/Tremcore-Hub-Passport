@@ -564,6 +564,25 @@ button,label,a,.row,.fp-chip{touch-action:manipulation;-webkit-tap-highlight-col
 .sb-track::before{content:"";position:absolute;inset:0 -11px}
 .sb-thumb{position:absolute;left:0;right:0;top:0;min-height:36px;border-radius:5px;background:linear-gradient(180deg,#f6d27a,#d9a23a);touch-action:none;cursor:grab;box-shadow:0 0 0 3px rgba(233,185,73,.15)}
 .sb-thumb.drag{cursor:grabbing;box-shadow:0 0 0 5px rgba(233,185,73,.28)}
+/* computers and tablets: the drawing fills the screen, with the tools down the side (body.wide is set by fpWide) */
+body.wide .app{max-width:none;border:0}
+body.wide .hdr{padding-block:8px 4px}body.wide .hdr.solo{display:none}
+@media (max-width:1050px){body.wide .fp-side .fp-pal{grid-template-columns:repeat(4,1fr)}body.wide .fp-mk .fp-pal.marks{grid-template-columns:1fr 1fr!important}}
+body.wide .main{padding:14px}
+body.wide .screen:has(>.fp-side){display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,34vw,372px);grid-template-rows:minmax(0,1fr);gap:14px;height:100%}
+body.wide .main:has(.fp-side){overflow:hidden}
+.fp-side{display:flex;flex-direction:column;gap:12px}
+body.wide .fp-side{grid-column:2;grid-row:1;overflow-y:auto;min-height:0;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent}
+body.wide .fp-side>*{flex:none}
+body.wide .screen:has(>.fp-side)>.fp-wrap{grid-column:1;grid-row:1;height:100%;min-height:0}
+body.wide .fp-wrap>#fp-svg,body.wide .fp-wrap.final>svg{height:100%}
+body.wide .screen:not(:has(>.fp-side)){max-width:480px;margin:0 auto}
+body.wide .sheet-bg{align-items:center;justify-content:center;padding:20px}
+body.wide .sheet{max-width:480px;border:1px solid var(--gold2);border-radius:18px;max-height:100%}
+body.wide .fpz{right:14px}body.wide .fpz button{width:46px;height:44px;font-size:12.5px}
+body.wide .fpf-hint{font-size:13px;padding:6px 14px}
+.fpz button[aria-pressed="true"]{background:linear-gradient(180deg,#f6d27a,#d9a23a);color:#1a1204;border-color:var(--gold)}
+#fp-svg.pan{cursor:grab}#fp-svg.panning{cursor:grabbing}
 /* qr */
 .qrbox{position:relative;width:220px;height:220px;margin:8px auto 0;padding:18px}
 .qrbox .corner{position:absolute;width:34px;height:34px;border:4px solid var(--gold)}
@@ -628,6 +647,7 @@ input,select{background:var(--ink);border:1px solid var(--line);color:var(--text
   <symbol id="hs" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="fire" viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 3s1-3 0-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="building" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
@@ -874,9 +894,9 @@ function fpTools(){
 }
 function fpFloat(){
   const p=curPlan(), empty=fp.mode==='draw' && !p.walls.length && !fp.chain && !fp.down;
-  return `${empty?`<div class="fpf-empty"><b>Draw your building</b><span>Drag your finger across the grid from one corner to the opposite corner.</span><button onclick="fpSizeSheet()">Or type the sizes</button></div>`:''}<div class="fpz"><button onclick="fpZoomAt((fp.zoom||1)*1.6)" aria-label="Zoom in">${ic('plus')}</button><button id="fpz-l" onclick="fpZoomAt(1)" aria-label="Fit whole plan">${(fp.zoom||1)>1.01?Math.round(fp.zoom*100)+'%':'Fit'}</button><button onclick="fpZoomAt((fp.zoom||1)/1.6)" aria-label="Zoom out"><b>−</b></button></div>
+  return `${empty?`<div class="fpf-empty"><b>Draw your building</b><span>Drag across the grid from one corner to the opposite corner.</span><button onclick="fpSizeSheet()">Or type the sizes</button></div>`:''}<div class="fpz"><button onclick="fpZoomAt((fp.zoom||1)*1.6)" aria-label="Zoom in">${ic('plus')}</button><button id="fpz-l" onclick="fpFitView()" aria-label="Fit the building on the screen">${(fp.zoom||1)>1.01?Math.round(fp.zoom*100)+'%':'Fit'}</button><button onclick="fpZoomAt((fp.zoom||1)/1.6)" aria-label="Zoom out"><b>−</b></button><button aria-pressed="${!!fp.pan}" onclick="fpPan()" aria-label="Move around the plan" title="Move around the plan">${ic('hand')}</button></div>
   ${fp.mode==='draw'&&fp.chain?`<div class="fpf-bar"><button onclick="fpFinish()">${ic('check')}End line</button><button class="gold" onclick="fpCloseBuilding()" ${fp.runCount>=2?'':'disabled'}>${ic('building')}Close Building</button></div>`:''}
-  <p class="fpf-hint">${fpHint()}</p>`;
+  <p class="fpf-hint">${fp.pan?'Drag to move around · press the arrows button again to draw':fpHint()+(fpIsWide()&&!empty?' · scroll to zoom · right-click and drag to move around':'')}</p>`;
 }
 /* ----- furniture, doors and windows ----- */
 const FP_ITEMS = {
@@ -1168,27 +1188,60 @@ function fpFinishPlan(){
 function fpBack(){ fpBubbleClose(); fp.finished=false; render(); }
 function fpFinalScreen(){
   const p=curPlan(), pub=p.published;
-  return `${fpFloorTabs()}<div class="fp-final-head"><div><h2 class="sec" style="margin:0">${esc(p.name)}</h2><small class="mute fp-meta">${esc(SITE.name)}<br>Finished ${fmt(pub.at)} at ${hhmm(pub.at)}</small></div><span class="pill in">${ic('check')}Finished</span></div>
-  <div class="fp-wrap final"><svg class="fpv fin" viewBox="${fpBounds(pub)}" role="img" aria-label="Finished floor plan of ${esc(p.name)}">${fpDraw({final:true, plan:pub, pid:p.id})}</svg></div>
-  ${fpKey(pub)}${pub.items.some(i=>FP_ITEMS[i.type].mark)?`<p class="mute center fp-taphint">${ic('help','inl')}Tap a dot to see its photo and description</p>`:''}
+  const plan=`<div class="fp-wrap final"><svg class="fpv fin" viewBox="${fpBounds(pub)}" role="img" aria-label="Finished floor plan of ${esc(p.name)}">${fpDraw({final:true, plan:pub, pid:p.id})}</svg></div>`,
+  head=`${fpFloorTabs()}<div class="fp-final-head"><div><h2 class="sec" style="margin:0">${esc(p.name)}</h2><small class="mute fp-meta">${esc(SITE.name)}<br>Finished ${fmt(pub.at)} at ${hhmm(pub.at)}</small></div><span class="pill in">${ic('check')}Finished</span></div>`,
+  rest=`${fpKey(pub)}${pub.items.some(i=>FP_ITEMS[i.type].mark)?`<p class="mute center fp-taphint">${ic('help','inl')}Tap a dot to see its photo and description</p>`:''}
   ${fpDiscHTML(pub.at)}
   <div class="fp-split">
     <button class="btn-line" onclick="fpBack()">${ic('back')} Back</button>
     <button class="btn-gold" onclick="go('planqr')">${ic('qr')} Create QR</button>
   </div>
   <p class="mute center" style="font-size:12px">${pubFloors().length>1?`On the QR code: ${floorsText()}. `:''}Back returns to editing. Press Finish again after any changes to update what the QR code shows.${p.floor<5?` Tap ${FLOOR_SHORT[p.floor+1]} above to start the ${FLOORS[p.floor+1]}.`:''}</p>`;
+  return fpIsWide() ? `${plan}<div class="fp-side">${head}${rest}</div>` : head+plan+rest;
 }
 function fpScreen(){
   if(fp.finished && curPlan().published) return fpFinalScreen();
-  return `${fpFloorTabs()}
+  const top=`${fpFloorTabs()}
   <div class="fp-tools" id="fp-tools">${fpTools()}</div>
-  <div class="fp-mk"><div class="fp-pal marks">${fpChips(fpMarkKeys())}</div></div>
-  <div class="fp-wrap edit"><svg id="fp-svg" class="fpv" viewBox="${fpVB()}" role="img" aria-label="Floor plan drawing">${fpDraw()}</svg><div class="fp-float" id="fp-float">${fpFloat()}</div><div class="fp-loupe" id="fp-loupe" hidden><svg class="fpv"></svg></div></div>
-  <button class="btn-gold fp-finish" onclick="fpFinishPlan()">${ic('check')} Finish ${FLOORS[curPlan().floor]}</button>
+  <div class="fp-mk"><div class="fp-pal marks">${fpChips(fpMarkKeys())}</div></div>`,
+  plan=`<div class="fp-wrap edit"><svg id="fp-svg" class="fpv" viewBox="${fpVB()}" role="img" aria-label="Floor plan drawing">${fpDraw()}</svg><div class="fp-float" id="fp-float">${fpFloat()}</div><div class="fp-loupe" id="fp-loupe" hidden><svg class="fpv"></svg></div></div>`,
+  rest=`<button class="btn-gold fp-finish" onclick="fpFinishPlan()">${ic('check')} Finish ${FLOORS[curPlan().floor]}</button>
   <details class="card fp-sec" ${fp.furnOpen===false?'':'open'} ontoggle="fp.furnOpen=this.open"><summary><b>Stairs, walls, doors &amp; more</b><small>Drag onto plan</small>${ic('chev','chev')}</summary>
     <div class="fp-pal">${fpChips(Object.keys(FP_ITEMS).filter(k=>!FP_ITEMS[k].mark))}</div></details>
   <details class="card fp-sec fp-dims" id="fp-dims" ${fp.dimsOpen===false?'':'open'} ontoggle="fp.dimsOpen=this.open">${fpDimsList()}</details>`;
+  return fpIsWide() ? `${plan}<div class="fp-side">${top}${rest}</div>` : top+plan+rest;
 }
+/* ----- full-screen layout, and moving around the plan ----- */
+const fpWideQ = matchMedia('(min-width:700px)');
+const fpIsWide = () => fpWideQ.matches && !window.__TC.visitor;
+function fpWide(){ document.body.classList.toggle('wide', fpIsWide()); }
+fpWide();
+fpWideQ.addEventListener('change', ()=>{ fpWide(); fp.zoom=1; fp.fitted=null; if(!window.__TC.visitor){ closeSheet(); render(); } });
+let fpRO=null;
+function fpWatch(){   // keep the drawing the shape of the space it has, and show the whole building when a plan opens
+  if(fpRO){ fpRO.disconnect(); fpRO=null; } const s=$('#fp-svg'); if(!s || !fpIsWide()) return;
+  if(fp.fitted!==fp.plan){ fp.fitted=fp.plan; fpFitView(); } else fpRefresh();
+  fpRO=new ResizeObserver(()=>{ if(!fp.down && $('#fp-svg')) fpFitView(); }); fpRO.observe(s.parentElement);
+}
+function fpFitView(){
+  const b=fpBox(curPlan()); if(!b || !fpIsWide()){ fpZoomAt(1); return; }
+  fp.zoom=1; const v=fpView(), W=v.x1-v.x0, H=v.y1-v.y0, pad=3; const side=1-150/$('#fp-svg').parentElement.clientWidth;   /* keep clear of the zoom buttons */ fp.zoom=fpClamp(Math.min(W*side/(b.x1-b.x0+2), H/(b.y1-b.y0+2*pad)),1,10); fp.cx=(b.x0+b.x1)/2; fp.cy=(b.y0+b.y1)/2; fpRefresh();
+}
+function fpPan(){ fp.pan=!fp.pan; if(fp.pan && (fp.zoom||1)<=1.01) toast('Zoom in first, then drag to move around'); fpRefresh(); }
+function fpPanBy(dx,dy){ if((fp.zoom||1)<=1.01) return; const v=fpView(); fp.cx=(fp.cx==null?(v.x0+v.x1)/2:fp.cx)+dx; fp.cy=(fp.cy==null?(v.y0+v.y1)/2:fp.cy)+dy; const s=$('#fp-svg'); s.setAttribute('viewBox',fpVB()); }
+function fpPanInit(s){   // the move button, or the right or middle mouse button at any time
+  let on=null; s.addEventListener('contextmenu', e=>e.preventDefault());
+  s.addEventListener('pointerdown', e=>{ if(!(fp.pan || e.button===1 || e.button===2) || fp.pinching) return; e.preventDefault(); e.stopImmediatePropagation(); on={id:e.pointerId,x:e.clientX,y:e.clientY}; fp.hover=null; try{ s.setPointerCapture(e.pointerId); }catch(_){} s.classList.add('panning'); });
+  s.addEventListener('pointermove', e=>{ if(!on){ if(fp.pan) e.stopImmediatePropagation(); return; } if(e.pointerId!==on.id) return; e.stopImmediatePropagation(); if(fp.pinching) return; const k=s.viewBox.baseVal.width/FPC/s.getBoundingClientRect().width; fpPanBy((on.x-e.clientX)*k,(on.y-e.clientY)*k); on.x=e.clientX; on.y=e.clientY; });
+  const end=e=>{ if(!on || e.pointerId!==on.id) return; on=null; s.classList.remove('panning'); e.stopImmediatePropagation(); fpRedraw(); };
+  s.addEventListener('pointerup', end); s.addEventListener('pointercancel', end);
+}
+document.addEventListener('keydown', e=>{
+  if(!$('#fp-svg') || document.querySelector('.sheet') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); fpUndo(); return; } if(e.ctrlKey||e.metaKey||e.altKey) return;
+  const v=fpView(), st=(v.x1-v.x0)/(fp.zoom||1)*.12, m={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key];
+  if(m && fpIsWide()){ e.preventDefault(); fpPanBy(m[0],m[1]); } else if(e.key==='+'||e.key==='=') fpZoomAt((fp.zoom||1)*1.4); else if(e.key==='-') fpZoomAt((fp.zoom||1)/1.4); else if(e.key==='0') fpFitView();
+});
 function fpEditK(){ const sv=$('#fp-svg'), px=(sv&&sv.getBoundingClientRect().width)||330, v=fpView(); return Math.max(.6, (v.x1-v.x0)/(fp.zoom||1)*FPC/px); }
 function fpDraw(o={}){
   const p=o.plan||curPlan(), F=!!o.final, K=F?fpTextK(p):1, KE=F?1:fpEditK(), SEL=F?null:fp.sel, C=FPC, W=FP_W*C, H=FP_H*C; let g='';
@@ -1279,10 +1332,10 @@ function fpSizeAdd(){
   if(p.walls.length){ let mx=-1e9, my=1e9; p.walls.forEach(z=>[z.a,z.b].forEach(v=>{ mx=Math.max(mx,v[0]); my=Math.min(my,v[1]); })); x=Math.ceil(mx)+2; y=Math.floor(my); }
   closeSheet(true); fp.mode='draw'; fpAddRect(p, x, y, w, h, fpMetres(W), fpMetres(L)); fp.zoom=1; fpRefresh();
 }
-function fpRefresh(){ const s=$('#fp-svg'); if(!s) return; s.setAttribute('viewBox',fpVB()); s.innerHTML=fpDraw(); $('#fp-tools').innerHTML=fpTools(); const fl=$('#fp-float'); if(fl) fl.innerHTML=fpFloat(); $('#fp-dims').innerHTML=fpDimsList(); fpPalette(); }
+function fpRefresh(){ const s=$('#fp-svg'); if(!s) return; s.classList.toggle('pan',!!fp.pan); s.setAttribute('viewBox',fpVB()); s.innerHTML=fpDraw(); $('#fp-tools').innerHTML=fpTools(); const fl=$('#fp-float'); if(fl) fl.innerHTML=fpFloat(); $('#fp-dims').innerHTML=fpDimsList(); fpPalette(); }
 const fpRedraw = () => { const s=$('#fp-svg'); if(s){ if(!fp.drag) s.setAttribute('viewBox',fpVB()); s.innerHTML=fpDraw(); } };
 function fpPt(e){ const s=$('#fp-svg'), m=s.getScreenCTM().inverse(), x=(e.clientX*m.a+e.clientY*m.c+m.e)/FPC, y=(e.clientX*m.b+e.clientY*m.d+m.f)/FPC;
-  const v=fpView(); let g=[Math.max(v.x0,Math.min(v.x1,Math.round(x))), Math.max(v.y0,Math.min(v.y1,Math.round(y)))];
+  const v=fpView(); let g=[Math.max(Math.ceil(v.x0),Math.min(Math.floor(v.x1),Math.round(x))), Math.max(Math.ceil(v.y0),Math.min(Math.floor(v.y1),Math.round(y)))];
   const near=fpHitVertex({x,y}); if(near) g=near; return {x, y, g}; }
 function fpOrtho(g,o){ const c=o||fp.chain; if(!fp.ortho || !c) return g; const _c=c, dx=Math.abs(g[0]-c[0]), dy=Math.abs(g[1]-c[1]);
   if(fp.runStart && fpEq(g,fp.runStart) && (g[0]===c[0] || g[1]===c[1])) return g;
@@ -1308,6 +1361,7 @@ function fpInit(){
       fp.cx=g.px-((m.x-r.left)/r.width-.5)*w; fp.cy=g.py-((m.y-r.top)/r.height-.5)*h; s.setAttribute('viewBox',fpVB()); fpZoomUI(); } }, true);
   const lift=e=>{ if(!P.delete(e.pointerId)) return; if(P.size<2) g=null; if(!P.size) setTimeout(()=>{ fp.pinching=false; },60); };
   s.addEventListener('pointerup', lift, true); s.addEventListener('pointercancel', lift, true);
+  fpPanInit(s);
   s.addEventListener('wheel', e=>{ e.preventDefault(); fpZoomAt((fp.zoom||1)*(e.deltaY<0?1.15:1/1.15), e.clientX, e.clientY); }, {passive:false});
   s.addEventListener('pointerdown', e=>{
     if(!e.isPrimary) return; e.preventDefault(); try{ s.setPointerCapture(e.pointerId); }catch(_){}
@@ -1483,7 +1537,9 @@ function fpView(){ const p=curPlan(); let x0=0,y0=0,x1=FP_W,y1=FP_H;
   p.items.forEach(it=>{ const q=fpItemPos(p,it), r=Math.max(...Object.values(fpSize(p,it)))/2+.5; x0=Math.min(x0,Math.floor(q.x-r)); y0=Math.min(y0,Math.floor(q.y-r)); x1=Math.max(x1,Math.ceil(q.x+r)); y1=Math.max(y1,Math.ceil(q.y+r)); });
   p.labels.forEach(l=>{ x0=Math.min(x0,Math.floor(l.x-2)); y0=Math.min(y0,Math.floor(l.y-1)); x1=Math.max(x1,Math.ceil(l.x+2)); y1=Math.max(y1,Math.ceil(l.y+1)); });
   // keep the drawing area the same shape on screen however long or wide the building is
-  const R=FP_W/FP_H, W=x1-x0, H=y1-y0;
+  const W=x1-x0, H=y1-y0, sv=fpIsWide()&&$('#fp-svg'), bx=sv&&sv.parentElement;
+  if(bx && bx.clientWidth && bx.clientHeight){ const Q=bx.clientWidth/bx.clientHeight; if(W/H>Q){ const add=W/Q-H; y0-=add/2; y1+=add/2; } else { const add=H*Q-W; x0-=add/2; x1+=add/2; } return {x0,y0,x1,y1}; }
+  const R=FP_W/FP_H;
   if(W/H>R){ const add=Math.ceil(W/R-H); y0-=Math.floor(add/2); y1+=Math.ceil(add/2); } else if(W/H<R){ const add=Math.ceil(H*R-W); x0-=Math.floor(add/2); x1+=Math.ceil(add/2); }
   return {x0,y0,x1,y1}; }
 const fpClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -1817,10 +1873,11 @@ function back(){ fadeNav(()=>{ if(stack.length>1) stack.pop(); else stack=['plan
 function render(){
   if(window.fpBubbleClose) fpBubbleClose();
   const s = stack[stack.length-1], hdr = $('#hdr');
+  hdr.classList.toggle('solo', stack.length<2);   // on a wide screen the hub's own bar already names the site
   hdr.innerHTML = `${stack.length>1?`<button class="back" aria-label="Back" onclick="back()">${ic('back')}</button>`:'<span class="spacer"></span>'}<h1>${titles[s]}</h1><span class="spacer"></span>`;
   $('#main').innerHTML = `<div class="screen">${screens[s]()}</div>`;
-  if(s==='plan') fpInit();
-  sbSet(s==='plan');
+  if(s==='plan'){ fpInit(); fpWatch(); }
+  sbSet(s==='plan' && !fpIsWide());
   if(s==='planqr') fpQRInit();
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeSheet(true); });

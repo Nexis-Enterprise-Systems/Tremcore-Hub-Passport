@@ -699,7 +699,11 @@
           const f = h('iframe', { class: 'posterframe', id: 'floor-frame', title: 'Floor plan', sandbox: 'allow-scripts allow-downloads allow-modals allow-popups', referrerpolicy: 'no-referrer',
             name: JSON.stringify({ site: { id: row.public_key.slice(0, 6), name: pr ? pr.name : '' }, plans: Array.isArray(row.data) ? row.data : [], planUrl: link }), src: TCN().api(j.url) });
           floorFrame = { el: f, prop: floorProp };
-          area.replaceChildren(h('p', { class: 'hint', id: 'floor-status', role: 'status' }, 'Changes save by themselves.'), f,
+          // Opens over the whole window. The same frame is kept when full screen is switched off and on, because moving it would restart the drawing.
+          const box = h('div', { class: 'floorbox full', id: 'floor-box' });
+          const flip = h('button', { class: 'btn small', type: 'button', id: 'floor-full', onclick: () => { flip.textContent = box.classList.toggle('full') ? 'Exit full screen' : 'Full screen'; if (!box.classList.contains('full')) box.scrollIntoView({ block: 'start' }); } }, 'Exit full screen');
+          box.append(h('div', { class: 'floorbar' }, h('strong', {}, pr ? pr.name : 'Floor plan'), h('span', { class: 'muted small', id: 'floor-status', role: 'status' }, 'Changes save by themselves.'), flip), f);
+          area.replaceChildren(box,
             h('p', { class: 'hint' }, 'The QR code on the poster points to ', h('a', { href: link, target: '_blank', rel: 'noopener', id: 'floor-link' }, link), '. It shows each floor as it was when you last pressed Finish, and nothing else. The address is private and cannot be guessed.'));
         } catch (err) { note(area, 'err', 'Sorry, the floor plan could not be opened: ' + err.message); }
       };

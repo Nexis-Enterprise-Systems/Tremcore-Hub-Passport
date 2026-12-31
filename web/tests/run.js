@@ -485,6 +485,17 @@ const USERS = {
         check('floor plan editor: starts under its own rules, uses our own QR code library, shows the chosen site, and stores nothing in the browser', errs.length === 0 && info.qr && info.dark > 500 && info.size === 120 && info.ls === 0 && info.plan === 'Ground Floor' && info.site === 'Test Site');
         const saved = await pe.evaluate(() => new Promise((ok) => { window.addEventListener('message', () => {}); const orig = window.parent.postMessage.bind(window.parent); window.parent.postMessage = (m) => ok(m); fpNewPlan(); setTimeout(() => ok(null), 3000); }));
         check('floor plan editor: a change is sent out to be saved in the database', saved && saved.tc === 'fp-save' && Array.isArray(saved.plans) && saved.plans.length === 2);
+        {   // full-screen layout: the drawing takes the space on a computer, the tools sit beside it, and moving around never draws
+          await pe.setViewportSize({ width: 1400, height: 900 }); await pe.waitForSelector('body.wide .fp-side');
+          await pe.evaluate(() => { fpAddRect(curPlan(), 4, 4, 12, 8, '12 m', '8 m'); fpFitView(); });
+          const b = await pe.locator('#fp-svg').boundingBox(), n0 = await pe.evaluate(() => curPlan().walls.length), side = await pe.locator('.fp-side').boundingBox();
+          check('floor plan editor: on a computer the drawing fills the screen with the tools beside it', b.width > 950 && b.height > 800 && side.x >= b.x + b.width);
+          await pe.mouse.move(b.x + 500, b.y + 400); await pe.mouse.wheel(0, -400); const c0 = await pe.evaluate(() => fp.cx);
+          await pe.mouse.down({ button: 'right' }); await pe.mouse.move(b.x + 650, b.y + 430, { steps: 4 }); await pe.mouse.up({ button: 'right' });
+          const c1 = await pe.evaluate(() => fp.cx); await pe.click('[aria-label="Move around the plan"]'); await pe.mouse.move(b.x + 500, b.y + 400); await pe.mouse.down(); await pe.mouse.move(b.x + 400, b.y + 400, { steps: 4 }); await pe.mouse.up();
+          const c2 = await pe.evaluate(() => [fp.cx, curPlan().walls.length]); check('floor plan editor: right-click drag and the move button move the plan without drawing on it', c1 < c0 && c2[0] > c1 && c2[1] === n0 && n0 === 4);
+          await pe.setViewportSize({ width: 390, height: 800 }); await pe.waitForFunction(() => !document.body.classList.contains('wide')); check('floor plan editor: a phone keeps the single column', (await pe.locator('.fp-side').count()) === 0 && (await pe.locator('#fp-svg').isVisible()));
+        }
         await pe.close();
       }
       check('floor plan: the editor page is not reachable as an ordinary file', (await realFetch(base + '/addons/floorplan.html')).status === 404 && (await realFetch(base + '/api/addon-page?code=floorplan')).status === 403);
@@ -894,6 +905,9 @@ const USERS = {
       check('floor plan tab: a change in the editor is saved to the site\'s row in the database', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'update').map((c) => c[1].payload))).some((x) => Array.isArray(x.data) && x.data[0].id === 'p1'));
       await cf.evaluate(() => parent.postMessage({ tc: 'fp-save', plans: 'junk' }, '*'));
       check('floor plan tab: odd messages are ignored', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'update').length)) === 1);
+      check('floor plan tab: opens over the whole window', await p.evaluate(() => { const r = document.getElementById('floor-box').getBoundingClientRect(); return r.left === 0 && r.top === 0 && Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight; }));
+      await p.evaluate(() => { document.getElementById('floor-frame').dataset.same = '1'; }); await p.click('#floor-full');
+      check('floor plan tab: Exit full screen brings the hub back with the same drawing open', await p.evaluate(() => !document.querySelector('.floorbox.full') && document.getElementById('floor-frame').dataset.same === '1' && document.getElementById('floor-full').textContent === 'Full screen'));
     }
     await p.click('.hubnav >> text=Dashboard');
     check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clive,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Packages,Prices,Settings');
