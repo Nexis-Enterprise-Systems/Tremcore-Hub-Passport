@@ -2148,7 +2148,7 @@ const USERS = {
     // Self-Managed showcase video: home (under the phone), passport page and what-you-get; the old 20-second walkthrough is gone
     for (const u of ['/', '/passport/', '/what-you-get/']) {
       await pg.goto(base + u);
-      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="' + (u === '/passport/' ? '/media/passport-film.mp4' : '/media/red-lion-film.mp4') + '"]').count()) === 1);
+      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="' + ({ '/passport/': '/media/passport-film.mp4', '/what-you-get/': '/media/unboxing-film.mp4' }[u] || '/media/red-lion-film.mp4') + '"]').count()) === 1);
       check('Ask us a question drop-down lists the subjects on ' + u, (await pg.locator('details.askdd:visible .askmenu a, details.askdd .askmenu a').count()) >= 2);
       check('big play button is centred on the video on ' + u, (await pg.locator('.vidwrap .vplay').count()) >= 1);
       check('the old 20-second walkthrough is gone from ' + u, (await pg.locator('#demo-player').count()) === 0 && !(await pg.content()).includes('20-second'));
@@ -2159,6 +2159,7 @@ const USERS = {
       const r1 = await fetch(base + '/media/red-lion-film.mp4', { headers: { Range: 'bytes=0-99' } });
       check('showcase video is served in ranges so it can play and skip', r1.status === 206 && (await r1.arrayBuffer()).byteLength === 100);
       check('the removed Media page sends people to the home page', (await fetch(base + '/media/', { redirect: 'manual' })).headers.get('location') === '/' && (await fetch(base + '/media/red-lion/', { redirect: 'manual' })).status === 302);
+      check('unboxing film and its poster are served', (await fetch(base + '/media/unboxing-film.mp4', { headers: { Range: 'bytes=0-9' } })).status === 206 && (await fetch(base + '/media/img/unboxing-poster.webp')).status === 200);
       check('passport film and its poster are served', (await fetch(base + '/media/passport-film.mp4', { headers: { Range: 'bytes=0-9' } })).status === 206 && (await fetch(base + '/media/img/passport-poster.webp')).status === 200);
       check('showcase poster image is served', (await fetch(base + '/media/img/red-lion-poster.webp')).status === 200);
     }
