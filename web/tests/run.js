@@ -2115,6 +2115,10 @@ const USERS = {
         return document.querySelectorAll('h1').length === 1 && !!document.querySelector('.mast-logo[src="/img/logo-3d.webp"]') && im.every((i) => i.naturalWidth > 0) && [...document.querySelectorAll('main a[href^="#"]')].every((a) => document.querySelector(a.getAttribute('href')));
       }));
     }
+    await pg.goto(base + '/');
+    check('rolling Core Compliance bar has all 13 core checks from the app, twice for the loop, and does not widen the page', await pg.evaluate(() => { const u = document.querySelectorAll('.core-run ul'); return u.length === 2 && u[0].children.length === 13 && u[1].getAttribute('aria-hidden') === 'true' && document.documentElement.scrollWidth <= innerWidth; }));
+    check('dome section sits straight after the warning, silent, with a pause button', await pg.evaluate(() => { const v = document.querySelector('.shield video.loop'); return document.querySelector('.warn-wrap').nextElementSibling.classList.contains('shield') && v.muted && v.loop && !document.querySelector('.loop-btn').hidden; }));
+    check('dome film is served', (await fetch(base + '/media/dome-shield.mp4')).status === 200);
     { const r = await fetch(base + '/no-such-page/', { headers: { accept: 'text/html' } }); const t = await r.text(); check('a wrong address shows the friendly page with a way home, still marked 404', r.status === 404 && t.includes('find that page') && t.includes('href="/"')); }
     await pg.goto(base + '/');
     check('website shows no passport sign-in', (await pg.locator('text=Sign in').count()) === 0 && (await pg.locator('a[href="/app/?login=1"]').count()) >= 1);

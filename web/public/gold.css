@@ -87,3 +87,39 @@ nav.main a[aria-current=page]{border-image:var(--metal-line) 1}
 .hm .premwrap .head{margin-bottom:28px}
 @media (min-width:961px){.hm .premwrap{display:grid;grid-template-columns:1fr 1.05fr;gap:56px;align-items:center}.hm .premwrap .head{margin:0}}
 .tcp{margin-top:34px}
+
+/* "Protect your business today": the pub under its glass dome. The picture fades to black at its edges, so it has no frame. */
+.hm .shield{background:#000;padding:64px 0 40px;overflow:hidden}
+.shield-txt h2{font-size:clamp(38px,5vw,62px);line-height:1.08}
+.hm .shield-txt p{color:#d8cfbc;font-size:19px;line-height:1.5;margin:18px 0 26px;max-width:460px}
+.shield-pic{position:relative}
+.shield-pic video{display:block;width:100%;height:auto;aspect-ratio:4/5;background:#000}
+.loop-btn{position:absolute;right:14px;bottom:10px;min-height:36px;padding:0 16px;border-radius:18px;border:1px solid #6b5426;background:rgba(10,9,7,.7);color:#e9dcc0;font:500 13px/1 var(--sans);cursor:pointer}
+.loop-btn:hover,.loop-btn:focus-visible{border-color:#e6c173;color:#fff}
+@media (min-width:961px){.shieldwrap{display:grid;grid-template-columns:1fr 1.05fr;gap:40px;align-items:center}}
+@media (max-width:960px){.shield-txt{text-align:center}.hm .shield-txt p{margin-left:auto;margin-right:auto}.shield-pic{margin:6px -22px 0;max-width:none}.hm .shield{padding:48px 0 16px}}
+@media (min-width:640px) and (max-width:960px){.shield-pic{margin:6px auto 0;max-width:620px}}
+
+/* rolling Core Compliance bar: polished gold, engraved lettering, edges fade away */
+.corebar{margin-top:34px}
+.hm .core-h{display:flex;align-items:center;justify-content:center;gap:16px;margin:0 0 14px;font-size:27px;line-height:1.15;background:none;filter:none}
+.core-h span{background-image:var(--metal-text);background-size:100% 1lh;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #6b4a17)}
+.core-h::before,.core-h::after{content:"";flex:1;height:2px;background:linear-gradient(90deg,transparent,#e6c173)}
+.core-h::after{transform:scaleX(-1)}
+.core-track{position:relative;overflow:hidden;cursor:pointer;padding:0;background:linear-gradient(180deg,#6b4a17 0,#fff6d6 2px,#f8e3a6 12%,#e3bd6a 46%,#c79745 50%,#d9ae58 74%,#f3d992 95%,#7a561c 100%);box-shadow:0 14px 30px rgba(0,0,0,.6),0 0 34px rgba(226,180,92,.20);-webkit-mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+.core-track::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 42%,rgba(255,255,255,.55) 50%,transparent 58%) 140% 0/260% 100% no-repeat;animation:coresheen 7s ease-in-out infinite}
+@keyframes coresheen{0%,35%{background-position:140% 0}75%,100%{background-position:-40% 0}}
+.core-run{display:flex;width:max-content;animation:corerun 62s linear infinite;will-change:transform}
+@keyframes corerun{to{transform:translate3d(-50%,0,0)}}
+.core-run ul{display:flex;flex:none;list-style:none;margin:0;padding:0}
+.core-run li{display:flex;align-items:center;gap:11px;padding:9px 26px 9px 0;white-space:nowrap;color:#1d1304;font:600 16.5px/1 var(--sans);text-shadow:0 1px 0 rgba(255,246,214,.65)}
+.core-run li::after{content:"";width:7px;height:7px;margin-left:15px;transform:rotate(45deg);background:linear-gradient(135deg,#7a561c,#2c1d06);box-shadow:0 1px 0 rgba(255,246,214,.7)}
+.core-run img{width:46px;height:46px;filter:drop-shadow(0 2px 3px rgba(50,32,4,.55))}
+.core-track:hover .core-run,.core-track:focus-visible .core-run,.core-track.held .core-run{animation-play-state:paused}
+.core-track:focus-visible{outline:2px solid #fff0c4;outline-offset:3px}
+@media (max-width:960px){.core-track{margin-left:-22px;margin-right:-22px}}
+@media (prefers-reduced-motion:reduce){.core-run{animation:none}.core-track{overflow-x:auto}.core-track::after{display:none}}
+.hm .hero-grid>*{min-width:0}.corebar{min-width:0;contain:inline-size}@media (max-width:960px){.corebar{margin-left:-22px;margin-right:-22px}.core-track{margin-left:0;margin-right:0}.hm .core-h{padding:0 22px}}
+
+/* the 3D score ring: no frame, it fades into the page */
+.hm .prem.dnut{border:0;background:none;box-shadow:none;border-radius:0}

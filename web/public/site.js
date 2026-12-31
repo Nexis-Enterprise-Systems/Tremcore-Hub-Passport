@@ -20,6 +20,20 @@
     }).catch(function () { /* keep the printed prices */ });
   }
 
+  // silent looping pictures: play only while on screen, with a pause button, and stay still for people who ask for less movement
+  Array.prototype.forEach.call(document.querySelectorAll('video.loop'), function (v) {
+    var btn = v.parentNode.querySelector('.loop-btn'), still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), seen = false;
+    v.muted = true;
+    function go() { if (seen && !still) { var p = v.play(); if (p && p.catch) p.catch(function () { still = true; label(); }); } else v.pause(); }
+    function label() { if (btn) btn.textContent = still ? 'Play' : 'Pause'; }
+    if (btn) { btn.hidden = false; label(); btn.addEventListener('click', function () { still = !still; seen = true; label(); go(); }); }
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; go(); }, { threshold: 0.25 }).observe(v);
+    else { seen = true; go(); }
+  });
+
+  // rolling Core Compliance bar: tap it to hold it still, tap again to carry on
+  Array.prototype.forEach.call(document.querySelectorAll('.core-track'), function (c) { c.addEventListener('click', function () { c.classList.toggle('held'); }); });
+
   // footer year
   var yr = $('#yr'); if (yr) yr.textContent = String(new Date().getFullYear());
 

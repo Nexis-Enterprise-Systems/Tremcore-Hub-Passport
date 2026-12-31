@@ -88,13 +88,17 @@ def cta(h, p):
 
 ITEMS = [('g','Fire risk assessment','Mar 2027','In date'),('a','Fire alarm service and test','in 12 days','Due in 12d'),('r','Portable appliance testing','4 days ago','Overdue 4d'),('m','Kitchen extract cleaning','Not entered','No date'),('g','Legionella risk assessment','Jan 2027','In date'),('g','Emergency lighting test','Feb 2027','In date')]
 items = ''.join(f'<li{" class=fade" if i==5 else ""}><span class="dot {c}"></span><span>{t}</span><span class="lab">{l}</span></li>' for i,(c,t,d,l) in enumerate(ITEMS))
+# The rolling Core Compliance bar: the app's own core checks, word for word (core_checks in migrations 0012 and 0026). Keep in step with them.
+CORE = [('flame', 'Fire Risk Assessment'), ('bell-ring', 'Fire Alarm Testing &amp; Maintenance'), ('fire-extinguisher', 'Fire Extinguisher Maintenance'), ('lightbulb', 'Emergency Light Testing'), ('zap', 'Electrical Installation Condition Reporting (EICR)'), ('plug', 'PAT Testing'), ('file-search', 'Asbestos Management Survey / Register'), ('droplets', 'Legionella (water) Risk Management'), ('heater', 'Gas Safety Inspection &amp; Maintenance'), ('snowflake', 'F-Gas'), ('hard-hat', 'Employers&rsquo; Liability Insurance'), ('users', 'Public Liability Insurance'), ('building', 'Business Insurance (buildings and contents)')]
+core_li = ''.join(f'<li><img src="/img/ico/{i}.webp" width="192" height="192" alt="">{t}</li>' for i, t in CORE)
+CORE_BAR = f'<div class="corebar"><h2 class="core-h"><span>Core Compliance</span></h2><div class="core-track" tabindex="0" aria-label="The core compliance checks in the app"><div class="core-run"><ul>{core_li}</ul><ul aria-hidden="true">{core_li}</ul></div></div></div>'
 home = '''<div class="hm"><!-- HERO -->
   <div class="hero">
     <div class="wrap hero-grid">
       <div>
         <h1>Commercial property compliance at your fingertips</h1>
         <p class="lead">Tremcore provides every commercial property with its own compliance passport, giving you a clear overview of each site&rsquo;s compliance status.</p>
-        <p class="cats">Fire safety · Electrical · Water hygiene · Building services · and more</p>
+        @@CORE@@
       </div>
 
       <div class="hero-right">
@@ -173,7 +177,7 @@ home = '''<div class="hm"><!-- HERO -->
         <h2>Your premises, in your hands</h2>
         <p>Each site gets its own passport: every record and every renewal, kept together.</p>
       </div>
-      <img class="prem" src="/img/high-street.webp" width="1190" height="950" loading="lazy" alt="A 3D model of The Red Lion, a traditional pub on a high street corner at night">
+      <img class="prem dnut" src="/img/doughnut-3d.webp" width="1320" height="1120" loading="lazy" alt="A 3D compliance score ring in green, amber and red, reading 93%">
     </div>
   </section>
 
@@ -211,6 +215,21 @@ home = '''<div class="hm"><!-- HERO -->
       </div>
     </div>
   </div>
+
+  <!-- THE SHIELD: silent loop, straight after the warning -->
+  <section class="shield" id="protect">
+    <div class="wrap shieldwrap">
+      <div class="shield-txt">
+        <h2>Protect your business today!</h2>
+        <p>Know what&rsquo;s due, keep the proof, and be ready when someone asks.</p>
+        <a href="/register/" class="btn btn-primary">Register your interest</a>
+      </div>
+      <div class="shield-pic">
+        <video class="loop" muted loop playsinline preload="none" poster="/media/img/dome-poster.webp" width="1080" height="1350" aria-label="The Red Lion pub safe under a glass dome. Letters reading expired certificate, missed renewal, failed inspection and claim refused hit the glass and burst into gold sparks."><source src="/media/dome-shield.mp4" type="video/mp4"></video>
+        <button type="button" class="loop-btn" hidden>Pause</button>
+      </div>
+    </div>
+  </section>
 
   <!-- CTA -->
   <section>
@@ -360,7 +379,7 @@ terms = f'''<section class="sec"><div class="wrap narrow"><div class="eyebrow">T
 
 import re
 home = re.sub(r'@@ICO:([a-z0-9-]+)( lg)?@@', lambda m: ico(m[1], (m[2] or '').strip()), home)
-home = home.replace('@@ASKUP@@', ask_menu('cband')).replace('@@PHONE@@', PHONE3D).replace('@@PLAY@@', PLAY)
+home = home.replace('@@CORE@@', CORE_BAR).replace('@@ASKUP@@', ask_menu('cband')).replace('@@PHONE@@', PHONE3D).replace('@@PLAY@@', PLAY)
 passport = passport.replace('@@PHONE@@', PHONE3D)
 page('/', 'Tremcore | Compliance passports for commercial premises', 'One clear view of certificates, due dates and reminders across your commercial properties.', home, '/', extra_css='home.css')
 page('/passport/', 'The passport | Tremcore', 'The checks that keep a building safe, with traffic lights and reminders, in one place.', passport, '/passport/')
