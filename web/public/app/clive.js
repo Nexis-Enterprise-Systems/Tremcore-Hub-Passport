@@ -208,9 +208,11 @@
     ensureFonts();
     document.body.classList.add('clive'); document.body.classList.remove('hub');
     const pill = h('button', { class: 'cpill', type: 'button', onclick: switchUser }, ME || 'Who’s this?');
+    // On a phone the pages sit behind a menu button, as they do in the rest of the hub, so the bar is one slim row.
+    const burger = h('button', { class: 'cburger', type: 'button', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'clive-nav', onclick: () => burger.setAttribute('aria-expanded', String(topbar.classList.toggle('open'))) }, h('i', {}), h('i', {}), h('i', {}));
     const topbar = h('div', { class: 'ctop' },
       h('a', { href: '#/clive', class: 'cbrand' }, h('img', { src: '/img/logo-mark.png', alt: '' }), h('span', {}, 'CLIVE')),
-      h('nav', { class: 'cnav' },
+      h('nav', { class: 'cnav', id: 'clive-nav' },
         h('a', { href: '#/clive', class: active === 'home' ? 'on' : null }, 'Home'),
         h('a', { href: '#/clive/sales', class: active === 'sales' ? 'on' : null }, 'Sales'),
         h('a', { href: '#/clive/phone', class: active === 'phone' ? 'on' : null }, 'Phone only'),
@@ -218,7 +220,7 @@
         h('a', { href: '#/clive/find', class: active === 'find' ? 'on' : null }, 'Find me clients'),
         h('a', { href: '#/clive/money', class: active === 'money' ? 'on' : null }, 'Money'),
         h('a', { href: '#/clive/calendar', class: active === 'calendar' ? 'on' : null }, 'Calendar')),
-      h('div', { class: 'cr' }, pill, h('a', { href: '#/clive/settings', class: 'clinkbtn', 'aria-label': 'Settings' }, '⚙'), h('a', { href: '#/dashboard', class: 'clinkbtn' }, '‹ Hub')));
+      h('div', { class: 'cr' }, pill, h('a', { href: '#/clive/settings', class: 'clinkbtn', 'aria-label': 'Settings' }, '⚙'), h('a', { href: '#/dashboard', class: 'clinkbtn' }, '‹ Hub'), burger));
     ctx.root.replaceChildren(...starfield(), topbar, h('div', { class: 'cwrap' }, ...content));
   }
 

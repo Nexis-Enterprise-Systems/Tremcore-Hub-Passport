@@ -1054,3 +1054,23 @@ body.hub input:disabled,body.hub select:disabled{opacity:.6;cursor:not-allowed}
 }
 #interest-cards{margin-top:16px}
 @media (max-width:959px){body.hub .hublogo{width:58px}}
+
+/* Clive on phones and small tablets: one slim bar with a menu button, edge to edge, and every circle on the screen */
+.cburger{display:none}
+@media (max-width:959px){
+  body.clive{padding:env(safe-area-inset-top,0px) 0 0}
+  .ctop{flex-wrap:nowrap;gap:10px;padding:8px 14px}
+  .cbrand span{font-size:.9rem}.cr{gap:6px;flex:none}.cr .clinkbtn{white-space:nowrap;padding:8px 6px}.cpill{min-height:36px;max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cburger{display:flex;flex-direction:column;justify-content:center;gap:5px;width:44px;height:40px;padding:0 11px;border:1px solid var(--cline);border-radius:10px;background:#ffffff0d}
+  .cburger i{display:block;height:2px;border-radius:2px;background:var(--cgold2)}
+  .cnav{display:none;position:absolute;left:0;right:0;top:100%;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px 14px;background:#0b0a0d;border-bottom:1px solid var(--cgold);box-shadow:0 20px 30px #000c}
+  .ctop.open .cnav{display:grid}
+  .cnav a{padding:12px 14px;font-size:.95rem;border:1px solid var(--cline);border-radius:10px;color:var(--cink)}
+}
+@media (max-width:480px){.corbit{width:100%;margin:12px auto}.orb{transform:rotate(var(--ang)) translate(36vw) rotate(calc(-1 * var(--ang)))}.oring{inset:10%}.oring.r2{inset:20%}}
+.cwrap a:not([class]){color:var(--cgold2)}.cwrap a:not([class]):hover{color:#fff2cc}
+@media (max-width:959px){
+  .ctrow{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 0}
+  .ctrow>:nth-child(n+3){grid-column:1/-1}
+  .ctrow .ctname{font-size:1.02rem;font-weight:700}
+}

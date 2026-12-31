@@ -36,7 +36,9 @@
       if (e && e.target && e.target !== window && e.target.tagName) {
         var tag = e.target.tagName.toUpperCase();
         record('Could not load the ' + tag.toLowerCase() + ': ' + (e.target.src || e.target.href || ''));
-        if (tag === 'SCRIPT' || tag === 'LINK') show();
+        // Clive's lettering comes from Google. Without it the page simply uses the phone's own font, so that is never a reason to stop.
+        var lettering = tag === 'LINK' && /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(String(e.target.href || ''));
+        if (tag === 'SCRIPT' || (tag === 'LINK' && !lettering)) show();
         return;
       }
       record('Script error: ' + ((e && e.message) || 'unknown') + (e && e.filename ? ' (' + String(e.filename).split('/').pop() + ':' + e.lineno + ')' : ''));

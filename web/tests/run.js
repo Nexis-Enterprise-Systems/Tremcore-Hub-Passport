@@ -2398,6 +2398,16 @@ const USERS = {
     check('Clive: a fresh session asks who is using the hub, with Lee and Steve buttons', (await p.locator('.csignin button').allInnerTexts()).filter((t2) => t2 === 'Lee' || t2 === 'Steve').length === 2);
     await p.click('button:has-text("Lee")'); await p.waitForSelector('.corbit');
     check('Clive: choosing Lee opens the home screen (the orbit) and remembers the name for next time', (await p.evaluate(() => localStorage.getItem('clive_hubname'))) === 'Lee' && (await p.locator('.cpill').innerText()) === 'Lee');
+    {   // phone: the bar must stay slim, with the pages behind a menu button
+      const was = p.viewportSize(); await p.setViewportSize({ width: 384, height: 760 });
+      const bar = await p.evaluate(() => document.querySelector('.ctop').offsetHeight);
+      check('Clive phone: the top bar is one slim row and the page list is hidden', bar <= 64 && !(await p.locator('.cnav').isVisible()));
+      check('Clive phone: every circle on the home screen fits on the screen', await p.evaluate(() => [...document.querySelectorAll('.orb')].every((o) => { const r = o.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })));
+      await p.click('.cburger'); check('Clive phone: the menu button opens all seven pages', (await p.locator('.cnav a:visible').count()) === 7);
+      await p.click('.cburger'); await p.setViewportSize(was);
+    }
+    await p.evaluate(() => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/blocked-on-purpose'; document.head.append(l); l.dispatchEvent(new Event('error')); });
+    check('Clive: if its lettering cannot be loaded, the page stays up', (await p.locator('#tc-boot-detail').count()) === 0 && (await p.locator('.corbit').count()) === 1);
     check('Clive: the hero shows the slogan and tagline', (await p.locator('.cslogan').innerText()) === 'The smart way to stay compliant' && (await p.locator('.ctag').innerText()).includes('Clive suggests, you approve'));
     check('Clive: with nothing in the pipeline yet, Today says so', (await p.locator('.ccard').first().innerText()).includes('Nothing waiting'));
 
