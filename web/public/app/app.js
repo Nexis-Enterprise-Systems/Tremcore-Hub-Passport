@@ -217,9 +217,66 @@
   const fmtDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const daysWord = (n) => n === 1 ? '1 day' : n + ' days';
 
+  // ---------- Tremcore staff inside the hub: one managed client's real app (hub > Tremcore Managed, boxes 4 and 5, and the Clients tab) ----------
+  // The same app and the same database rules; every question is narrowed to that one company, because staff can see them all.
+  async function viewSetupApp(cid, mode, req) {
+    if (!/^[0-9a-f-]{36}$/i.test(cid)) return viewNoAccount();
+    const customer = mode === 'customer', core = mode === 'core';
+    const co = ((await sb.from('companies').select('id,name,level,contact_name').eq('id', cid)).data || [])[0];
+    if (!co) return show(h('div', { class: 'card' }, h('p', {}, 'That client could not be found.')));
+    let ids = ((await sb.from('properties').select('id,managed').eq('company_id', cid)).data || []).filter((p) => !core || p.managed !== false).map((p) => p.id);
+    const owned = ((await sb.from('company_extras').select('extra_code,status').eq('company_id', cid)).data || []).filter((e) => e.status !== 'cancelled').map((e) => e.extra_code);
+    const BY_SITE = ['compliance_status', 'compliance_items', 'tasks', 'documents', 'staff_members', 'staff_attendance', 'staff_shifts', 'floor_plans', 'talk_sessions', 'site_emergency', 'emergency_contacts'];
+    const only = (b, keep) => { const then = b.then.bind(b); b.then = (ok, no) => then((x) => (x && Array.isArray(x.data) ? Object.assign({}, x, { data: x.data.filter(keep) }) : x)).then(ok, no); return b; };
+    const one = Object.create(sb); one.auth = sb.auth; one.storage = sb.storage;
+    one.from = (t) => {
+      const b = sb.from(t), select = b.select.bind(b);
+      b.select = (...a) => { b.select = select; const r = select(...a);
+        return t === 'companies' ? r.eq('id', cid) : t === 'properties' ? r.eq('company_id', cid).in('id', ids) : BY_SITE.includes(t) ? r.in('property_id', ids) : t === 'toolbox_talks' ? only(r, (x) => !x.company_id || x.company_id === cid) : r; };
+      ['insert', 'update', 'delete', 'upsert'].forEach((k) => { const f = b[k].bind(b); b[k] = (...a) => { b.select = select; return f(...a); }; });
+      return b;
+    };
+    one.rpc = async (name, args) => {
+      if (name === 'passport_rights') return { data: [{ can_edit: true, can_manage: true, can_edit_compliance: !customer, can_manage_compliance: !customer, has_passport: true }] };
+      if (name === 'my_extras' || name === 'my_add_site_eligibility') return { data: null };
+      if (name === 'update_business') return sb.from('companies').update({ contact_phone: args.p_phone, address: args.p_address, postcode: args.p_postcode }).eq('id', cid);
+      if (name === 'update_site') return sb.from('properties').update({ name: args.p_name, address: args.p_address, postcode: args.p_postcode }).eq('id', args.p_id);
+      return sb.rpc(name, args);
+    };
+    return window.TCPassport.mount({ sb: one, h, show: showIn, message, busy, fmtDate, req: Object.assign({}, req, { role_name: 'client_super', level: co.level, full_name: co.contact_name || co.name }), banner: null, account: [], note: null, returned: {}, setup: { coreOnly: core, customer, owned } });
+  }
+
+  // ---------- The managed invitation: the page the emailed button opens. Everything is already in the passport; they choose a password and pay. ----------
+  async function viewManagedInvite(token, preview) {
+    show(h('div', { class: 'card' }, h('p', { class: 'muted center' }, 'Opening your passport\u2026')));
+    let d = null; try { const r = await fetch(TCN().api('/api/managed-invite?t=' + encodeURIComponent(token))); if (r.ok) d = await r.json(); } catch (e) { d = null; }
+    if (!d || !d.company) return show(h('div', { class: 'card' }, h('h1', {}, 'This invitation has ended'), h('p', {}, 'Please email info@tremcore.co.uk and we will send you a new one.'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { history.replaceState(null, '', '/app/'); viewLogin(); } }, 'I already have a login')));
+    const box = h('div'), price = (p) => pounds(p), pass = h('input', { id: 'mi-pass', type: 'password', autocomplete: 'new-password', required: true, minlength: String(MIN_PASSWORD) }), terms = h('input', { id: 'mi-terms', type: 'checkbox' }), free = !d.total_pence;
+    const btn = h('button', { class: 'btn', type: 'submit', id: 'mi-go' }, free ? 'Open my passport' : 'Pay ' + price(d.total_pence) + ' and open my passport');
+    const form = h('form', { novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      if (!preview && pass.value.length < MIN_PASSWORD) return message(box, 'err', 'Use at least ' + MIN_PASSWORD + ' characters for your password. A few random words work well.');
+      if (!preview && !terms.checked) return message(box, 'err', 'Please tick the box to agree to the terms and privacy notice.');
+      await busy(btn, async () => {
+        if (preview) { const r = await fetch(TCN().api('/api/managed-accept'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, preview: true }) }).catch(() => null); const j = r && r.ok ? await r.json() : {}; if (j.next) location.search = j.next; return null; }
+        const made = await sb.auth.signUp({ email: d.email, password: pass.value, options: { emailRedirectTo: TCN().origin() + '/app/', data: { signup_managed: token, signup_full_name: d.contact, terms_accepted_at: new Date().toISOString() } } });
+        if (made.error || (made.data && made.data.user && Array.isArray(made.data.user.identities) && !made.data.user.identities.length)) return message(box, 'err', !made.error || /already/i.test(made.error.message || '') ? 'That email already has an account. Please sign in, or email info@tremcore.co.uk.' : 'Sorry, we could not create your login: ' + made.error.message);
+        const r = await fetch(TCN().api('/api/managed-accept'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
+        if (r && r.ok && j.url) { location.href = j.url; return null; }
+        return message(box, 'err', j.error || 'We could not open the payment page. Nothing has been charged. Please try again.');
+      });
+      return null;
+    } }, h('label', { for: 'mi-email' }, 'Your email address'), h('input', { id: 'mi-email', type: 'email', value: d.email, readonly: true, autocomplete: 'username' }), h('label', { for: 'mi-pass' }, 'Choose a password'), pass,
+      h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms and conditions'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
+    show(h('div', { class: 'card', id: 'managed-invite' }, h('h1', {}, 'Welcome, ' + (d.contact || '').split(' ')[0]), h('p', {}, 'Your passport for ', h('strong', {}, d.company), ' is set up and ready to open.'),
+      h('div', { class: 'mi-list' }, ...d.sites.map((s) => h('div', { class: 'kv' }, h('span', {}, s.name), h('span', {}, s.pence ? price(s.pence) : 'Free'))), h('div', { class: 'kv mi-total' }, h('strong', {}, 'Total a month'), h('strong', {}, free ? 'Nothing to pay' : price(d.total_pence)))),
+      h('p', { class: 'muted small' }, 'Toolbox Talks and Clock In / Out are included.' + (free ? '' : ' No VAT is added. You pay by card on the next page, then monthly.')), form));
+  }
+
   async function viewHome(req, hasFactor) {
     // Tremcore staff land in the management hub (hub.js). Everyone else sees the holding page until their passport is built.
     if ((req.role_name === 'tremcore_admin' || req.role_name === 'tremcore_staff') && window.TCHub) {
+      const qs = new URLSearchParams(location.search); if (qs.has('setup')) return viewSetupApp(qs.get('setup'), qs.get('mode') || '', req);
       return window.TCHub.mount({ sb, root, req, hasFactor, signOut });
     }
     // If the account check fails we must not guess "all fine": an unpaid account would walk into an empty passport and never see the payment step.
@@ -702,6 +759,7 @@
 
   // ---------- routing: decide which screen the current session should see ----------
   async function route() {
+    { const mq = new URLSearchParams(location.search); if (mq.get('managed')) return viewManagedInvite(mq.get('managed').replace(/[^\w-]/g, '').slice(0, 80), mq.has('preview')); }
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { const q = new URLSearchParams(location.search);
       if (q.get('welcome') === '1' || q.get('welcome') === '0') { const paid = q.get('welcome') === '1', free = q.get('free') === '1'; history.replaceState(null, '', '/app/'); return viewWelcome(paid, free); }

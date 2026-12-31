@@ -35,7 +35,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tremcore Floor Plan</title>
-<style>body.visitor-only .hdr,body.visitor-only .sbar,body.visitor-only #sbar{display:none!important} body.visitor-only .vis-main .fp-visitor+.btn-line,body.visitor-only .vis-main .sheet>.x-close{display:none!important}</style>
+<style>body.visitor-only .vis-main{align-items:stretch!important;padding:0!important}body.visitor-only .vis-main>.sheet{max-height:100%!important;max-width:none!important;border-radius:0!important;border:0!important}body.visitor-only .hdr,body.visitor-only .sbar,body.visitor-only #sbar{display:none!important} body.visitor-only .vis-main .fp-visitor>.fp-scanned,body.visitor-only .vis-main .fp-visitor+.btn-line,body.visitor-only .vis-main .sheet-x,body.visitor-only .vis-main .grab,body.visitor-only .vis-main .sheet>.x-close{display:none!important}</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -906,8 +906,10 @@ const FP_ITEMS = {
   desk:{n:'Desk', w:1.4, h:.7}, chair:{n:'Chair', w:.5, h:.5}, table:{n:'Table', w:1.6, h:.9}, sofa:{n:'Sofa', w:2, h:.9},
   bed:{n:'Bed', w:1.4, h:2}, cupboard:{n:'Cupboard', w:1, h:.6}, toilet:{n:'Toilet', w:.4, h:.7}, sink:{n:'Sink', w:.6, h:.45},
   mk_fire:{n:'Fire panel', chip:'Fire panel', mark:'#e2433a'}, mk_gas:{n:'Gas shut-off valve', chip:'Gas', short:'Gas shut-off', mark:'#f5d327'},
-  mk_water:{n:'Mains stop cock', chip:'Water', mark:'#2f7fe6'}, mk_elec:{n:'Electrical services', chip:'Electric', short:'Electrical', mark:'#f08a24'}
+  mk_water:{n:'Mains stop cock', chip:'Water', mark:'#2f7fe6'}, mk_elec:{n:'Electrical services', chip:'Electric', short:'Electrical', mark:'#f08a24'},
+  mk_appl:{n:'Appliance', chip:'Appliance', mark:'#a56bff', named:true}   // anything else worth pointing out: boiler, fryer, extinguisher. Staff type its name.
 };
+const fpMarkName = it => (FP_ITEMS[it.type].named && it.name) || FP_ITEMS[it.type].n;
 Object.values(FP_ITEMS).forEach(d=>{ if(!d.mark) d.resize=true; });   // every item in the section can be sized
 const fpMarkKeys = () => Object.keys(FP_ITEMS).filter(k=>FP_ITEMS[k].mark);
 const fpChips = keys => keys.map(k=>{ const d=FP_ITEMS[k]; return `<button class="fp-chip" data-item="${k}" aria-label="Add ${d.n}"><svg viewBox="-22 -22 44 44" aria-hidden="true">${fpIconShape(k)}</svg><span>${d.chip||d.n}</span></button>`; }).join('');
@@ -1018,10 +1020,11 @@ function fpResizeStart(id){ closeSheet(true); fp.mode='items'; fp.placing=id; fp
 function fpDotSheet(id){
   const p=curPlan(), it=p.items.find(z=>z.id===id); if(!it) return; const d=FP_ITEMS[it.type], n=(it.desc||'').length;
   sheet(`<div class="grab"></div>
-  <div class="fds-head"><span class="fds-dot" style="background:${d.mark}"></span><div><h2>${d.n}</h2><small>${FLOORS[p.floor]}</small></div></div>
+  <div class="fds-head"><span class="fds-dot" style="background:${d.mark}"></span><div><h2>${esc(fpMarkName(it))}</h2><small>${FLOORS[p.floor]}</small></div></div>
+  ${d.named?`<label class="fds-desc" for="fpd-name"><span>What is it?</span><input id="fpd-name" type="text" maxlength="40" placeholder="e.g. Boiler, fryer, fire extinguisher" value="${esc(it.name||'')}" oninput="fpDotName('${id}',this.value)"></label>`:''}
   <div class="fds-ph">
-    <img id="fpd-img" ${it.photo?'':`src="${fpSamplePhoto(it.type)}"`} alt="${it.photo?'Photo':'Sample picture'} of the ${esc(d.n.toLowerCase())}">
-    ${it.photo?'':'<em class="fds-tag">Sample photo</em>'}
+    <img id="fpd-img" ${it.photo?'':`src="${fpSamplePhoto(it.type)}"${d.named?' hidden':''}`} alt="${it.photo?'Photo':'Sample picture'} of the ${esc(d.n.toLowerCase())}">
+    ${it.photo?'':`<em class="fds-tag">${d.named?'No photo yet':'Sample photo'}</em>`}
     <div class="fds-acts">
       <label class="fds-ib">${ic('camera')}<span>${it.photo?'Retake':'Camera'}</span><input type="file" accept="image/*" capture="environment" hidden onchange="fpDotPhoto('${id}',this.files)"></label>
       <label class="fds-ib">${ic('image')}<span>Gallery</span><input type="file" accept="image/*" hidden onchange="fpDotPhoto('${id}',this.files)"></label>
@@ -1155,8 +1158,8 @@ function fpScaleBar(p){
   return g;
 }
 function fpKey(p){ const n={}; (p.items||[]).forEach(it=>{ if(FP_ITEMS[it.type].mark) n[it.type]=(n[it.type]||0)+1; });
-  const ks=fpMarkKeys().filter(k=>n[k]); if(!ks.length) return '';
-  return `<div class="fp-key">${ks.map(k=>`<span><i style="background:${FP_ITEMS[k].mark}"></i>${FP_ITEMS[k].n}${n[k]>1?` <b>×${n[k]}</b>`:''}</span>`).join('')}</div>`; }
+  const ap=[...new Set((p.items||[]).filter(it=>FP_ITEMS[it.type].named&&it.name).map(it=>it.name))], ks=fpMarkKeys().filter(k=>n[k] && !(FP_ITEMS[k].named && ap.length)); if(!ks.length && !ap.length) return '';
+  return `<div class="fp-key">${ks.map(k=>`<span><i style="background:${FP_ITEMS[k].mark}"></i>${FP_ITEMS[k].n}${n[k]>1?` <b>×${n[k]}</b>`:''}</span>`).join('')}${ap.map(x=>`<span><i style="background:${FP_ITEMS.mk_appl.mark}"></i>${esc(x)}</span>`).join('')}</div>`; }
 function fpTidy(p){
   let fixes=0; const len=w=>Math.hypot(w.b[0]-w.a[0], w.b[1]-w.a[1]);
   // join corners that nearly meet
@@ -1270,7 +1273,7 @@ function fpDraw(o={}){
   const marks=p.items.filter(it=>FP_ITEMS[it.type].mark);
   p.labels.forEach(l=>{ g+=`<text class="room ${SEL===l.id?'sel':''}" x="${l.x*C}" y="${l.y*C}" text-anchor="middle" dominant-baseline="middle"${F?` style="font-size:${(10.5*K).toFixed(2)}px;stroke-width:${(4*K).toFixed(2)}px;letter-spacing:${(1.3*K).toFixed(2)}px"`:` style="font-size:${(13*KE).toFixed(2)}px;stroke-width:${(5*KE).toFixed(2)}px"`}>${esc(F?l.text.toUpperCase():l.text)}</text>`; });
   marks.forEach(it=>{ const info=it.photo||it.desc, tap=F&&o.pid;
-    g+=`<g class="mark ${SEL===it.id?'sel':''} ${tap?'tap':''}" transform="translate(${it.x*C} ${it.y*C}) scale(${(F?.78*K:KE).toFixed(2)})"${F?' filter="url(#fpmk)"':''}${tap?` onclick="fpDotInfo(event,'${o.pid}','${it.id}')" role="button" tabindex="0" aria-label="${FP_ITEMS[it.type].n}${info?': photo and how to use it':''}"`:''}>${fpShape(it.type)}${tap?'<circle r="20" fill="transparent"/>':''}${info?`<g class="mk-info" transform="translate(8.5 -8.5)"><circle r="6.2"/><path d="M0 -2.6v.1M0 -.4v3.4"/></g>`:''}</g>`; });
+    g+=`<g class="mark ${SEL===it.id?'sel':''} ${tap?'tap':''}" transform="translate(${it.x*C} ${it.y*C}) scale(${(F?.78*K:KE).toFixed(2)})"${F?' filter="url(#fpmk)"':''}${tap?` onclick="fpDotInfo(event,'${o.pid}','${it.id}')" role="button" tabindex="0" aria-label="${esc(fpMarkName(it))}${info?': photo and how to use it':''}"`:''}>${fpShape(it.type)}${tap?'<circle r="20" fill="transparent"/>':''}${info?`<g class="mk-info" transform="translate(8.5 -8.5)"><circle r="6.2"/><path d="M0 -2.6v.1M0 -.4v3.4"/></g>`:''}</g>`; });
   if(!F && fp.ghost && FP_ITEMS[fp.ghost.type].mark) g+=`<g class="mark sel" transform="translate(${fp.ghost.x*C} ${fp.ghost.y*C}) scale(${KE.toFixed(3)})">${fpShape(fp.ghost.type)}</g>`;
   if(F) g+=fpScaleBar(p);
   if(!F && fp.placing){ const it=p.items.find(z=>z.id===fp.placing);
@@ -1684,7 +1687,7 @@ function fpVisitorView(){
     ${fl.some(p=>p.published.items.some(i=>FP_ITEMS[i.type].mark))?`<p class="center fp-taphint">${ic('help','inl')}Tap a coloured dot to see a photo of the area and how to use it.</p>`:''}
     ${n>1?`<div class="fv-dots" id="fv-dots">${fl.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div><p class="center mute" style="font-size:12px">Swipe left or right to see each floor.</p>`:''}
     ${fpDiscHTML(lastPub())}
-    <p class="center mute" style="font-size:11.5px">This is what people see after scanning the code. They can view the plans but not change them.</p>
+    <p class="center mute fp-scanned" style="font-size:11.5px">This is what people see after scanning the code. They can view the plans but not change them.</p>
   </div><button class="btn-line" onclick="closeSheet()">Close</button>`);
   const sw=$('#fv-swipe'); if(sw && n>1) sw.addEventListener('scroll',()=>{ const i=Math.round(sw.scrollLeft/sw.clientWidth);
     document.querySelectorAll('#fv-dots i').forEach((d,j)=>d.classList.toggle('on',j===i)); document.querySelectorAll('#fv-tabs button').forEach((b,j)=>b.setAttribute('aria-selected',j===i)); },{passive:true});
@@ -1793,16 +1796,17 @@ async function fpDotPhoto(id, files){
   it.photo=key; savePlans(); fpRedraw(); fpItemSheet(id); toast('Photo added');
 }
 function fpDotPhotoDel(id){ const it=curPlan().items.find(z=>z.id===id); if(!it) return; const keep=$('#fpd-desc'); if(keep) it.desc=keep.value.trim(); delete it.photo; savePlans(); fpRedraw(); fpItemSheet(id); }
+function fpDotName(id,v){ const it=curPlan().items.find(z=>z.id===id); if(!it) return; const n=v.replace(/\s+/g,' ').trim(); it.name=n?n[0].toUpperCase()+n.slice(1):''; const t=document.querySelector('.fds-head h2'); if(t) t.textContent=fpMarkName(it); savePlans(); }
 function fpDotSave(id){ const it=curPlan().items.find(z=>z.id===id), el=$('#fpd-desc'); if(it && el){ it.desc=el.value.trim(); savePlans(); } closeSheet(true); fpRefresh(); }
 
 /* the text bubble that opens from a dot on a finished plan */
 function fpDotInfo(e, planId, itemId){
   e.stopPropagation(); fpBubbleClose();
   const pl=plans.find(x=>x.id===planId), pub=pl&&pl.published, it=pub&&pub.items.find(z=>z.id===itemId); if(!it) return;
-  const sample=!it.photo && !!it.desc, owner=!e.currentTarget.closest('.sheet'), d=FP_ITEMS[it.type], app=$('#app'), ar=app.getBoundingClientRect(), dr=e.currentTarget.getBoundingClientRect();
-  const b=document.createElement('div'); b.className='fpb'; b.setAttribute('role','dialog'); b.setAttribute('aria-label',d.n);
-  b.innerHTML=`<div class="fpb-h"><i style="background:${d.mark}"></i><b>${d.n}</b><span class="fpb-fl">${FLOORS[pl.floor]}</span><button aria-label="Close" onclick="fpBubbleClose()">${ic('x')}</button></div>
-    ${it.photo||sample?`<button class="fpb-ph" onclick="fpLightbox(this.querySelector('img').src,'${esc(d.n)}')" aria-label="Open photo full screen"><img alt="${sample?'Sample picture':'Photo'} of the ${esc(d.n.toLowerCase())}" ${sample?`src="${fpSamplePhoto(it.type)}"`:''}>${sample?'<em class="fpb-sample">Sample photo</em>':''}<span>${ic('plus')}Tap to enlarge</span></button>`:''}
+  const sample=!it.photo && !!it.desc && !FP_ITEMS[it.type].named, owner=!e.currentTarget.closest('.sheet'), d=FP_ITEMS[it.type], app=$('#app'), ar=app.getBoundingClientRect(), dr=e.currentTarget.getBoundingClientRect();
+  const b=document.createElement('div'); b.className='fpb'; b.setAttribute('role','dialog'); const nm=fpMarkName(it); b.setAttribute('aria-label',nm);
+  b.innerHTML=`<div class="fpb-h"><i style="background:${d.mark}"></i><b>${esc(nm)}</b><span class="fpb-fl">${FLOORS[pl.floor]}</span><button aria-label="Close" onclick="fpBubbleClose()">${ic('x')}</button></div>
+    ${it.photo||sample?`<button class="fpb-ph" onclick="fpLightbox(this.querySelector('img').src,this.closest('.fpb').getAttribute('aria-label'))" aria-label="Open photo full screen"><img alt="${sample?'Sample picture':'Photo'} of the ${esc(nm.toLowerCase())}" ${sample?`src="${fpSamplePhoto(it.type)}"`:''}>${sample?'<em class="fpb-sample">Sample photo</em>':''}<span>${ic('plus')}Tap to enlarge</span></button>`:''}
     ${it.desc?`<p>${esc(it.desc)}</p>`:(it.photo?'':`<p class="fpb-none">No photo or description added yet.</p>`)}
     ${owner?`<button class="fpb-edit" onclick="fpDotEdit('${planId}','${itemId}')">${ic(it.photo||it.desc?'pen':'camera')} ${it.photo||it.desc?'Edit photo &amp; description':'Add photo &amp; description'}</button>`:''}
     <span class="fpb-arrow"></span>`;

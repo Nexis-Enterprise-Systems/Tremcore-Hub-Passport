@@ -548,3 +548,14 @@ Aaron asked for three changes on 1 Dec 2026. All three are enforced by the datab
   - **Sign-up page**: the voucher link shows only that voucher, monthly already picked; a voucher code typed by hand works too.
   - Codes made before this (including the flyer code TREM2428) keep working and are listed under "Older codes". The hub no longer makes the old 12-month introductory codes or free-access codes; Managed codes are still under Tremcore Managed.
 - **31 Dec 2026 (later): the page above is split in two** at Lee's request so they cannot be mixed up: menu items **Vouchers** (`#/offers`; the old Packages address opens it) and **Website price** (`#/prices`, administrators only). Nothing else about either changed.
+
+## 31 Dec 2026 - Tremcore Managed redone (branch `managed-redesign`, test hub only, NOT live)
+Asked for by Lee. Screens are built; the server and database half is not, so this must not be released yet.
+- Three tabs: New client, Clients, Financial. New client is five closed gold boxes (customer, pricing, floor plan, app creation, email invitation); "Segment complete" closes a box and gives it a green tick, and any box can be reopened. A half-done client is saved and can be carried on later.
+- Prices start at £49.99 managed + £14.99 passport for the first building; an extra managed building £49.99 + £7.99; an extra building that is not managed £7.99. Every price can be changed, down to nothing. Toolbox Talks and Clock In / Out are always included.
+- The client pays by card before the app opens; if the total is nothing the card step is skipped.
+- The floor plan is locked in the client's app, in the middle of the bottom bar; tapping a dot shows its photo and notes only. New "Appliance" dot that staff name themselves (boiler, fryer and so on).
+- Clients shows only the core doughnut and the name; opening one shows its core checks only, with "Edit set-up" to reopen the five boxes.
+- Landlord sub-hubs is its own menu item. Managed offer codes and "make managed" are no longer in the hub: managed clients are only set up through the five boxes, on site.
+- The app pages may now be framed by our own site only (the hub shows the client's app inside itself); the website itself still cannot be framed.
+- Still to build before release: migration 0053 (managed_setups, prices per building, rights for buildings that are not managed), the invitation email and sign-up link, Stripe payment per building, and £0 accounts.

@@ -17,7 +17,7 @@
   const ROLE = { client_super: 'Head office', client_site: 'Site user', tremcore_admin: 'Tremcore administrator', tremcore_staff: 'Tremcore staff' };
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const NAV = [['dashboard', 'Dashboard'], ['clive', 'Clive'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['packages', 'Packages'], ['prices', 'Prices'], ['settings', 'Settings']];
+  const NAV = [['dashboard', 'Dashboard'], ['clive', 'Clive'], ['clients', 'Clients'], ['renewals', 'Renewals'], ['subscriptions', 'Subscriptions'], ['managed', 'Tremcore Managed'], ['landlords', 'Landlord sub-hubs'], ['interest', 'Interest list'], ['offers', 'Offers'], ['revenue', 'Revenue'], ['enquiries', 'Enquiries'], ['activity', 'Activity'], ['packages', 'Packages'], ['prices', 'Prices'], ['settings', 'Settings']];
   const navFor = () => NAV.filter((n) => !['settings', 'prices', 'packages'].includes(n[0]) || (ctx && ctx.req.role_name === 'tremcore_admin'));
 
   let ctx = null, token = 0;
@@ -83,12 +83,12 @@
   function select(options, current) {
     return h('select', {}, Object.entries(options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(current) }, label)));
   }
-  const subBadge = (c) => (c.subscription === 'active' && c.free_access ? badge('new', 'Free account') : badge('sub-' + c.subscription, SUBS[c.subscription]));
+  const subBadge = (c) => (c.subscription === 'active' && c.free_access ? badge('new', 'Free account') : settingUp(c) ? badge('new', 'Being set up') : badge('sub-' + c.subscription, SUBS[c.subscription]));
   const badge = (kind, label) => h('span', { class: 'badge ' + kind }, label);
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'prices', 'revenue']], ['System', ['activity', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'landlords', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'prices', 'revenue']], ['System', ['activity', 'settings']]];
   // Pages that share one menu entry: the entry opens the first one, and the others are tabs along the top. The addresses have not changed.
   const TABS = { clients: [['clients', 'Clients'], ['subscriptions', 'Subscriptions']] };
   const MENU_NAME = { offers: 'Vouchers', prices: 'Website price' };   // the old Packages address opens Vouchers
@@ -101,7 +101,7 @@
   }
 
   // ---------- what needs doing (the Dashboard list and the numbers in the menu use the same figures) ----------
-  const isPaying = (c) => c.subscription === 'active' && !c.free_access, isLate = (c) => c.subscription === 'past_due', isUnpaid = (c) => c.subscription === 'trial', isLive = (c) => c.subscription !== 'cancelled';
+  const isPaying = (c) => c.subscription === 'active' && !c.free_access, isLate = (c) => c.subscription === 'past_due', settingUp = (c) => c.source === 'managed_setup' && c.subscription === 'trial', isUnpaid = (c) => c.subscription === 'trial' && !settingUp(c), isLive = (c) => c.subscription !== 'cancelled';
   async function loadWork() {
     const [companies, props, enqs, interest, hot, tasks, open] = await Promise.all([
       q(ctx.sb.from('companies').select('*')), q(ctx.sb.from('properties').select('id,company_id,name')), q(ctx.sb.from('enquiries').select('*')),
@@ -109,15 +109,15 @@
       q(ctx.sb.from('compliance_status').select('*').in('status', ['red', 'amber'])), q(ctx.sb.from('renewal_tasks').select('*')).catch(() => []),
       q(ctx.sb.from('app_settings').select('key,value').eq('key', 'self_signup_open')).catch(() => [])]);
     const coOf = Object.fromEntries(companies.map((c) => [c.id, c])), propOf = Object.fromEntries(props.map((p) => [p.id, p]));
-    const owner = (i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return c && isLive(c) ? c : null; };
+    const owner = (i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return c && isLive(c) && !settingUp(c) ? c : null; };
     const started = new Set((tasks || []).filter((t) => t.stage !== 'completed').map((t) => t.item_id));
     return { companies, props, enquiries: enqs.filter((e) => e.status === 'new'), waiting: (interest || []).filter((r) => r.status === 'registered'), signupOpen: !!(open && open[0] && open[0].value === true),
-      late: companies.filter(isLate), unpaid: companies.filter(isUnpaid),
+      late: companies.filter(isLate), unpaid: companies.filter(isUnpaid), setups: companies.filter(settingUp),
       renewals: (hot || []).filter((i) => { const c = owner(i); return c && c.level >= 2 && !started.has(i.id); }),
       overdue: (hot || []).filter((i) => { const c = owner(i); return i.status === 'red' && c && c.level < 2; }) };
   }
   let counts4 = {}, countsAt = 0, countsTimer = null;
-  function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length }; countsAt = Date.now(); paintCounts(); }
+  function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length, managed: w.setups.length }; countsAt = Date.now(); paintCounts(); }
   function paintCounts() {
     document.querySelectorAll('.navcount').forEach((el) => { const n = counts4[el.getAttribute('data-count')] || 0; el.textContent = n ? String(n) : ''; el.hidden = !n; });
     const b = document.querySelector('.hubburger'); if (b) b.classList.toggle('has', Object.values(counts4).some(Boolean));
@@ -153,7 +153,7 @@
           h('input', { type: 'search', name: 'q', id: 'hub-search', placeholder: 'Search all clients (gas, EICR…)', 'aria-label': 'Search all clients', autocomplete: 'off', value: (location.hash.match(/^#\/search\/(.*)/) || [, ''])[1] ? decodeURIComponent(location.hash.replace(/^#\/search\//, '')) : '' })),
         h('nav', { class: 'hubnav', 'aria-label': 'Hub sections' },
           NAV_GROUPS.map(([label, keys]) => {
-            const on = menuOf(active), links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, MENU_NAME[k] || items[k], ['clients', 'renewals', 'enquiries', 'interest'].includes(k) ? h('span', { class: 'navcount', 'data-count': k, hidden: true, title: 'Needs doing' }) : null));
+            const on = menuOf(active), links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, MENU_NAME[k] || items[k], ['clients', 'managed', 'renewals', 'enquiries', 'interest'].includes(k) ? h('span', { class: 'navcount', 'data-count': k, hidden: true, title: 'Needs doing' }) : null));
             return links.length ? h('div', { class: 'hubgroup' }, h('div', { class: 'hubgroup-label' }, label), ...links) : null;
           })),
         h('div', { class: 'hubuser' },
@@ -227,6 +227,7 @@
       row(w.enquiries.length, 'gold', s1(w.enquiries.length, 'New enquiry to answer', 'New enquiries to answer'), some(w.enquiries.map((e) => e.company || e.name)), '#/enquiries'),
       row(w.renewals.length, 'amber', s1(w.renewals.length, 'Renewal to start for a managed client', 'Renewals to start for managed clients'), some(names(w.renewals)), '#/renewals'),
       row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Client who has not paid yet', 'Clients who have not paid yet'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
+      row(w.setups.length, 'gold', s1(w.setups.length, 'Managed client being set up', 'Managed clients being set up'), some(w.setups.map((c) => c.name)), w.setups.length === 1 ? '#/managed/setup/' + w.setups[0].id : '#/managed'),
       row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest'),
       row(w.overdue.length, 'red', s1(w.overdue.length, 'Overdue item at a Self-Managed client', 'Overdue items at Self-Managed clients'), some(names(w.overdue)) + '. They arrange these themselves, but it is a good reason to call.', () => { const el = document.getElementById('needy'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); })
     ].filter(Boolean);
@@ -237,7 +238,7 @@
     chrome('dashboard', h('h1', {}, 'Dashboard'), loading());
     const [work, sums] = await Promise.all([loadWork(), q(ctx.sb.from('property_summary').select('*'))]);
     if (my !== token) return;
-    const companies = work.companies, live = companies.filter(isLive), liveIds = new Set(live.map((c) => c.id));
+    const companies = work.companies, live = companies.filter((c) => isLive(c) && !settingUp(c)), liveIds = new Set(live.map((c) => c.id));
     const mrr = companies.filter(isPaying).reduce((t, c) => t + (c.monthly_value_pence || 0), 0), free = companies.filter((c) => c.subscription === 'active' && c.free_access).length;
     const mine = sums.filter((r) => liveIds.has(r.company_id));   // cancelled clients are left out of everything here
     const tot = { green: 0, amber: 0, red: 0, missing: 0, total: 0 };
@@ -730,76 +731,14 @@
     else if (voucherFor) document.getElementById('voucher-card').scrollIntoView({ block: 'start' });
   }
 
-  // ---------- Tremcore Managed: the VIP clients (Level 2 / 3), managed offer codes ----------
-  let managedTab = 'overview', floorCo = '', floorProp = '', floorFrame = null;
-  // Floor plan editor: a locked-down frame that cannot reach the hub's sign-in. The plans go in through the frame name and come back out as messages,
-  // and are saved here, with the staff member's own sign-in, so the database decides who may change them.
-  window.addEventListener('message', async (ev) => {
-    if (!floorFrame || ev.source !== floorFrame.el.contentWindow || !ev.data || ev.data.tc !== 'fp-save' || !Array.isArray(ev.data.plans)) return;
-    const st = document.getElementById('floor-status'), pid = floorFrame.prop;
-    if (st) st.textContent = 'Saving\u2026';
-    try { await q(ctx.sb.from('floor_plans').update({ data: ev.data.plans }).eq('property_id', pid)); if (st) st.textContent = 'Saved at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
-    catch (err) { if (st) st.textContent = 'Not saved: ' + err.message + '. Keep this page open and try a small change again.'; }
-  });
-  async function pageManaged(my, flash) {
-    chrome('managed', h('h1', {}, 'Tremcore Managed'), loading());
-    const [companies, props, summary, extras, codes, landlords, lsites] = await Promise.all([
-      q(ctx.sb.from('companies').select('id,name,level,subscription,monthly_value_pence,free_access,contact_name,contact_email,created_at')),
-      q(ctx.sb.from('properties').select('id,company_id,name')),
-      q(ctx.sb.from('property_summary').select('*')),
-      q(ctx.sb.from('company_extras').select('company_id,extra_code,status')),
-      q(ctx.sb.from('offer_codes').select('*').eq('managed', true).order('created_at', { ascending: false })),
-      managedTab === 'landlords' ? q(ctx.sb.from('landlords').select('*').order('created_at', { ascending: false })) : Promise.resolve([]),
-      managedTab === 'landlords' ? q(ctx.sb.from('landlord_sites').select('id,landlord_id,status')) : Promise.resolve([])]);
-    if (my !== token) return;
-    const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-    const vip = companies.filter((c) => c.level >= 2 && c.subscription !== 'cancelled').sort((a, b) => (b.monthly_value_pence || 0) - (a.monthly_value_pence || 0));
-    const sitesOf = (id) => props.filter((x) => x.company_id === id), addonsOf = (id) => extras.filter((x) => x.company_id === id && x.status !== 'cancelled').length;
-    const pctOf = (id) => { const rows = summary.filter((x) => x.company_id === id); const tot = rows.reduce((t, r) => t + Number(r.total || 0), 0), ok = rows.reduce((t, r) => t + Number(r.green || 0) + Number(r.amber || 0), 0); return tot ? Math.round(100 * ok / tot) : null; };
-    const total = vip.reduce((t, c) => t + (c.monthly_value_pence || 0), 0), nSites = vip.reduce((t, c) => t + sitesOf(c.id).length, 0);
-    const reload = (t) => { if (t) managedTab = t; floorFrame = null; return pageManaged(++token); };
-    const tabs = h('div', { class: 'actions', role: 'tablist' }, ...[['overview', 'Overview'], ['floor', 'Floor plan'], ['codes', 'Managed offer codes'], ['landlords', 'Landlord sub-hubs']].map(([k, l]) => h('button', { type: 'button', role: 'tab', 'data-mtab': k, 'aria-selected': String(managedTab === k), class: managedTab === k ? 'btn small' : 'btn ghost small', onclick: () => reload(k) }, l)));
-    let body;
-    if (managedTab === 'codes') {
-      const out = h('div', { id: 'managed-out' });
-      const name = text('', { id: 'mc-name', autocomplete: 'off', maxlength: '120' }), email = text('', { id: 'mc-email', type: 'email', inputmode: 'email', autocomplete: 'off' });
-      const price = text('9.99', { id: 'mc-price', inputmode: 'decimal', autocomplete: 'off' });
-      const days = select({ '14': '14 days', '30': '30 days', '60': '60 days', '90': '90 days' }, '30');
-      const toP = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) && n >= 1 && n <= 100000 ? n : null; };
-      const make = h('button', { class: 'btn', type: 'button', id: 'managed-create', onclick: async () => {
-        const em = email.value.trim(), pc = toP(price.value);
-        if (!EMAIL.test(em)) return note(out, 'err', 'Please enter the client\u2019s email address.');
-        if (pc == null) return note(out, 'err', 'Please enter the price per site as pounds, for example 9.99.');
-        await busy(make, async () => { try { const r = await q(ctx.sb.rpc('create_managed_code', { p_email: em, p_name: titleCase(name.value.trim()), p_days: Number(days.value), p_price_pence: pc })); await pageManaged(++token, { code: r.code, link: TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(r.code) }); } catch (err) { note(out, 'err', 'The code was not made: ' + err.message); } });
-      } }, 'Create managed code');
-      const pickCo = select(Object.fromEntries([['', 'Choose a client\u2026']].concat(companies.filter((c) => c.level < 2 && c.subscription !== 'cancelled').map((c) => [c.id, c.name]))), '');
-      const mprice = text('0.00', { id: 'mm-price', inputmode: 'decimal', autocomplete: 'off' }), mout = h('div', { id: 'make-out' });
-      const mk = h('button', { class: 'btn ghost', type: 'button', id: 'make-managed', onclick: async () => {
-        const pc = toP(mprice.value); if (!pickCo.value) return note(mout, 'err', 'Please choose a client.'); if (pc == null) return note(mout, 'err', 'Please enter the price per site as pounds.');
-        if (!window.confirm('Make this client managed (view-only for them, every add-on open)?')) return;
-        await busy(mk, async () => { try { await q(ctx.sb.rpc('make_managed', { p_company: pickCo.value, p_price_pence: pc })); await pageManaged(++token, { done: true }); } catch (err) { note(mout, 'err', 'That did not work: ' + err.message); } });
-      } }, 'Make managed');
-      body = [
-        h('section', { class: 'card' }, h('h2', {}, 'New managed offer code'),
-          h('p', { class: 'hint' }, 'The client signs up with the link (monthly billing) and pays through Stripe at the price per site you set here, for all their sites. When the payment clears their account becomes Managed Compliance (view-only for them) with every add-on open. You can set a different price on each code.'),
-          h('div', { class: 'grid2' }, field('mc-name', 'Client\u2019s name (optional)', name), field('mc-email', 'Client\u2019s email', email)),
-          h('div', { class: 'grid2' }, field('mc-price', 'Price per site a month, \u00a3', price), h('div', { class: 'f' }, h('label', {}, 'Code is valid for'), days)),
-          h('div', { class: 'actions' }, make), out),
-        h('section', { class: 'card' }, h('h2', {}, 'Make an existing client managed'),
-          h('p', { class: 'hint' }, 'Moves a client you already have onto Tremcore Managed: Level 2, every add-on open, valued at the price per site below. This does not change what Stripe charges them: update their subscription in Stripe to match.'),
-          h('div', { class: 'grid2' }, h('div', { class: 'f' }, h('label', {}, 'Client'), pickCo), field('mm-price', 'Price per site a month, \u00a3', mprice)),
-          h('div', { class: 'actions' }, mk), mout),
-        h('h2', {}, 'Managed codes'),
-        h('div', { class: 'tablewrap' }, h('table', { id: 'managed-codes' }, h('thead', {}, h('tr', {}, ['Code', 'Prospect', 'Price per site', 'Status', 'Valid until', ''].map((x) => h('th', {}, x)))),
-          h('tbody', {}, codes.length ? codes.map((c) => {
-            const cc = c.used_company && companies.find((x) => x.id === c.used_company), live = c.status === 'active' && new Date(c.expires_at) > new Date(), msg = h('span', { class: 'muted', role: 'status' });
-            const link = TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(c.code);
-            const copy = live ? h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); msg.replaceChildren('Link copied'); } catch (e) { msg.replaceChildren(link); } } }, 'Copy link') : null;
-            const off = live ? h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await q(ctx.sb.rpc('cancel_offer_code', { p_id: c.id })); await pageManaged(++token); } catch (err) { msg.replaceChildren('Not switched off'); } } }, 'Switch off') : null;
-            return h('tr', { 'data-mcode': c.code }, h('td', {}, h('strong', {}, c.code)), h('td', {}, c.prospect_name || c.prospect_email || ''), h('td', { class: 'num' }, money(c.managed_price_pence)),
-              h('td', {}, c.status === 'used' ? ['Used by ', cc ? h('a', { href: '#/clients/' + cc.id }, cc.name) : ''] : c.status === 'cancelled' ? 'Switched off' : live ? 'Waiting' : 'Expired'), h('td', {}, day(c.expires_at)), h('td', {}, copy, ' ', off, ' ', msg));
-          }) : [h('tr', {}, h('td', { colspan: '6', class: 'muted' }, 'No managed codes yet.'))])))];
-    } else if (managedTab === 'landlords') {
+  // ---------- Tremcore Managed lives in managed.js; this hands it the hub's helpers ----------
+  const kit = () => ({ h, q, chrome, text, field, note, busy, titleCase, loading, donut3d, EMAIL, queueCounts, ctx: () => ctx, rerender: () => render() });
+
+  // ---------- Landlord sub-hubs (invite-only; free to the landlord) ----------
+  async function pageLandlords(my, made) {
+      chrome('landlords', h('h1', {}, 'Landlord sub-hubs'), loading());
+      const [landlords, lsites] = await Promise.all([q(ctx.sb.from('landlords').select('*').order('created_at', { ascending: false })), q(ctx.sb.from('landlord_sites').select('id,landlord_id,status'))]);
+      if (my !== token) return;
       const out = h('div', { id: 'landlord-out' });
       const name = text('', { id: 'ld-name', autocomplete: 'off', maxlength: '160' }), cname = text('', { id: 'ld-contact', autocomplete: 'off', maxlength: '120' });
       const email = text('', { id: 'ld-email', type: 'email', inputmode: 'email', autocomplete: 'off' }), price = text('9.99', { id: 'ld-price', inputmode: 'decimal', autocomplete: 'off' });
@@ -809,9 +748,9 @@
         if (!name.value.trim()) return note(out, 'err', 'Please enter the landlord\u2019s company name.');
         if (!EMAIL.test(em)) return note(out, 'err', 'Please enter the landlord\u2019s email address.');
         if (pc == null) return note(out, 'err', 'Please enter the fixed price per site as pounds, for example 9.99.');
-        await busy(make, async () => { try { await q(ctx.sb.rpc('create_landlord', { p_name: titleCase(name.value.trim()), p_contact_name: titleCase(cname.value.trim()), p_email: em, p_price_pence: pc })); await pageManaged(++token, { landlord: true }); } catch (err) { note(out, 'err', 'That did not work: ' + err.message); } });
+        await busy(make, async () => { try { await q(ctx.sb.rpc('create_landlord', { p_name: titleCase(name.value.trim()), p_contact_name: titleCase(cname.value.trim()), p_email: em, p_price_pence: pc })); await pageLandlords(++token, true); } catch (err) { note(out, 'err', 'That did not work: ' + err.message); } });
       } }, 'Create landlord sub-hub');
-      body = [
+      const body = [
         h('section', { class: 'card' }, h('h2', {}, 'New landlord sub-hub'),
           h('p', { class: 'hint' }, 'For a landlord with many tenants. It is free to the landlord and is not advertised anywhere. The price per site is fixed here and the landlord cannot change it: it is the price a tenant pays Tremcore when the tenant is paying. The landlord then chooses their own core checks and invites tenants.'),
           h('div', { class: 'grid2' }, field('ld-name', 'Landlord company', name), field('ld-contact', 'Contact name (optional)', cname)),
@@ -829,57 +768,8 @@
               h('td', { class: 'num' }, String(lsites.filter((x) => x.landlord_id === l.id && x.status !== 'cancelled').length)), h('td', {}, le, ' ', add, ' ', msg));
           }) : [h('tr', {}, h('td', { colspan: '5', class: 'muted' }, 'No landlord sub-hubs yet.'))]))),
         h('p', { class: 'hint' }, 'The landlord\u2019s own sign-in page and overview are the next step. Their price is fixed and shown to them read-only.')];
-    } else if (managedTab === 'floor') {
-      const area = h('div', { id: 'floor-area' });
-      const allCo = companies.filter((c) => c.subscription !== 'cancelled').sort((a, b) => String(a.name).localeCompare(String(b.name)));
-      const coSel = select(Object.fromEntries([['', 'Choose a client\u2026']].concat(allCo.map((c) => [c.id, c.name]))), floorCo);
-      coSel.id = 'floor-client';
-      const mine = props.filter((x) => x.company_id === floorCo);
-      if (floorCo && !mine.some((x) => x.id === floorProp)) floorProp = mine.length === 1 ? mine[0].id : '';
-      const siteSel = select(Object.fromEntries([['', mine.length ? 'Choose a site\u2026' : 'No sites yet']].concat(mine.map((x) => [x.id, x.name]))), floorProp);
-      siteSel.id = 'floor-site';
-      coSel.addEventListener('change', () => { floorCo = coSel.value; floorProp = ''; floorFrame = null; reload('floor'); });
-      const openFloor = async () => {
-        area.replaceChildren(h('p', { class: 'muted' }, 'Opening the floor plan\u2026'));
-        try {
-          let rows = await q(ctx.sb.from('floor_plans').select('data,public_key').eq('property_id', floorProp));
-          if (!rows.length) { await q(ctx.sb.from('floor_plans').insert({ property_id: floorProp, data: [] })); rows = await q(ctx.sb.from('floor_plans').select('data,public_key').eq('property_id', floorProp)); }
-          const row = rows[0]; if (!row) throw new Error('the plan could not be created');
-          const { data: { session } } = await ctx.sb.auth.getSession();
-          const r = await fetch(TCN().api('/api/addon-ticket'), { method: 'POST', headers: { Authorization: 'Bearer ' + ((session && session.access_token) || ''), 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'floorplan' }) });
-          const j = await r.json().catch(() => ({}));
-          if (!r.ok || !j.url) return note(area, 'err', j.error || 'Sorry, the floor plan could not be opened. Please try again.');
-          const pr = props.find((x) => x.id === floorProp), link = TCN().origin() + '/f/' + row.public_key;
-          const f = h('iframe', { class: 'posterframe', id: 'floor-frame', title: 'Floor plan', sandbox: 'allow-scripts allow-downloads allow-modals allow-popups', referrerpolicy: 'no-referrer',
-            name: JSON.stringify({ site: { id: row.public_key.slice(0, 6), name: pr ? pr.name : '' }, plans: Array.isArray(row.data) ? row.data : [], planUrl: link }), src: TCN().api(j.url) });
-          floorFrame = { el: f, prop: floorProp };
-          // Opens over the whole window. The same frame is kept when full screen is switched off and on, because moving it would restart the drawing.
-          const box = h('div', { class: 'floorbox full', id: 'floor-box' });
-          const flip = h('button', { class: 'btn small', type: 'button', id: 'floor-full', onclick: () => { flip.textContent = box.classList.toggle('full') ? 'Exit full screen' : 'Full screen'; if (!box.classList.contains('full')) box.scrollIntoView({ block: 'start' }); } }, 'Exit full screen');
-          box.append(h('div', { class: 'floorbar' }, h('strong', {}, pr ? pr.name : 'Floor plan'), h('span', { class: 'muted small', id: 'floor-status', role: 'status' }, 'Changes save by themselves.'), flip), f);
-          area.replaceChildren(box,
-            h('p', { class: 'hint' }, 'The QR code on the poster points to ', h('a', { href: link, target: '_blank', rel: 'noopener', id: 'floor-link' }, link), '. It shows each floor as it was when you last pressed Finish, and nothing else. The address is private and cannot be guessed.'));
-        } catch (err) { note(area, 'err', 'Sorry, the floor plan could not be opened: ' + err.message); }
-      };
-      siteSel.addEventListener('change', () => { floorProp = siteSel.value; floorFrame = null; if (floorProp) openFloor(); else area.replaceChildren(); });
-      body = [h('section', { class: 'card' }, h('h2', {}, 'Floor plan'),
-        h('p', { class: 'hint' }, 'Draw the floors of a site, mark the fire panel, gas valve, stop cock and electrics, and finish to make the QR poster. Plans are saved to the site in the database.'),
-        h('div', { class: 'grid2' }, h('div', { class: 'f' }, h('label', { for: 'floor-client' }, 'Client'), coSel), h('div', { class: 'f' }, h('label', { for: 'floor-site' }, 'Site'), siteSel))), area];
-      body.openFloor = floorProp ? openFloor : null;
-    } else {
-      body = [
-        h('div', { class: 'tiles' }, tile('Managed clients', String(vip.length)), tile('Sites', String(nSites)), tile('Monthly value', money(total)), tile('Add-ons open', String(extras.filter((x) => vip.some((c) => c.id === x.company_id) && x.status !== 'cancelled').length))),
-        h('div', { class: 'tablewrap' }, h('table', { id: 'managed-table' }, h('thead', {}, h('tr', {}, ['Client', 'Package', 'Sites', 'In date', 'Add-ons', 'Monthly', 'Contact'].map((x) => h('th', {}, x)))),
-          h('tbody', {}, vip.length ? vip.map((c) => { const pc = pctOf(c.id); return h('tr', { 'data-managed': c.name }, h('td', {}, h('a', { href: '#/clients/' + c.id }, c.name)), h('td', {}, LEVELS[c.level]), h('td', { class: 'num' }, String(sitesOf(c.id).length)),
-            h('td', { class: 'num' }, pc == null ? '-' : pc + '%'), h('td', { class: 'num' }, String(addonsOf(c.id))), h('td', { class: 'num' }, money(c.monthly_value_pence)), h('td', {}, c.contact_name || c.contact_email || '')); })
-            : [h('tr', {}, h('td', { colspan: '7', class: 'muted' }, 'No managed clients yet. Make a managed code on the next tab.'))]))),
-        h('p', { class: 'hint' }, 'Managed clients are the ones on Managed Compliance or Property & Compliance Managed. Click a name to open the client, their sites and their records.')];
-    }
-    chrome('managed', h('h1', {}, 'Tremcore Managed'), tabs, ...body);
-    if (managedTab === 'floor' && body.openFloor && !floorFrame) body.openFloor();
-    if (flash && flash.code) { const o = document.getElementById('managed-out'); if (o) o.replaceChildren(h('div', { class: 'msg ok', role: 'status' }, 'Code ', h('strong', {}, flash.code), ' is ready. Send the client this link: '), h('input', { type: 'text', readonly: true, value: flash.link, id: 'managed-link', 'aria-label': 'Sign-up link' })); }
-    if (flash && flash.landlord) { const o = document.getElementById('landlord-out'); if (o) note(o, 'ok', 'Landlord sub-hub created.'); }
-    if (flash && flash.done) { const o = document.getElementById('make-out'); if (o) note(o, 'ok', 'Done. The client is now managed with every add-on open.'); }
+      chrome('landlords', h('h1', {}, 'Landlord sub-hubs'), ...body);
+      if (made) note(out, 'ok', 'Landlord sub-hub created.');
   }
 
   // ---------- Interest list (people who registered on the website before the passport opened) ----------
@@ -1300,7 +1190,8 @@
       else if (a === 'sites' && id && UUID.test(id)) await pageSite(my, id);
       else if (a === 'clients') await pageClients(my, id);
       else if (a === 'subscriptions') await pageSubscriptions(my);
-      else if (a === 'managed') await pageManaged(my);
+      else if (a === 'managed') await window.TCManaged.page(kit(), location.hash.replace(/^#\/?/, '').split('/'), () => my === token);
+      else if (a === 'landlords') await pageLandlords(my);
       else if (a === 'interest') await pageInterest(my);
       else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pageOffers(my, null, 'prices');
       else if (a === 'offers' || a === 'packages') await pageOffers(my);

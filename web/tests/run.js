@@ -66,7 +66,7 @@ const USERS = {
   const trav2 = await fetch(base + '/%2e%2e/server.js'); check('encoded path traversal is blocked', trav2.status === 403 || trav2.status === 404);
   const rootRes = await fetch(base + '/app/');
   const csp = rootRes.headers.get('content-security-policy') || '';
-  check('CSP forbids inline scripts and framing', csp.includes("script-src 'self' https://cdn.jsdelivr.net") && csp.includes("frame-ancestors 'none'") && !csp.includes('unsafe-inline'));
+  check('app CSP forbids inline scripts, and only our own hub may show the app in a frame', csp.includes("script-src 'self' https://cdn.jsdelivr.net") && csp.includes("frame-ancestors 'self'") && !csp.includes('unsafe-inline'));
   check('security headers present', rootRes.headers.get('x-content-type-options') === 'nosniff' && !!rootRes.headers.get('strict-transport-security'));
   // the phone app calls the server from its own origin; nobody else gets cross-origin access
   { const pre = await fetch(base + '/api/prices', { method: 'OPTIONS', headers: { Origin: 'capacitor://localhost', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' } });
@@ -462,7 +462,7 @@ const USERS = {
       const pub = async (k) => realFetch(base + '/f/' + k);
       const key = 'ab12cd34ef56ab12cd34ef56ab12cd34';
       const pr = await pub(key), ph = await pr.text(), pc = pr.headers.get('content-security-policy') || '';
-      check('floor plan QR page: shows only the site name and published floors, cannot be framed, not indexed, no network from the page', pr.status === 200 && ph.includes('Harbour Cafe') && ph.includes('Ground Floor') && /frame-ancestors 'none'/.test(pc) && /connect-src 'none'/.test(pc) && /noindex/.test(pr.headers.get('x-robots-tag') || '') && sent.filter((x) => x.u.endsWith('/rpc/floor_plan_public')).pop().o.headers.Authorization === 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY);
+      check('floor plan QR page: shows only the site name and published floors, framed only by our own app, not indexed, no network from the page', pr.status === 200 && ph.includes('Harbour Cafe') && ph.includes('Ground Floor') && /frame-ancestors 'self' capacitor:/.test(pc) && /connect-src 'none'/.test(pc) && /noindex/.test(pr.headers.get('x-robots-tag') || '') && sent.filter((x) => x.u.endsWith('/rpc/floor_plan_public')).pop().o.headers.Authorization === 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY);
       check('floor plan QR page: a badly made or unknown key is refused without asking the database', (await pub('nope')).status === 404 && (await pub('A'.repeat(32))).status === 404);
       fpReply = { status: 200, body: null }; check('floor plan QR page: a key that matches nothing gives not found', (await pub('c'.repeat(32))).status === 404);
       fpReply = { status: 200, body: { site: '</script><b>x', plans: [] } }; const ev = await (await pub('d'.repeat(32))).text();
@@ -848,13 +848,45 @@ const USERS = {
     await p.fill('#hub-search', 'zzzznothing'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Nothing found');
     check('hub search: no match says so', true);
     await p.click('.hubnav >> text=Dashboard');
-    await p.click('.hubnav >> text=Tremcore Managed'); await p.waitForSelector('#managed-table');
-    check('managed: the overview lists managed (Level 2 and 3) clients with sites, in-date percentage, add-ons and monthly value', (await p.locator('#managed-table tbody tr[data-managed]').count()) >= 1 && (await p.locator('#managed-table').innerText()).includes('Managed Service') && (await p.locator('.tiles .tile').count()) === 4);
-    await p.click('[data-mtab=codes]'); await p.waitForSelector('#managed-create');
-    await p.click('#managed-create'); check('managed: a code needs an email address', (await p.locator('#managed-out .msg.err').innerText()).includes('email'));
-    await p.fill('#mc-email', 'vip@client.example'); await p.fill('#mc-price', '9.99'); await p.click('#managed-create'); await p.waitForSelector('#managed-link');
-    { const mc = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:create_managed_code').map((c) => c[1])))[0]; check('managed: making a code sends the email, validity and the price per site in pence', mc && mc.p_email === 'vip@client.example' && mc.p_price_pence === 999 && mc.p_days === 30); }
-    check('managed: the sign-up link carries the new code', (await p.inputValue('#managed-link')).includes('/app/?signup=1&code='));
+    {   // Tremcore Managed: three tabs, five gold boxes
+      await p.evaluate(() => { const T = window.__mock.tables; window.__keep = { tables: JSON.stringify(T), n: window.__calls.length }; T.managed_setups = []; T.companies.forEach((c) => { if ((c.level || 1) > 1) c.subscription = 'active'; }); });
+      const db = (t, op) => p.evaluate(([t, op]) => window.__calls.filter((c) => c[0] === 'db' && c[1].table === t && c[1].op === op).map((c) => c[1].payload), [t, op]);
+      const ticks = () => p.locator('.gbar .gtick').count();
+      await p.click('.hubnav >> text=Tremcore Managed'); await p.waitForSelector('#gb-customer');
+      check('managed: three tabs across the top, New client first', (await p.locator('[data-mt]').allInnerTexts()).join() === 'New client,Clients,Financial');
+      check('managed: five closed gold boxes in Lee\'s order, none ticked', (await p.locator('.gbar').evaluateAll((l) => l.map((b) => b.id))).join() === 'gb-customer,gb-pricing,gb-floor,gb-app,gb-invite' && (await p.locator('.gbar[aria-expanded=true]').count()) === 0 && (await ticks()) === 0);
+      await p.click('#gb-customer'); await p.fill('#m-name', 'the test inn'); await p.click('#m1-done'); check('managed: box 1 says what is missing', (await p.locator('#m1-out').innerText()).length > 5 && !(await db('managed_setups', 'insert')).length);
+      await p.fill('#m-contact', 'jo bloggs'); await p.fill('#m-phone', '01634 123456'); await p.fill('#m-email', 'jo@inn.example'); await p.fill('#m-b0-name', 'the test inn'); await p.fill('#m-b0-addr', '4 high street'); await p.fill('#m-b0-pc', 'me11py');
+      await p.click('#m-add-building'); await p.fill('#m-b1-name', 'inn annexe'); await p.fill('#m-b1-addr', '6 high street'); await p.fill('#m-b1-pc', 'ME1 1PY'); await p.uncheck('#m-b1-managed');
+      await p.click('#m1-done'); await p.waitForFunction(() => document.querySelectorAll('.gbar .gtick').length === 1);
+      const made = [].concat(...(await db('companies', 'insert'))).filter((c) => c.source === 'managed_setup'), sites = [].concat(...(await db('properties', 'insert'))).filter((x) => 'managed_pence' in x);
+      check('managed: Segment complete closes box 1 with a green tick and saves a Level 2 client that is not live yet', made.length === 1 && made[0].level === 2 && made[0].subscription === 'trial' && (await p.locator('.gbar[aria-expanded=true]').count()) === 0);
+      check('managed: starting prices are 49.99 + 14.99, and an extra building that is not managed is 7.99', sites.length === 2 && sites[0].managed_pence === 4999 && sites[0].passport_pence === 1499 && sites[1].managed === false && sites[1].passport_pence === 799 && !sites[1].managed_pence);
+      await p.click('#gb-pricing'); check('managed: box 2 adds the prices up', (await p.locator('#m-total').innerText()).includes('72.97'));
+      await p.fill('#m-p0-managed', 'abc'); await p.click('#m2-done'); check('managed: a price that is not a number is refused', (await ticks()) === 1);
+      await p.fill('#m-p0-managed', '0'); await p.fill('#m-p0-passport', '0'); await p.fill('#m-p1-passport', '0'); check('managed: every price can go to nothing', (await p.locator('#m-total').innerText()).includes('0.00'));
+      await p.fill('#m-p0-managed', '45'); await p.click('#m2-done'); await p.waitForFunction(() => document.querySelectorAll('.gbar .gtick').length === 2);
+      let fpTicket = null; await p.route('**/api/addon-ticket', (rt) => { fpTicket = JSON.parse(rt.request().postData() || '{}'); rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: base + '/floor-test-frame' }) }); });
+      await p.route('**/floor-test-frame', (rt) => rt.fulfill({ status: 200, contentType: 'text/html', body: '<p>editor</p>' }));
+      await p.click('#gb-floor'); await p.click('#m3-done'); await p.waitForFunction(() => document.querySelector('#m3-out').innerText.length > 5); check('managed: box 3 will not tick until a floor plan is finished', (await ticks()) === 2);
+      await p.click('#m-plan-0'); await p.waitForSelector('#floor-frame');
+      const fr = p.locator('#floor-frame'), boot = JSON.parse(await fr.getAttribute('name'));
+      check('managed floor plan: the editor asks for a staff ticket and opens in a locked-down frame with the private QR address', fpTicket && fpTicket.code === 'floorplan' && /allow-scripts/.test(await fr.getAttribute('sandbox')) && !/allow-same-origin/.test(await fr.getAttribute('sandbox')) && !!boot.site.name && Array.isArray(boot.plans) && /\/f\//.test(boot.planUrl));
+      check('managed floor plan: opens over the whole window', await p.evaluate(() => { const r = document.getElementById('floor-box').getBoundingClientRect(); return r.left === 0 && r.top === 0 && Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight; }));
+      const cf = await (await fr.elementHandle()).contentFrame(), done = [{ id: 'p1', floor: 0, name: 'Ground Floor', walls: [], published: { walls: [], items: [], at: 1 } }];
+      await cf.evaluate((plans) => parent.postMessage({ tc: 'fp-save', plans }, '*'), done);
+      await p.waitForFunction(() => /Saved at/.test((document.getElementById('floor-status') || {}).textContent || ''));
+      const saves = (await db('floor_plans', 'update')).filter((x) => Array.isArray(x.data)).length;
+      check('managed floor plan: a change is saved to the building\'s row in the database', saves === 1);
+      await cf.evaluate(() => parent.postMessage({ tc: 'fp-save', plans: 'junk' }, '*')); check('managed floor plan: odd messages are ignored', (await db('floor_plans', 'update')).filter((x) => Array.isArray(x.data)).length === saves);
+      await p.click('#floor-close'); check('managed floor plan: Close goes back to the boxes', (await p.locator('#floor-box').count()) === 0 && (await p.locator('#gb-floor').isVisible()));
+      await p.route('**/app/?setup=*', (rt) => rt.fulfill({ status: 200, contentType: 'text/html', body: '<p>their app</p>' }));
+      await p.click('#gb-app'); await p.waitForSelector('.phoneframe iframe'); check('managed: box 4 shows this client\'s own app, with a button to add each kind of thing', /\?setup=[^&]+/.test(await p.locator('.phoneframe iframe').getAttribute('src')) && (await p.locator('[data-add]').evaluateAll((l) => l.map((b) => b.dataset.add))).sort().join() === 'check,documents,emergency,staff,talks,task');
+      check('managed: no stray words left on the page', !/\b(null|undefined|NaN)\b/.test(await p.locator('main, .hubmain').first().innerText()));
+      await p.click('[data-mt=clients]'); await p.waitForSelector('#m-clients'); check('managed: the client list shows a doughnut and a name, and leaves out anyone still being set up', (await p.locator('#m-clients [data-client]').count()) >= 1 && (await p.locator('#m-clients [data-client] svg').count()) >= 1 && !(await p.locator('#m-clients').innerText()).includes('Test Inn'));
+      await p.click('[data-mt=money]'); await p.waitForSelector('#m-tiles'); check('managed: Financial shows income, the year ahead, the chart and what is still being set up', (await p.locator('#m-tiles .tile').count()) === 5 && (await p.locator('#m-chart').count()) === 1 && /Being set up \(1\)/.test(await p.locator('#m-tiles').innerText()) && !/NaN|null|undefined/.test(await p.locator('.hubmain').innerText()));
+      await p.unroute('**/api/addon-ticket'); await p.evaluate(() => { Object.assign(window.__mock.tables, JSON.parse(window.__keep.tables)); window.__calls.length = window.__keep.n; });   // leave the pretend data as it was
+    }
     {   // Prices page (administrators)
       await p.click('.hubnav >> text=Website price'); await p.waitForSelector('#prices-save');
       check('prices: shows the current passport price, the yearly price worked out, and each add-on', (await p.inputValue('#pr-mf')) === '14.99' && (await p.inputValue('#pr-me')) === '7.99' && (await p.locator('#pr-year').innerText()).includes('£152.90') && (await p.locator('#pr-year').innerText()).includes('£81.50') && (await p.inputValue('#pr-x-toolbox_talks')) === '3.99');
@@ -884,10 +916,9 @@ const USERS = {
       { const b = vBody.filter((x) => !x.preview); check('vouchers: sending emails the chosen voucher to that person', b.length === 1 && b[0].code === 'starter' && b[0].name === 'Sam Carter' && b[0].email === 'sam@carter.example'); }
       await p.click('[data-flip=starter]'); await p.waitForFunction(() => { const c = window.__calls.filter((x) => x[0] === 'rpc:set_package').pop(); return c && c[1].p_code === 'starter' && c[1].p_active === false; }); check('vouchers: Switch off keeps its price and what it unlocks', (await p.evaluate(() => { const c = window.__calls.filter((x) => x[0] === 'rpc:set_package').pop()[1]; return c.p_monthly_first === 1700 && c.p_extras[0] === 'staff_signin' && c.p_includes_passport === true; })));
       await p.unroute('**/api/send-voucher');
-      await p.click('.hubnav >> text=Tremcore Managed'); await p.waitForSelector('[data-mtab=landlords]');
     }
-    {   // Tremcore Managed > Landlord sub-hubs
-      await p.click('[data-mtab=landlords]'); await p.waitForSelector('#landlord-create');
+    {   // Landlord sub-hubs: its own menu item
+      await p.click('.hubnav >> text=Landlord sub-hubs'); await p.waitForSelector('#landlord-create');
       await p.click('#landlord-create'); check('landlords: a landlord needs a company name', (await p.locator('#landlord-out .msg.err').innerText()).includes('company name'));
       await p.fill('#ld-name', 'big landlord ltd'); await p.fill('#ld-email', 'bad'); await p.click('#landlord-create'); check('landlords: a landlord needs a proper email address', (await p.locator('#landlord-out .msg.err').innerText()).includes('email'));
       await p.fill('#ld-email', 'owner@bigland.example'); await p.fill('#ld-price', '0'); await p.click('#landlord-create'); check('landlords: the fixed price must be at least a penny', (await p.locator('#landlord-out .msg.err').innerText()).includes('price'));
@@ -900,31 +931,8 @@ const USERS = {
       await row.locator('input').fill('known@land.example'); await row.locator('button').click(); await p.waitForFunction(() => /Login added/.test(document.querySelector('#landlord-table').innerText));
       check('landlords: adding a login works for a signed-up person and says so when they have not signed up yet', true);
     }
-    {   // Tremcore Managed > Floor plan
-      let fpTicket = null; await p.route('**/api/addon-ticket', (rt) => { fpTicket = JSON.parse(rt.request().postData() || '{}'); rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: base + '/floor-test-frame' }) }); });
-      await p.route('**/floor-test-frame', (rt) => rt.fulfill({ status: 200, contentType: 'text/html', body: '<p>editor</p>' }));
-      await p.click('[data-mtab=floor]'); await p.waitForSelector('#floor-client');
-      check('floor plan tab: choose a client and a site first, nothing opens yet', (await p.locator('#floor-frame').count()) === 0);
-      const co = await p.evaluate(() => [...document.querySelectorAll('#floor-client option')].filter((o) => o.value).map((o) => o.value));
-      let opened = false;
-      for (const c of co) { await p.selectOption('#floor-client', c); await p.waitForSelector('#floor-site'); const sites = await p.evaluate(() => [...document.querySelectorAll('#floor-site option')].filter((o) => o.value).map((o) => o.value));
-        if (!sites.length) continue; if (sites.length > 1 || !(await p.locator('#floor-frame').count())) await p.selectOption('#floor-site', sites[0]); await p.waitForSelector('#floor-frame'); opened = true; break; }
-      check('floor plan tab: choosing a site opens the editor after asking for a staff ticket', opened && fpTicket && fpTicket.code === 'floorplan');
-      const fr = p.locator('#floor-frame'), boot = JSON.parse(await fr.getAttribute('name'));
-      check('floor plan tab: the editor is in a locked-down frame with no access to the hub, and is given the site name, saved plans and the private QR address', /allow-scripts/.test(await fr.getAttribute('sandbox')) && !/allow-same-origin/.test(await fr.getAttribute('sandbox')) && boot.site.name && Array.isArray(boot.plans) && /\/f\/[0-9a-f]{6,}/.test(boot.planUrl) || /\/f\//.test(boot.planUrl));
-      check('floor plan tab: a row for the site is made the first time it is opened', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'insert').length)) >= 0);
-      const cf = await (await fr.elementHandle()).contentFrame();
-      await cf.evaluate(() => parent.postMessage({ tc: 'fp-save', plans: [{ id: 'p1', floor: 0, name: 'Ground Floor', walls: [] }] }, '*'));
-      await p.waitForFunction(() => /Saved at/.test((document.getElementById('floor-status') || {}).textContent || ''));
-      check('floor plan tab: a change in the editor is saved to the site\'s row in the database', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'update').map((c) => c[1].payload))).some((x) => Array.isArray(x.data) && x.data[0].id === 'p1'));
-      await cf.evaluate(() => parent.postMessage({ tc: 'fp-save', plans: 'junk' }, '*'));
-      check('floor plan tab: odd messages are ignored', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'db' && c[1].table === 'floor_plans' && c[1].op === 'update').length)) === 1);
-      check('floor plan tab: opens over the whole window', await p.evaluate(() => { const r = document.getElementById('floor-box').getBoundingClientRect(); return r.left === 0 && r.top === 0 && Math.round(r.width) === innerWidth && Math.round(r.height) === innerHeight; }));
-      await p.evaluate(() => { document.getElementById('floor-frame').dataset.same = '1'; }); await p.click('#floor-full');
-      check('floor plan tab: Exit full screen brings the hub back with the same drawing open', await p.evaluate(() => !document.querySelector('.floorbox.full') && document.getElementById('floor-frame').dataset.same === '1' && document.getElementById('floor-full').textContent === 'Full screen'));
-    }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Landlord sub-hubs,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
@@ -2124,7 +2132,7 @@ const USERS = {
     await t.ctx.close();
 
     t = await hubPage(null, 'staffonly@t'); pg = t.page;
-    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Revenue,Activity');
+    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Landlord sub-hubs,Renewals,Enquiries,Interest list,Vouchers,Revenue,Activity');
     await pg.goto(base + '/app/#/settings'); await pg.waitForSelector('.tiles');
     check('and typing the Settings address just shows the dashboard', (await h1(pg)) === 'Dashboard');
     await t.ctx.close();

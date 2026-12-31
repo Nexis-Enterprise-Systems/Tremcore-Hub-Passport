@@ -57,6 +57,7 @@
   ];
   const ISSUE_TOPICS = ['Compliance', 'Documents or photos', 'Tasks', 'Toolbox Talks', 'Staff Clock In / Out', 'Poster Generator', 'Billing or add-ons', 'Something else'];
   const ICON = {
+    floor: 'M3 3h18v18h-7 M10 21H3V3 M12 3v7 M12 14h9',
     home: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', compliance: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z M8.5 12l2.5 2.5L16 9.5',
     tasks: 'M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5', chat: 'M4 5h16v11H10l-5 4v-4H4z M8 9h8 M8 12h5', clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2', apps: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', poster: 'M6 3h9l4 4v14H6z M9 12h7 M9 16h7', lock: 'M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v10H5z', alert: 'M12 3l10 18H2z M12 10v5 M12 18v.01', taskck: 'M5 4h14v16H5z M9 12l2.5 2.5L15.5 9.5', settings: 'M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5v4 M8 15v4'
   };
@@ -118,6 +119,8 @@
 
   async function mount(ctx) {
     const { sb, h, message, busy, fmtDate } = ctx;
+    const setup = ctx.setup || null;   // Tremcore staff filling in a managed client's app from the hub (app.js viewSetupApp)
+    let floorPlans = [], floorSite = null;
     let props = [], items = [], core = [], tasks = [], extras = [], company = null, pkg = null, loadError = false, addSiteElig = null;
     // Why "Add a site" is not offered, matching the server's own wording (web/server.js, ADD_SITE_REASON) so the
     // explanation is the same whichever side decides it.
@@ -154,9 +157,10 @@
           isHead ? sb.rpc('my_add_site_eligibility') : Promise.resolve({ data: null })
         ]);
         if (p.error || i.error) throw new Error('load');
+        floorPlans = []; if (co && co.data && co.data[0] && co.data[0].level > 1) { try { const fp = await sb.from('floor_plans').select('property_id,data,public_key'); floorPlans = (fp && fp.data) || []; } catch (e) { floorPlans = []; } }
         props = p.data || []; items = i.data || []; core = (cc && cc.data) || [];
         tasks = (tk && tk.data) || [];
-        extras = (ex && ex.data && ex.data.length) ? ex.data : EXTRA_DEFAULT;
+        extras = setup ? EXTRA_DEFAULT.map((e) => Object.assign({}, e, { owned: setup.owned.includes(e.code) })) : (ex && ex.data && ex.data.length) ? ex.data : EXTRA_DEFAULT;
         company = (co && co.data && co.data[0]) || null;
         addSiteElig = (as && as.data) || null;
         const rr = (r && r.data && r.data[0]) || {};
@@ -181,12 +185,13 @@
     const TABS = [['home', 'Home'], ['compliance', 'Compliance'], ['tasks', 'Tasks'], ['settings', 'Settings']];
     // Add-ons only (no passport): Home plus one tab per add-on owned; Settings is reached from the account button at the top of Home.
     const ADDON_TABS = [['toolbox_talks', 'talks', 'Talks', 'chat'], ['staff_signin', 'clockin', 'Clock In', 'clock'], ['posters', 'posters', 'Posters', 'poster']];
-    const tabsFor = () => rights.has_passport ? TABS : [['home', 'Home']].concat(ADDON_TABS.filter(([code]) => { const e = extraOf(code); return e && e.owned; }).map(([, k, l, ik]) => [k, l, ik]));
-    const go = (k) => { tab = k; if (k === 'home') viewHome(); else if (k === 'compliance') viewList(); else if (k === 'tasks') viewTasks(); else if (k === 'talks') viewExtra('toolbox_talks'); else if (k === 'clockin') viewClock(); else if (k === 'posters') viewPosters(); else viewSettings(); };
+    // Managed clients also have their floor plan, in the middle of the bar.
+    const tabsFor = () => rights.has_passport ? (company && company.level > 1 ? [TABS[0], TABS[1], ['floor', 'Floor plan'], TABS[2], TABS[3]] : TABS) : [['home', 'Home']].concat(ADDON_TABS.filter(([code]) => { const e = extraOf(code); return e && e.owned; }).map(([, k, l, ik]) => [k, l, ik]));
+    const go = (k) => { tab = k; if (k === 'home') viewHome(); else if (k === 'compliance') viewList(); else if (k === 'tasks') viewTasks(); else if (k === 'floor') viewFloor(); else if (k === 'talks') viewExtra('toolbox_talks'); else if (k === 'clockin') viewClock(); else if (k === 'posters') viewPosters(); else viewSettings(); };
     // The menu sits in a left-hand column; on the home page the add-ons and tools sit in that column too, underneath the menu.
     const shellWith = (cur, side, nodes) => page('dash', h('div', { class: 'appshell appshell-' + cur },
       h('div', { class: 'appleft' },
-        (() => { const ts = tabsFor(); const nav = h('nav', { class: 'appnav', 'aria-label': 'Main menu' }, ...ts.map(([k, l, ik]) => h('button', { type: 'button', class: 'navbtn' + (cur === k ? ' on' : ''), 'data-nav': k, 'aria-current': cur === k ? 'page' : null, onclick: () => go(k) }, icon(ik || k), h('span', {}, l)))); if (ts.length !== 4) nav.style.gridTemplateColumns = 'repeat(' + ts.length + ',1fr)'; return nav; })(),
+        setup && setup.coreOnly ? null : (() => { const ts = tabsFor(); const nav = h('nav', { class: 'appnav', 'aria-label': 'Main menu' }, ...ts.map(([k, l, ik]) => h('button', { type: 'button', class: 'navbtn' + (cur === k ? ' on' : ''), 'data-nav': k, 'aria-current': cur === k ? 'page' : null, onclick: () => go(k) }, icon(ik || k), h('span', {}, l)))); if (ts.length !== 4) nav.style.gridTemplateColumns = 'repeat(' + ts.length + ',1fr)'; return nav; })(),
         ...side),
       h('div', { class: 'appbody view-' + cur }, ...nodes)));
     const shell = (cur, ...nodes) => shellWith(cur, [], nodes);
@@ -215,6 +220,16 @@
       c.missing ? h('div', { class: 'lg' }, h('i', { class: 'dot missing' }), c.missing + ' with no date') : null);
     const heading = (note) => [ctx.banner, note ? h('div', { class: 'msg ok', role: 'status' }, note) : null,
       loadError ? h('div', { class: 'msg err', role: 'alert' }, 'Sorry, we could not load your passport. Please refresh the page.') : null];
+
+    // ---------- Floor plan (managed clients): drawn by Tremcore, locked here. Tapping something on it shows its photo and notes. ----------
+    function viewFloor() {
+      tab = 'floor';
+      const has = (p) => { const r = floorPlans.find((x) => x.property_id === p.id); return r && Array.isArray(r.data) && r.data.some((f) => f && f.published) ? r : null; };
+      const cur = props.find((p) => p.id === floorSite) || props.find((p) => p.id === site) || props.find(has) || props[0], row = cur && has(cur);
+      shell('floor', h('div', { class: 'floorview' }, h('div', { class: 'titlerow' }, h('h1', {}, 'Floor plan'),
+        props.length > 1 ? h('select', { id: 'floor-pick', 'aria-label': 'Building', onchange: (e) => { floorSite = e.target.value; viewFloor(); } }, ...props.map((p) => h('option', { value: p.id, selected: cur && cur.id === p.id ? true : null }, p.name))) : null),
+        row ? h('iframe', { class: 'floorlocked', id: 'floor-locked', title: 'Floor plan of ' + cur.name, src: TCN().api('/f/' + row.public_key) }) : h('div', { class: 'card' }, h('p', { class: 'muted' }, 'There is no floor plan for ' + (cur ? cur.name : 'your premises') + ' yet. Tremcore will add it for you.'))));
+    }
 
     // ---------- Home ----------
     function viewHome(note) {
@@ -365,14 +380,14 @@
         h('button', { type: 'button', class: 'subtab', role: 'tab', 'data-ctab': k, 'aria-selected': String(ctab === k), onclick: () => { ctab = k; viewList(); } }, l)));
 
       const summary = h('div', { class: 'card overview' },
-        h('div', { class: 'welcome' }, h('h1', {}, 'Compliance'), h('p', { class: 'muted' }, 'Your compliance passport' + (site !== 'all' ? ' · ' + siteName(site) : ''))),
+        setup && setup.coreOnly ? null : h('div', { class: 'welcome' }, h('h1', {}, 'Compliance'), h('p', { class: 'muted' }, 'Your compliance passport' + (site !== 'all' ? ' · ' + siteName(site) : ''))),
         ...heading(note), subtabs,
         !rights.can_edit_compliance ? h('p', { class: 'muted' }, level > 1 ? 'Tremcore manages your compliance records for you. You can open and download every certificate. If anything looks wrong, email info@tremcore.co.uk.' : 'You can view the passport but not change it. Ask your head-office user if something needs updating.') : null,
         ctab !== 'due' ? h('div', { class: 'summary' }, donut(cCore),
           h('div', { class: 'legend' }, h('strong', { class: 'big' }, cCore.pct == null ? 'No checks yet' : cCore.pct + '% in date'),
             h('div', { class: 'muted' }, cCore.total ? 'Checks with no date entered count against this figure, so a missing date is never shown as green.' : 'Add your checks below and enter the date each one is next due.'))) : null,
         ctab !== 'due' ? h('div', { class: 'btnrow reportrow' }, h('button', { class: 'btn small ghost', id: 'report-pdf', type: 'button', onclick: downloadReport }, 'Download full report (PDF)')) : null,
-        ctab !== 'due' ? h('div', { class: 'subtabs groupswitch', role: 'tablist', 'aria-label': 'Core or Other' }, ...[['core', 'Core (' + nCore + ')'], ['other', 'Other (' + nOther + ')']].map(([k, l]) =>
+        ctab !== 'due' && !(setup && setup.coreOnly) ? h('div', { class: 'subtabs groupswitch', role: 'tablist', 'aria-label': 'Core or Other' }, ...[['core', 'Core (' + nCore + ')'], ['other', 'Other (' + nOther + ')']].map(([k, l]) =>
           h('button', { type: 'button', class: 'subtab', role: 'tab', 'data-group': k, 'aria-selected': String(cgroup === k), onclick: () => { cgroup = k; filter = 'all'; viewList(); } }, l))) : null,
         ctab !== 'due' ? h('p', { class: 'muted small', id: 'group-help' }, (cgroup === 'core' ? 'These items make up the score above.' : 'These items are tracked but not counted in the score.') + (rights.can_edit_compliance ? ' Open an item to move it between Core and Other.' : '')) : null,
         ctab !== 'due' && grows.length ? h('div', { class: 'tiles5', role: 'group', 'aria-label': 'Show' }, ...tiles) : null);
@@ -399,7 +414,7 @@
       const haveCheck = (pid, label) => items.some((i) => i.property_id === pid && String(i.title).toLowerCase() === String(label).toLowerCase());
       const insMissing = []; targetSites.forEach((p) => INS.forEach((c) => { if (!haveCheck(p.id, c.label)) insMissing.push({ pid: p.id, c }); }));
       let insHidden = false; try { insHidden = localStorage.getItem('tc_noins') === '1'; } catch (e) { insHidden = false; }
-      const insCard = rights.can_manage_compliance && INS.length && insMissing.length && !insHidden ? h('div', { class: 'card insprompt', id: 'ins-prompt' },
+      const insCard = !(setup && setup.coreOnly) && rights.can_manage_compliance && INS.length && insMissing.length && !insHidden ? h('div', { class: 'card insprompt', id: 'ins-prompt' },
         h('h2', {}, 'Business insurance'),
         h('p', { class: 'muted' }, 'Employers\u2019 Liability, Public Liability and Buildings and contents insurance are not all on your list yet. Add them to keep your policy numbers, renewal dates and certificates here with everything else.'),
         h('button', { class: 'btn', id: 'ins-add', type: 'button', onclick: async (e) => { await busy(e.target, async () => {
@@ -1137,7 +1152,7 @@
       // Settings is a menu of rows (as in the prototype); each row opens its own page with a back arrow.
       const PARTS = [['biz', 'Business Information', biz, 'M3 11l9-8 9 8v10H3z M9 21v-6h6v6'], ['premises', 'Manage Premises', premises, 'M4 21V8l8-5 8 5v13 M9 21v-7h6v7'], ['plan', 'Subscription Details', plan, 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4'],
         ['reminders', 'Reminder Emails', reminders, 'M4 6h16v12H4z M4 7l8 6 8-6'], ['custom', 'Customised Tasks', custom, 'M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5'], ['help', 'Help & Support', help, 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.7 M12 17h.01'], ['acct', 'My account', acct, 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 3.6-7 8-7s8 3 8 7'],
-        ['delete', 'Delete My Account', deleteAcct, 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13']];
+        ['delete', 'Delete My Account', deleteAcct, 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13']].filter((x) => !setup || x[0] !== 'delete');   // staff setting an app up must never meet a button that acts on their own login
       if (part) {
         const cur = PARTS.find((x) => x[0] === part);
         if (cur) return shell('settings', h('div', { class: 'card settitle' }, backBtn('Back to settings', () => viewSettings()), h('h1', {}, cur[1]), ...heading(note), box), cur[2]);
@@ -1146,7 +1161,7 @@
         svg('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg('path', { d })),
         h('span', { class: 'setlabel' }, label), h('span', { class: 'setchev', 'aria-hidden': 'true' }, '\u203A'));
       shell('settings', h('div', { class: 'card' }, h('h1', {}, 'Settings'), ...heading(note), box), h('div', { class: 'setmenu' }, ...PARTS.map(row),
-          h('button', { class: 'setrow', type: 'button', id: 'set-logout', onclick: async () => { try { await TCN().pushForget(sb); } catch (e) { /* ignore */ } try { await sb.auth.signOut(); } finally { window.location.reload(); } } },
+          setup ? null : h('button', { class: 'setrow', type: 'button', id: 'set-logout', onclick: async () => { try { await TCN().pushForget(sb); } catch (e) { /* ignore */ } try { await sb.auth.signOut(); } finally { window.location.reload(); } } },
             svg('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg('path', { d: 'M9 4H5v16h4 M16 8l4 4-4 4 M20 12H9' })),
             h('span', { class: 'setlabel' }, 'Log Out'))),
         h('div', { class: 'setfoot' }, h('img', { src: '/img/logo-full.png', alt: 'Tremcore', width: 150 }), h('p', { class: 'muted small' }, 'The smarter way to stay compliant')));
@@ -1622,6 +1637,11 @@
 
     page('dash', h('div', { class: 'card' }, h('p', { class: 'muted center' }, 'Loading your passport…')));
     await reload();
+    if (setup) {   // opened inside the hub: the "+" buttons beside the frame open these pages
+      const GO = { documents: () => viewBulk(), check: () => viewAdd(), task: () => { tab = 'tasks'; viewTaskForm(); }, staff: () => viewClock(), talks: () => viewExtra('toolbox_talks'), emergency: () => viewEmergency() };
+      window.addEventListener('message', (e) => { if (e.source === window.parent && e.data && GO[e.data.tcGo]) GO[e.data.tcGo](); });
+      if (setup.coreOnly) return viewList();
+    }
     if (ctx.returned && ctx.returned.extra) return afterExtraPayment(ctx.returned.extra, ctx.returned.paid);
     viewHome(ctx.note);
   }

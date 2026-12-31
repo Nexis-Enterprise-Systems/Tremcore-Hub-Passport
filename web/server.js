@@ -53,7 +53,8 @@ function securityHeaders(area) {
       "img-src 'self' data: blob:" + (SUPABASE_URL ? ' ' + SUPABASE_URL : ''),
       ...(isApp ? ["font-src 'self' https://fonts.gstatic.com"] : []),
       'connect-src ' + (isClock ? "'self'" : connect.join(' ')),
-      "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'"
+      isApp && !isClock ? "frame-ancestors 'self'" : "frame-ancestors 'none'",   // the hub shows the customer's app inside itself (Tremcore Managed)
+      "base-uri 'none'", "form-action 'self'", "object-src 'none'"
     ].join('; '),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': isClock ? 'no-referrer' : 'strict-origin-when-cross-origin',   // the clock page's address is a secret
@@ -995,7 +996,7 @@ async function handleFloorPlanPublic(req, res, key) {
     const headers = Object.assign(securityHeaders('site'), {
       'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': ["default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com',
-        'img-src data: blob:', "connect-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'", "object-src 'none'"].join('; ') });
+        'img-src data: blob:', "connect-src 'none'", "frame-ancestors 'self' capacitor://localhost https://localhost", "base-uri 'none'", "form-action 'none'", "object-src 'none'"].join('; ') });
     res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : page);
   });
 }
