@@ -20,15 +20,15 @@
     }).catch(function () { /* keep the printed prices */ });
   }
 
-  // silent looping pictures: play only while on screen, with a pause button, and stay still for people who ask for less movement
+  // silent looping pictures: start by themselves and keep going whenever they are on screen; a small button lets people pause them
   Array.prototype.forEach.call(document.querySelectorAll('video.loop'), function (v) {
-    var btn = v.parentNode.querySelector('.loop-btn'), still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), seen = false;
-    v.muted = true;
-    function go() { if (seen && !still) { var p = v.play(); if (p && p.catch) p.catch(function () { still = true; label(); }); } else v.pause(); }
-    function label() { if (btn) btn.textContent = still ? 'Play' : 'Pause'; }
-    if (btn) { btn.hidden = false; label(); btn.addEventListener('click', function () { still = !still; seen = true; label(); go(); }); }
-    if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; go(); }, { threshold: 0.25 }).observe(v);
+    var btn = v.parentNode.querySelector('.loop-btn'), held = false, seen = false;
+    v.muted = true; v.defaultMuted = true;
+    function go() { if (seen && !held) { if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () { /* scrolled away while loading, or the phone said not yet: the next scroll or touch tries again */ }); } } else v.pause(); }
+    if (btn) { btn.hidden = false; btn.addEventListener('click', function () { held = !held; btn.textContent = held ? 'Play' : 'Pause'; go(); }); }
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; go(); }, { rootMargin: '250px 0px', threshold: 0 }).observe(v);
     else { seen = true; go(); }
+    ['scroll', 'touchend', 'click', 'canplay', 'visibilitychange'].forEach(function (n) { (n === 'canplay' ? v : document).addEventListener(n, function () { if (seen && !held && v.paused) go(); }, { passive: true }); });
   });
 
   // rolling Core Compliance bar: tap it to hold it still, tap again to carry on
