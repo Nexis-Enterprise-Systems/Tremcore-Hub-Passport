@@ -856,27 +856,32 @@ const USERS = {
     { const mc = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:create_managed_code').map((c) => c[1])))[0]; check('managed: making a code sends the email, validity and the price per site in pence', mc && mc.p_email === 'vip@client.example' && mc.p_price_pence === 999 && mc.p_days === 30); }
     check('managed: the sign-up link carries the new code', (await p.inputValue('#managed-link')).includes('/app/?signup=1&code='));
     {   // Prices page (administrators)
-      await p.click('.hubnav >> text=Prices & offers'); await p.click('.hubtabs >> text=Prices'); await p.waitForSelector('#prices-save');
-      check('prices: shows the current standard prices and each add-on', (await p.inputValue('#pr-mf')) === '14.99' && (await p.inputValue('#pr-me')) === '7.99' && (await p.inputValue('#pr-af')) === '152.90' && (await p.inputValue('#pr-ae')) === '81.50' && (await p.inputValue('#pr-x-toolbox_talks')) === '3.99');
-      await p.fill('#pr-mf', 'abc'); await p.click('#prices-save'); check('prices: a price that is not a number is refused', (await p.locator('#prices-out .msg.err').innerText()).includes('Level 1'));
-      await p.fill('#pr-mf', '15.99'); await p.fill('#pr-me', '8.49'); await p.fill('#pr-x-toolbox_talks', '4.25'); p.once('dialog', (d) => d.accept()); await p.click('#prices-save'); await p.waitForSelector('#prices-out .msg.ok');
+      await p.click('.hubnav >> text=Prices & vouchers'); await p.waitForSelector('#prices-save');
+      check('prices: shows the current passport price, the yearly price worked out, and each add-on', (await p.inputValue('#pr-mf')) === '14.99' && (await p.inputValue('#pr-me')) === '7.99' && (await p.locator('#pr-year').innerText()).includes('£152.90') && (await p.locator('#pr-year').innerText()).includes('£81.50') && (await p.inputValue('#pr-x-toolbox_talks')) === '3.99');
+      await p.fill('#pr-mf', 'abc'); await p.click('#prices-save'); check('prices: a price that is not a number is refused', (await p.locator('#prices-out .msg.err').innerText()).includes('passport prices'));
+      await p.click('#price-card summary'); await p.fill('#pr-mf', '15.99'); await p.fill('#pr-me', '8.49'); await p.fill('#pr-x-toolbox_talks', '4.25'); p.once('dialog', (d) => d.accept()); await p.click('#prices-save'); await p.waitForSelector('#prices-out .msg.ok');
       const pc = await p.evaluate(() => ({ sp: window.__calls.filter((c) => c[0] === 'rpc:set_prices').map((c) => c[1]), xp: window.__calls.filter((c) => c[0] === 'rpc:set_extra_price').map((c) => c[1]) }));
-      check('prices: saving sends the four Level 1 prices in pence, and only the add-on that changed', pc.sp.length === 1 && pc.sp[0].p_monthly_first === 1599 && pc.sp[0].p_monthly_extra === 849 && pc.sp[0].p_annual_first === 15290 && pc.xp.length === 1 && pc.xp[0].p_code === 'toolbox_talks' && pc.xp[0].p_pence === 425);
+      check('prices: saving sends the monthly prices, the yearly ones at 15% off, and only the add-on that changed', pc.sp.length === 1 && pc.sp[0].p_monthly_first === 1599 && pc.sp[0].p_monthly_extra === 849 && pc.sp[0].p_annual_first === 16310 && pc.sp[0].p_annual_extra === 8660 && pc.xp.length === 1 && pc.xp[0].p_code === 'toolbox_talks' && pc.xp[0].p_pence === 425);
       check('prices: after saving the page shows the new prices', (await p.inputValue('#pr-mf')) === '15.99' && (await p.inputValue('#pr-x-toolbox_talks')) === '4.25');
-      // Packages page (administrators)
+      // Vouchers
       await p.evaluate(() => { window.__mock.tables.extras = [{ code: 'toolbox_talks', name: 'Toolbox Talks', charged_per: 'site', price_pence: 299, active: true }, { code: 'staff_signin', name: 'Staff Clock In / Out', charged_per: 'site', price_pence: 599, active: true }];
         window.__mock.tables.packages = [{ code: 'starter', name: 'Self-Managed + Clock In / Out', description: 'Passport plus clock in', includes_passport: true, extras: ['staff_signin'], monthly_first_pence: 1700, monthly_extra_pence: 800, active: true, sort: 0 }]; });
-      await p.click('.hubnav >> text=Prices & offers'); await p.click('.hubtabs >> text=Packages'); await p.waitForSelector('#pk-save');
-      check('packages (hub): the page lists each package with what it includes, its monthly and yearly prices and whether it is on offer', (await p.locator('[data-package=starter]').innerText()).includes('Compliance Passport + Staff Clock In / Out') && (await p.locator('[data-package=starter]').innerText()).includes('£17.00 + £8.00 per extra site a month') && (await p.locator('[data-package=starter]').innerText()).includes('£173.40') && (await p.locator('[data-package=starter]').innerText()).includes('On offer'));
-      await p.fill('#pk-name', 'tools only'); await p.uncheck('#pk-passport'); await p.fill('#pk-first', '9.00'); await p.click('#pk-save');
-      check('packages (hub): a package must include the passport or at least one add-on', (await p.locator('#pk-out .msg.err').innerText()).includes('at least one add-on'));
-      await p.check('#pk-x-toolbox_talks'); await p.fill('#pk-first', '9.00'); await p.fill('#pk-extra', '0'); await p.click('#pk-save'); await p.waitForSelector('#pk-out .msg.ok');
+      let vBody = []; await p.route('**/api/send-voucher', (rt) => { const b = JSON.parse(rt.request().postData()); vBody.push(b); rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b.preview ? { ok: true, subject: 'Your Tremcore voucher', text: 'Hello ' + b.name, link: 'x' } : { ok: true, sent: true, link: 'x' }) }); });
+      await p.evaluate(() => { location.hash = '#/packages'; }); await p.waitForSelector('[data-voucher=starter]');
+      check('vouchers: the old Packages address opens the same page, and each voucher shows what it unlocks and its price', (await h1(p)) === 'Prices & vouchers' && (await p.locator('[data-voucher=starter]').innerText()).includes('Passport + Clock In / Out') && (await p.locator('[data-voucher=starter]').innerText()).includes('£17.00'));
+      check('vouchers: there are three ticks and only Passport starts ticked', (await p.locator('.tick').allInnerTexts()).join() === 'Passport,Toolbox Talks,Clock In / Out' && (await p.isChecked('#v-passport')) && !(await p.isChecked('#v-toolbox_talks')) && !(await p.isChecked('#v-staff_signin')));
+      await p.uncheck('#v-passport'); await p.click('#v-create'); check('vouchers: at least one thing must be ticked', (await p.locator('#v-out .msg.err').innerText()).includes('at least one'));
+      await p.check('#v-toolbox_talks'); await p.fill('#v-price', '0'); await p.click('#v-create'); check('vouchers: the lowest price is £1', (await p.locator('#v-out .msg.err').innerText()).includes('£1.00'));
+      await p.fill('#v-code', 'Starter'); await p.fill('#v-price', '9'); await p.click('#v-create'); check('vouchers: a code that already exists is never overwritten', (await p.locator('#v-out .msg.err').innerText()).includes('already exists') && (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:set_package').length)) === 0);
+      await p.fill('#v-code', 'Tools-26'); await p.fill('#v-extra', '4.50'); await p.click('#v-create'); await p.waitForSelector('#v-out .msg.ok');
       { const sp2 = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:set_package').map((c) => c[1]))).pop();
-        check('packages (hub): saving sends the tidied code, name, what it includes and the prices in pence', sp2 && sp2.p_code === 'tools-only' && sp2.p_name === 'Tools Only' && sp2.p_includes_passport === false && JSON.stringify(sp2.p_extras) === '["toolbox_talks"]' && sp2.p_monthly_first === 900 && sp2.p_monthly_extra === 0 && sp2.p_active === true); }
-      await p.click('[data-edit=starter]'); await p.waitForSelector('#pk-cancel');
-      check('packages (hub): editing fills the form and locks the code', (await p.inputValue('#pk-name')) === 'Self-Managed + Clock In / Out' && (await p.inputValue('#pk-first')) === '17.00' && (await p.isDisabled('#pk-code')) && (await p.isChecked('#pk-x-staff_signin')) && (await p.locator('#pk-yearly').innerText()).includes('£173.40'));
-      p.once('dialog', (d) => d.accept()); await p.click('[data-delete=starter]'); await p.waitForSelector('#pk-out .msg');
-      check('packages (hub): delete asks first, then calls the database', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:delete_package').map((c) => c[1]))).pop().p_code === 'starter');
+        check('vouchers: creating saves the code, exactly what was ticked, and the prices in pence', sp2.p_code === 'tools-26' && sp2.p_includes_passport === false && JSON.stringify(sp2.p_extras) === '["toolbox_talks"]' && sp2.p_monthly_first === 900 && sp2.p_monthly_extra === 450 && sp2.p_active === true); }
+      await p.fill('#ve-name', 'sam carter'); await p.fill('#ve-email', 'nope'); await p.click('#ve-send'); check('vouchers: a bad email address is stopped', (await p.locator('#ve-out .msg.err').innerText()).includes('email address') && !vBody.some((b) => !b.preview));
+      await p.click('#voucher-email summary'); await p.waitForFunction(() => document.getElementById('ve-preview').innerText.includes('Hello Sam Carter')); check('vouchers: the filled-in email is shown before it is sent', true);
+      await p.fill('#ve-email', 'sam@carter.example'); await p.click('#ve-send'); await p.waitForSelector('#ve-out .msg.ok');
+      { const b = vBody.filter((x) => !x.preview); check('vouchers: sending emails the chosen voucher to that person', b.length === 1 && b[0].code === 'starter' && b[0].name === 'Sam Carter' && b[0].email === 'sam@carter.example'); }
+      await p.click('[data-flip=starter]'); await p.waitForFunction(() => { const c = window.__calls.filter((x) => x[0] === 'rpc:set_package').pop(); return c && c[1].p_code === 'starter' && c[1].p_active === false; }); check('vouchers: Switch off keeps its price and what it unlocks', (await p.evaluate(() => { const c = window.__calls.filter((x) => x[0] === 'rpc:set_package').pop()[1]; return c.p_monthly_first === 1700 && c.p_extras[0] === 'staff_signin' && c.p_includes_passport === true; })));
+      await p.unroute('**/api/send-voucher');
       await p.click('.hubnav >> text=Tremcore Managed'); await p.waitForSelector('[data-mtab=landlords]');
     }
     {   // Tremcore Managed > Landlord sub-hubs
@@ -917,7 +922,7 @@ const USERS = {
       check('floor plan tab: Exit full screen brings the hub back with the same drawing open', await p.evaluate(() => !document.querySelector('.floorbox.full') && document.getElementById('floor-frame').dataset.same === '1' && document.getElementById('floor-full').textContent === 'Full screen'));
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Prices & offers,Revenue,Activity,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Prices & vouchers,Revenue,Activity,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
@@ -1108,27 +1113,10 @@ const USERS = {
       { id: 'o2', code: 'TC-USED22', prospect_name: 'Una Used', prospect_email: 'una@u.example', status: 'used', sent_at: iso(-30), expires_at: iso(-5), created_at: iso(-30), used_company: window.__mock.tables.companies[0].id },
       { id: 'o3', code: 'TC-OLD222', prospect_name: '', prospect_email: 'old@o.example', status: 'active', sent_at: null, expires_at: iso(-3), created_at: iso(-40), used_company: null },
       { id: 'o4', code: 'TREM2428', prospect_name: 'Flyers', prospect_email: null, status: 'active', reusable: true, uses: 3, discount_pence: 200, sent_at: null, expires_at: null, created_at: iso(-60), used_company: null }]; window.__mock.tables.companies[0].offer_ends_at = iso(300); window.__mock.tables.companies[0].offer_code = 'TREM2428'; window.__mock.tables.companies[0].subscription = 'active'; });
-    await p.click('.hubnav >> text=Prices & offers'); await p.click('.hubtabs >> text=Offers'); await p.waitForSelector('#offer-table tr[data-code]');
+    await p.click('.hubnav >> text=Prices & vouchers'); await p.waitForSelector('#old-codes'); await p.click('#old-codes > summary');
     const orow = (c) => p.locator('tr[data-code=' + c + ']');
-    check('offers: the discount code tally shows how many signed up with the £12.99 flyer code and with any code, and how many are paying', (await p.locator('#code-tally').innerText()).includes('TREM2428') && (await p.locator('tr[data-tally=TREM2428]').innerText()).replace(/\s+/g, ' ').includes('£12.99') && (await p.locator('tr[data-tally=TREM2428] td.num').first().innerText()) === '1' && (await p.locator('#code-tally .tile').first().innerText()).includes('1'));
-    check('offers: the codes are listed with their state: waiting, used (with the client and when the offer price ends) and expired', (await orow('TC-WAIT22').innerText()).includes('Waiting') && (await orow('TC-USED22').innerText()).includes('Used') && (await orow('TC-USED22').innerText()).includes('Harbour Cafe Group') && (await orow('TC-USED22').innerText()).includes('Offer price until') && (await orow('TC-OLD222').innerText()).includes('Expired') && (await orow('TC-OLD222').innerText()).includes('Not emailed'));
-    check('offers: only a waiting code can be sent again or switched off', (await orow('TC-WAIT22').locator('button').allInnerTexts()).join() === 'Copy link,Resend,Switch off' && (await orow('TC-USED22').locator('button').count()) === 0 && (await orow('TC-OLD222').locator('button').count()) === 0);
-    check('offers: the flyer code shows as always on, never expires, its price, its sign-up count, and can be switched off but not re-emailed', (await orow('TREM2428').innerText()).includes('Always on') && (await orow('TREM2428').innerText()).includes('Never expires') && (await orow('TREM2428').innerText()).includes('First site £12.99') && (await orow('TREM2428').innerText()).includes('3 sign-ups') && (await orow('TREM2428').locator('button').allInnerTexts()).join() === 'Copy link,Switch off');
-    await p.fill('#fl-code', 'spring-26'); await p.fill('#fl-price', '11.99'); await p.click('#flyer-create'); await p.waitForTimeout(300);
-    { const fc = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:create_offer_code').map((c) => c[1]))).pop();
-      check('offers: the flyer form sends a never-expiring reusable code with the chosen code and price (11.99 -> 1199p)', !!fc && fc.p_forever === true && fc.p_price_pence === 1199 && fc.p_code === 'SPRING-26' && fc.p_kind === 'discount'); }
-    await p.fill('#fl-price', 'abc'); await p.click('#flyer-create');
-    check('offers: a flyer price that is not a price is stopped with a message', (await p.locator('#flyer-out').innerText()).includes('pounds'));
-    check('offers: the one-prospect form has its own price box, defaulting to 7.99', (await p.inputValue('#of-price')) === '7.99');
-    let sendBody = null, sendAuth = null; await p.route('**/api/send-offer', (rt) => { sendBody = JSON.parse(rt.request().postData()); sendAuth = rt.request().headers().authorization; rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: 'o9', code: 'TC-NEW999', link: base + '/app/?signup=1&code=TC-NEW999', sent: true }) }); });
-    await p.fill('#of-name', 'pat prospect'); await p.fill('#of-email', 'pat@prospect.example'); await p.fill('#of-price', '9.50'); await p.selectOption('#offer-create >> xpath=../..//select', '60').catch(() => {});
-    await p.click('#offer-create'); await p.waitForSelector('#offer-link');
-    check('offers: creating sends the prospect’s details, with the staff member’s own sign-in, and shows the code and a copyable link', sendBody.email === 'pat@prospect.example' && sendBody.name === 'Pat Prospect' && sendBody.price_pence === 950 && sendBody.days >= 14 && /^Bearer tok-/.test(sendAuth) && (await p.inputValue('#offer-link')).includes('code=TC-NEW999') && (await p.locator('#offer-out').innerText()).includes('Email sent'));
-    await p.route('**/api/send-offer', (rt) => rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: 'o9', code: 'TC-NEW999', link: base + '/app/?signup=1&code=TC-NEW999', sent: false, note: 'The email service is not set up yet, so nothing was sent. Copy the link and send it yourself.' }) }));
-    await p.fill('#of-email', 'x@y.example'); await p.click('#offer-create'); await p.waitForSelector('#offer-out >> text=not set up yet');
-    check('offers: if the email could not be sent the page says so plainly and still gives the link to send by hand', (await p.locator('#offer-link').count()) === 1);
-    await p.fill('#of-email', 'nope'); await p.click('#offer-create'); await p.waitForSelector('#offer-out .msg.err');
-    check('offers: a bad email address is stopped before anything is sent', (await p.locator('#offer-out').innerText()).includes('email address'));
+    check('older codes: still listed with their state', (await orow('TC-WAIT22').innerText()).includes('Waiting') && (await orow('TC-USED22').innerText()).includes('Used') && (await orow('TC-OLD222').innerText()).includes('Expired'));
+    check('older codes: the printed flyer code is always on, shows its price and sign-ups, and can be copied or switched off', (await orow('TREM2428').innerText()).includes('Always on') && (await orow('TREM2428').innerText()).includes('£12.99') && (await orow('TREM2428').locator('td.num').first().innerText()) === '1' && (await orow('TREM2428').locator('button').allInnerTexts()).join() === 'Copy link,Switch off' && (await orow('TC-USED22').locator('button').count()) === 0);
     await orow('TC-WAIT22').locator('button:has-text("Switch off")').click(); await p.waitForSelector('tr[data-code=TC-WAIT22] >> text=Switched off');
     check('offers: switching a code off marks it switched off and removes its buttons', (await orow('TC-WAIT22').locator('button').count()) === 0);
 
@@ -1141,7 +1129,7 @@ const USERS = {
     const irow = (e) => p.locator('tr[data-email="' + e + '"]');
     check('interest: lists name, business, address, sites and status', (await irow('ivy@i.example').innerText()).includes('Ivy Cafe Ltd') && (await irow('ivy@i.example').innerText()).includes('2 Quay Rd, Chatham') && (await irow('ivy@i.example').innerText()).includes('Waiting') && (await irow('sid@s.example').innerText()).includes('Signed up'));
     check('interest: the tiles count registered (not removed), waiting and signed up', (await p.locator('.tiles').innerText()).replace(/\s+/g, ' ').includes('2 Registered interest') && (await p.locator('.tiles').innerText()).replace(/\s+/g, ' ').includes('1 Signed up'));
-    check('interest: only people still waiting can be sent an offer or removed', (await irow('ivy@i.example').locator('button').allInnerTexts()).join() === 'Send offer code,Remove' && (await irow('sid@s.example').locator('button').count()) === 0);
+    check('interest: only people still waiting can be sent an offer or removed', (await irow('ivy@i.example').locator('button').allInnerTexts()).join() === 'Send voucher,Remove' && (await irow('sid@s.example').locator('button').count()) === 0);
     await p.setViewportSize({ width: 390, height: 844 });
     { const card = p.locator('.icard[data-email="ivy@i.example"]');
       if (process.env.SHOT) await p.screenshot({ path: '/tmp/shot/interest390.png', fullPage: true });
@@ -1149,14 +1137,14 @@ const USERS = {
       const txt = await card.innerText();
       check('interest on a phone: every detail is on the card', ['Ivy Cafe Ltd', 'Ivy Interested', '2 sites', 'ivy@i.example', '2 Quay Rd, Chatham', 'Registered', 'Waiting'].every((x) => txt.includes(x)));
       check('interest on a phone: nothing runs off the side of the screen', (await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)));
-      check('interest on a phone: the card has its own Send offer code and Remove buttons', (await card.locator('button').allInnerTexts()).join() === 'Send offer code,Remove'); }
+      check('interest on a phone: the card has its own Send voucher and Remove buttons', (await card.locator('button').allInnerTexts()).join() === 'Send voucher,Remove'); }
     await p.setViewportSize({ width: 1280, height: 900 });
     let ilBody = null; await p.route('**/api/send-launch', (rt) => { ilBody = JSON.parse(rt.request().postData()); rt.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"sent":1,"failed":0}' }); });
     p.once('dialog', (d) => d.accept()); await p.click('#launch-send'); await p.waitForSelector('text=Sent to 1');
     check('interest: the launch button asks the server to send the link to those waiting', ilBody && !ilBody.ids);
-    let ioBody = null; await p.route('**/api/send-offer', (rt) => { ioBody = JSON.parse(rt.request().postData()); rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: 'o8', code: 'TC-IVY222', link: base + '/app/?signup=1&code=TC-IVY222', sent: true }) }); });
-    await irow('ivy@i.example').locator('button:has-text("Send offer code")').click(); await p.waitForSelector('tr[data-email="ivy@i.example"] >> text=TC-IVY222');
-    check('interest: "Send offer code" uses the person\'s name and email', ioBody.email === 'ivy@i.example' && ioBody.name === 'Ivy Interested');
+    await irow('ivy@i.example').locator('button:has-text("Send voucher")').click(); await p.waitForSelector('#voucher-card');
+    check('interest: "Send voucher" opens the vouchers with their name and email kept ready', (await h1(p)) === 'Prices & vouchers' && (await p.inputValue('#ve-email')) === 'ivy@i.example');
+    await p.click('.hubnav >> text=Interest list'); await p.waitForSelector('#interest-table tr[data-email]');
     await irow('ivy@i.example').locator('button:has-text("Remove")').click(); await p.waitForSelector('tr[data-email="ivy@i.example"] >> text=Removed');
     check('interest: removing marks them removed (kept on record, not emailed again)', (await irow('ivy@i.example').locator('button').count()) === 0);
     await p.click('.hubnav >> text=Revenue'); await p.waitForSelector('#report-table tbody tr');
@@ -2134,7 +2122,7 @@ const USERS = {
     await t.ctx.close();
 
     t = await hubPage(null, 'staffonly@t'); pg = t.page;
-    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Offers,Revenue,Activity');
+    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Prices & vouchers,Revenue,Activity');
     await pg.goto(base + '/app/#/settings'); await pg.waitForSelector('.tiles');
     check('and typing the Settings address just shows the dashboard', (await h1(pg)) === 'Dashboard');
     await t.ctx.close();
@@ -2259,9 +2247,12 @@ const USERS = {
     const p = t.page;
     check('sign-up (0048): the website offers the Compliance Passport and Add-ons only; packages are never listed openly', (await p.locator('input[name=su-plan]').count()) === 2 && (await p.locator('input[name=su-plan][value=passport]').isChecked()) && !(await p.locator('#su-plans').innerText()).includes('Self-Managed + Clock In / Out') && (await p.isHidden('#su-addons')));
     await p.goto(base + '/app/?signup=1&package=starter'); await p.waitForSelector('#su-plans');
-    check('sign-up (0048): the link Tremcore emails offers that package, already picked', (await p.locator('input[name=su-plan]').count()) === 3 && (await p.locator('input[name=su-plan][value="package:starter"]').isChecked()) && (await p.locator('#su-plans').innerText()).includes('Includes the Compliance Passport, Staff Clock In / Out'));
+    check('sign-up (0048): the link Tremcore emails offers that voucher and nothing else, already picked and paid monthly', (await p.locator('input[name=su-plan]').count()) === 1 && (await p.isChecked('input[name=su-billing][value=monthly]')) && (await p.locator('#su-voucher').innerText()).includes('STARTER') && (await p.locator('#su-code').count()) === 0 && (await p.locator('input[name=su-plan][value="package:starter"]').isChecked()) && (await p.locator('#su-plans').innerText()).includes('Includes the Compliance Passport, Staff Clock In / Out'));
     await p.fill('#su-sites', '3');
     check('sign-up (0048): a package is priced at its own price for 3 sites, monthly and yearly', (await p.locator('#su-monthly').innerText()).includes('£33.00') && (await p.locator('#su-annual').innerText()).includes('£336.60'));
+    await p.goto(base + '/app/?signup=1'); await p.waitForSelector('#su-code'); await p.fill('#su-name', 'Pat Jones'); await p.fill('#su-sites', '3'); await p.fill('#su-code', 'Starter'); await p.press('#su-code', 'Tab'); await p.waitForSelector('#su-voucher');
+    check('sign-up: a voucher typed by hand is applied at its own price, keeping what was already filled in', (await p.inputValue('#su-name')) === 'Pat Jones' && (await p.locator('#su-monthly').innerText()).includes('£33.00') && (await p.locator('#su-voucher').innerText()).includes('STARTER'));
+    await p.goto(base + '/app/?signup=1'); await p.waitForSelector('#su-plans'); await p.fill('#su-sites', '3');
     await p.check('input[name=su-plan][value=addons]');
     check('sign-up (0048): add-ons only shows the add-on tick boxes and asks for at least one', (await p.isVisible('#su-addons')) && (await p.locator('input[name=su-extra]').count()) === 3 && (await p.locator('#su-monthly').innerText()).includes('at least one add-on'));
     await p.check('#su-extra-staff_signin'); await p.check('#su-extra-posters');

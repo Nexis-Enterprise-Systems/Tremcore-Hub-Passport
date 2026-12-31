@@ -504,7 +504,7 @@
   // ---------- Self-Managed sign-up ----------
   // The details typed here are kept with the new login (as account details) until the emailed link is opened;
   // the first confirmed sign-in then creates the company through signup_company(), which only ever makes a Level 1 trial.
-  async function viewSignup() {
+  async function viewSignup(typed) {
     show(h('div', { class: 'card' }, h('p', { class: 'muted center' }, 'Loading…')));
     let open = false;
     try { open = (await sb.rpc('signup_open')).data === true; } catch { open = false; }
@@ -535,17 +535,20 @@
     const yearlyOf = (pence) => Math.round(pence * 12 * 0.85 / 10) * 10;
     // A package is never listed: it is offered only through the link Tremcore emails (?package=<code>). The app offers the passport alone.
     let pkgParam = ''; try { pkgParam = String(new URLSearchParams(location.search).get('package') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40); } catch (e) { pkgParam = ''; }
+    if (!TCN().native && typed && typed.voucher) pkgParam = typed.voucher;
+    if (!TCN().native && !pkgParam && linkCode && catalog.packages.some((pk) => pk.code === linkCode.toLowerCase())) { pkgParam = linkCode.toLowerCase(); linkCode = ''; offerBox.value = ''; }
     const offeredPackages = TCN().native || !pkgParam ? [] : catalog.packages.filter((pk) => pk.code === pkgParam);
     const offeredExtras = TCN().native ? [] : catalog.extras;
     const inApp = TCN().native, storeOn = inApp && !!storeKeys;
     let storePrices = {}; if (storeOn) { try { storePrices = await TCN().storeProducts(); } catch (e) { storePrices = {}; } }
-    const planOpts = [['passport', 'Compliance Passport', 'Self-Managed: your compliance records, certificates, reminders, tasks and emergency information.']]
+    // With a voucher, the voucher is the only choice shown.
+    const planOpts = (offeredPackages.length ? [] : [['passport', 'Compliance Passport', 'Self-Managed: your compliance records, certificates, reminders, tasks and emergency information.']])
       .concat(offeredPackages.map((pk) => ['package:' + pk.code, pk.name, (pk.description ? pk.description + ' ' : '') + 'Includes ' + (pk.includes_passport ? ['the Compliance Passport'] : []).concat(Array.isArray(pk.extra_names) ? pk.extra_names : []).join(', ') + '.']))
-      .concat(offeredExtras.length ? [['addons', 'Add-ons only', 'Just the tools you pick, without the Compliance Passport.']] : []);
+      .concat(offeredExtras.length && !offeredPackages.length ? [['addons', 'Add-ons only', 'Just the tools you pick, without the Compliance Passport.']] : []);
     const extraBoxes = offeredExtras.map((e) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'su-extra', value: e.code, id: 'su-extra-' + e.code }), h('span', {}, e.name + ': ' + pounds(e.price_pence) + (e.charged_per === 'site' ? ' per site' : '') + ' a month')));
     const addonsBox = h('div', { id: 'su-addons', hidden: true }, h('p', { class: 'muted small' }, 'Choose the add-ons you want:'), ...extraBoxes);
-    const planBox = planOpts.length > 1 ? h('fieldset', { class: 'choices', id: 'su-plans' }, h('legend', {}, 'What would you like?'),
-      ...planOpts.map(([val, title, detail], i) => h('label', { class: 'check plan' }, h('input', { type: 'radio', name: 'su-plan', value: val, checked: offeredPackages.length ? i === 1 : i === 0 }), h('span', {}, h('strong', {}, title), ' ', h('span', { class: 'muted small' }, detail)))), addonsBox) : null;
+    const planBox = planOpts.length > 1 || offeredPackages.length ? h('fieldset', { class: 'choices', id: 'su-plans' }, h('legend', {}, offeredPackages.length ? 'Your voucher' : 'What would you like?'),
+      ...planOpts.map(([val, title, detail], i) => h('label', { class: 'check plan' }, h('input', { type: 'radio', name: 'su-plan', value: val, checked: i === 0 }), h('span', {}, h('strong', {}, title), ' ', h('span', { class: 'muted small' }, detail)))), addonsBox) : null;
     const planValue = () => (planBox && (planBox.querySelector('input[name=su-plan]:checked') || {}).value) || 'passport';
     const chosenExtras = () => [...addonsBox.querySelectorAll('input[name=su-extra]:checked')].map((x) => x.value);
     // In the app the price is the store's own price for the site band (text from the store), never per site.
@@ -569,9 +572,10 @@
     sites.addEventListener('input', refresh); if (planBox) planBox.addEventListener('change', refresh); refresh();
     const bill = (val, checked, title, detail) => h('label', { class: 'check plan' }, h('input', { type: 'radio', name: 'su-billing', value: val, checked }), h('span', {}, h('strong', {}, title), ' ', detail));
     const billing = h('fieldset', { class: 'plans' }, h('legend', {}, 'How would you like to pay?'),
-      bill('monthly', !!linkCode, 'Monthly', monthlyTxt),
-      bill('annual', !linkCode, 'Yearly, save 15%', annualTxt),
+      bill('monthly', !!linkCode || !!offeredPackages.length, 'Monthly', monthlyTxt),
+      bill('annual', !linkCode && !offeredPackages.length, 'Yearly, save 15%', annualTxt),
       inApp ? h('p', { class: 'muted small', id: 'su-store-note' }, 'Priced by the number of sites: up to 1, 3, 6 or 10. Paid through ' + (TCN().storeName || 'the app store') + ' on the next screen; the subscription renews automatically until you cancel it in your phone\'s subscription settings.')
+        : offeredPackages.length ? h('p', { class: 'muted small', id: 'su-voucher-price' }, 'With your voucher: ' + pounds(offeredPackages[0].monthly[0]) + ' a month for your first site' + (offeredPackages[0].monthly[1] ? ' and ' + pounds(offeredPackages[0].monthly[1]) + ' a month for each extra site' : '') + ' (yearly: ' + pounds(offeredPackages[0].annual[0]) + (offeredPackages[0].annual[1] ? ' and ' + pounds(offeredPackages[0].annual[1]) : '') + '). No VAT is added. Payment is taken when you sign up and your account opens as soon as it is confirmed.')
         : h('p', { class: 'muted small' }, pounds(PRICE.monthly[0]) + ' a month for your first site and ' + pounds(PRICE.monthly[1]) + ' a month for each extra site (yearly: ' + pounds(PRICE.annual[0]) + ' and ' + pounds(PRICE.annual[1]) + '). No VAT is added to these prices. Your first site includes a head-office user and one manager; each extra site includes one more user. Payment is taken when you sign up and your account opens as soon as it is confirmed.'));
     const btn = h('button', { class: 'btn', type: 'submit' }, inApp ? 'Sign up' : 'Sign up and pay');
     const form = h('form', { novalidate: true, onsubmit: async (e) => {
@@ -584,6 +588,7 @@
       if (pass.value.length < MIN_PASSWORD) return message(box, 'err', 'Use at least ' + MIN_PASSWORD + ' characters for your password. A few random words work well.');
       if (!terms.checked) return message(box, 'err', 'Please tick the box to agree to the terms and privacy notice.');
       if (planValue() === 'addons' && !chosenExtras().length) return message(box, 'err', 'Please choose at least one add-on, or pick the Compliance Passport.');
+      if (useVoucher()) return;
       if (planValue() !== 'passport' && codeValue()) return message(box, 'err', 'Discount and access codes apply to the Compliance Passport on its own. Clear the code, or choose the Compliance Passport.');
       await busy(btn, async () => {
         const { data, error } = await sb.auth.signUp({ email: v.email, password: pass.value, options: {
@@ -621,12 +626,16 @@
       h('label', { for: 'su-pass' }, 'Password'), pass,
       planBox,
       billing,
-      inApp ? null : [h('label', { for: 'su-code' }, 'Discount or access code (if you have one)'), offerBox, offerNote],
+      inApp ? null : offeredPackages.length ? h('div', { class: 'msg ok', id: 'su-voucher' }, 'Voucher ', h('strong', {}, pkgParam.toUpperCase()), ' is applied.') : [h('label', { for: 'su-code' }, 'Voucher or discount code (if you have one)'), offerBox, offerNote],
       h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms and conditions'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '. (Both open in a new tab.)')),
       btn, box,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'linkbtn', onclick: () => viewLogin() }, 'I already have an account')));
+    // A voucher typed by hand: show what it unlocks and its price, keeping whatever has been filled in so far.
+    const useVoucher = () => { const pk = !inApp && !offeredPackages.length && catalog.packages.find((x) => x.code === codeValue().toLowerCase()); if (pk) viewSignup({ voucher: pk.code, name: name.value, company: company.value, sites: sites.value, email: email.value, terms: terms.checked }); return !!pk; };
+    offerBox.addEventListener('change', useVoucher);
+    if (typed) { name.value = typed.name; company.value = typed.company; sites.value = typed.sites; email.value = typed.email; terms.checked = typed.terms; refresh(); }
     show(h('div', { class: 'card' }, h('h1', {}, 'Sign up'),
-      h('p', { class: 'muted' }, (offeredPackages.length || offeredExtras.length ? 'The Compliance Passport, a package, or add-ons on their own, for businesses. ' : 'Self-Managed Compliance Passport, for businesses. ') + 'You can add more sites and people after you sign in.'), form));
+      h('p', { class: 'muted' }, (offeredPackages.length ? 'Your voucher is ready to use. ' : offeredExtras.length ? 'The Compliance Passport, or add-ons on their own, for businesses. ' : 'Self-Managed Compliance Passport, for businesses. ') + 'You can add more sites and people after you sign in.'), form));
   }
 
   // "Send it again": the sign-up email is sometimes slow or lands in spam.

@@ -117,6 +117,7 @@ async function handleEnquiry(req, res) {
 }
 
 const { complianceReminder, taskAlert, managedNotice, fromLines, interestThanks, welcomeReceipt, paymentFailed, COMPANY } = require('./mail-template');
+const { voucherMail } = require('./voucher-mail');
 const { sendPush, pushConfigured, reminderPush, taskPush } = require('./push.js');
 // Changes every time the site is deployed (Railway gives the commit; otherwise the time this copy started). The app compares it to show "Update now".
 const BUILD_ID = String(process.env.RAILWAY_GIT_COMMIT_SHA || process.env.BUILD_ID || Date.now());
@@ -720,8 +721,10 @@ async function handleSignupCheckout(req, res) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !company || !name || !(sites >= 1 && sites <= 100)) return out(422, { error: 'Some of the details were not accepted.' });
   // What they are buying: the Compliance Passport (standard), a package built in the hub, or add-ons on their own.
   const plan = d && d.plan === 'package' ? 'package' : d && d.plan === 'addons' ? 'addons' : 'passport';
-  const catalog = await getPrices();
-  const pkg = plan === 'package' ? (catalog.packages || []).find((p) => p.code === clip(d.package, 40).toLowerCase()) : null;
+  let catalog = await getPrices();
+  const findPkg = () => (catalog.packages || []).find((p) => p.code === clip(d.package, 40).toLowerCase());
+  if (plan === 'package' && !findPkg()) { priceCache.at = 0; catalog = await getPrices(); }   // a voucher made in the last minute
+  const pkg = plan === 'package' ? findPkg() : null;
   if (plan === 'package' && !pkg) return out(422, { error: 'That package is no longer on offer. Please choose another option.' });
   const wantCodes = plan === 'addons' && Array.isArray(d.extras) ? [...new Set(d.extras.map((x) => String(x || '').slice(0, 40)).filter((x) => /^[a-z_]{1,40}$/.test(x)))] : [];
   const chosen = wantCodes.map((c) => (catalog.extras || []).find((e) => e.code === c)).filter(Boolean);
@@ -1039,6 +1042,39 @@ function offerEmail(row, link, siteUrl) {
   ];
   return { subject, text: lines.join('\n'), html: fromLines(lines, { link, label: 'Take up your offer', title: 'Your introductory offer', subject, siteUrl, why: 'You are receiving this email because you registered your interest in the Tremcore Compliance Passport.' }) };
 }
+// Vouchers (hub > Prices & vouchers) are packages with their own price. This shows the email, or sends it to one person. Tremcore staff only.
+async function handleSendVoucher(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
+  const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return out(401, { error: 'Please sign in again.' });
+  let d; try { d = JSON.parse(await readBody(req, 2000)); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
+  const code = clip(d && d.code, 40).toLowerCase(), name = clip(d && d.name, 120), email = clip(d && d.email, 200), preview = !!(d && d.preview);
+  if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(code)) return out(422, { error: 'That voucher was not found.' });
+  if (!preview && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return out(422, { error: 'Please enter a valid email address.' });
+  if (!preview && offerLimited(ip)) return out(429, { error: 'Too many emails in a short time. Please wait a few minutes.' });
+  const mine = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' };
+  try {
+    const rs = await fetch(SUPABASE_URL + '/rest/v1/rpc/is_tremcore', { method: 'POST', headers: mine, body: '{}', signal: AbortSignal.timeout(8000) });
+    if (rs.status === 401) return out(401, { error: 'Please sign in again.' });
+    if (!rs.ok || (await rs.json().catch(() => false)) !== true) return out(403, { error: 'Only signed-in Tremcore staff can send vouchers.' });
+    const r = await fetch(SUPABASE_URL + '/rest/v1/packages?code=eq.' + encodeURIComponent(code) + '&select=*', { headers: mine, signal: AbortSignal.timeout(8000) });
+    const v = r.ok ? (await r.json())[0] : null;
+    if (!v) return out(404, { error: 'That voucher was not found.' });
+    if (!v.active) return out(409, { error: 'That voucher is switched off, so it was not sent.' });
+    const siteUrl = (req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host, link = siteUrl + '/app/?signup=1&package=' + encodeURIComponent(v.code);
+    const mail = voucherMail(v, name, await getPrices(), link);
+    if (preview) return out(200, { ok: true, subject: mail.subject, text: mail.lines.join('\n'), link });
+    if (!EMAIL_API_KEY || !EMAIL_FROM) return out(200, { ok: true, sent: false, link, note: 'The email service is not set up yet, so nothing was sent. Copy the link and send it yourself.' });
+    const html = fromLines(mail.lines, { link, label: 'Use your voucher', title: mail.subject, subject: mail.subject, siteUrl, why: 'You are receiving this email because you asked Tremcore about the Compliance Passport.' });
+    const er = await fetch(EMAIL_API + '/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + EMAIL_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: EMAIL_FROM, reply_to: COMPANY.email, to: [email], cc: [COMPANY.email], subject: mail.subject, text: mail.lines.join('\n'), html }), signal: AbortSignal.timeout(10000) });
+    if (!er.ok) { console.error('voucher email failed', er.status); return out(200, { ok: true, sent: false, link, note: 'The email could not be sent (' + er.status + '). Copy the link and send it yourself.' }); }
+    return out(200, { ok: true, sent: true, link });
+  } catch (e) { console.error('send voucher error', e.message); return out(502, { error: 'Sorry, that did not work. Please try again.' }); }
+}
 async function handleSendOffer(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
@@ -1193,6 +1229,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && pathname === '/api/interest') return handleInterest(req, res);
   if (req.method === 'POST' && pathname === '/api/send-launch') return handleSendLaunch(req, res);
   if (req.method === 'POST' && pathname === '/api/send-offer') return handleSendOffer(req, res);
+  if (req.method === 'POST' && pathname === '/api/send-voucher') return handleSendVoucher(req, res);
   if (req.method === 'POST' && pathname === '/api/read-document') return handleReadDocument(req, res);
   if (req.method === 'POST' && pathname === '/api/stripe-webhook') return handleWebhook(req, res);
   if (req.method === 'POST' && pathname === '/api/rc-webhook') return handleStoreWebhook(req, res);

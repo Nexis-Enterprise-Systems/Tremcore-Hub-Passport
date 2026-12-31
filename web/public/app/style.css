@@ -1074,3 +1074,12 @@ body.hub input:disabled,body.hub select:disabled{opacity:.6;cursor:not-allowed}
   .ctrow>:nth-child(n+3){grid-column:1/-1}
   .ctrow .ctname{font-size:1.02rem;font-weight:700}
 }
+
+/* Prices & vouchers */
+.ticks{border:0;margin:0;padding:0;display:flex;gap:10px;flex-wrap:wrap}.ticks legend{font-size:.85rem;font-weight:600;padding:0;margin:0 0 8px}
+.tick{display:flex;align-items:center;gap:10px;flex:1 1 150px;margin:0;padding:13px 16px;border:1px solid #38301d;border-radius:12px;background:#0f0e0b;font-size:.98rem;font-weight:700;cursor:pointer}
+.tick input{width:22px;height:22px;flex:none;margin:0;padding:0;accent-color:#e0b552}.tick:has(input:checked){border-color:var(--gold);background:#1e180a}
+.emailpart{margin-top:24px;padding-top:20px;border-top:1px solid #38301d}.emailpart h3{margin:0;font-size:1.05rem;color:var(--gold)}
+.morebox{margin-top:16px}.morebox>summary{cursor:pointer;color:var(--gold);font-weight:700;padding:6px 0}
+.mailpreview{margin-top:8px;padding:16px;border-radius:12px;background:#f7f4ec;color:#1c1a15;white-space:pre-line;font-size:.92rem;overflow-wrap:anywhere}.mailpreview strong{display:block;margin-bottom:12px}
+@media (max-width:520px){.tick{flex-basis:100%}}

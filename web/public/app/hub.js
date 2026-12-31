@@ -90,8 +90,8 @@
   // Menu groups, in the order they appear in the sidebar.
   const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'revenue']], ['System', ['activity', 'settings']]];
   // Pages that share one menu entry: the entry opens the first one, and the others are tabs along the top. The addresses have not changed.
-  const TABS = { clients: [['clients', 'Clients'], ['subscriptions', 'Subscriptions']], offers: [['offers', 'Offers'], ['prices', 'Prices'], ['packages', 'Packages']] };
-  const MENU_NAME = { offers: 'Prices & offers' };
+  const TABS = { clients: [['clients', 'Clients'], ['subscriptions', 'Subscriptions']] };
+  const MENU_NAME = { offers: 'Prices & vouchers' };   // it was three pages (Offers, Prices, Packages); their old addresses open it too
   const menuOf = (page) => Object.keys(TABS).find((k) => TABS[k].some((t) => t[0] === page)) || page;
   function tabRow(active) {
     const here = location.hash.replace(/^#\/?/, '').split('/');
@@ -153,7 +153,7 @@
           h('input', { type: 'search', name: 'q', id: 'hub-search', placeholder: 'Search all clients (gas, EICR…)', 'aria-label': 'Search all clients', autocomplete: 'off', value: (location.hash.match(/^#\/search\/(.*)/) || [, ''])[1] ? decodeURIComponent(location.hash.replace(/^#\/search\//, '')) : '' })),
         h('nav', { class: 'hubnav', 'aria-label': 'Hub sections' },
           NAV_GROUPS.map(([label, keys]) => {
-            const on = menuOf(active), links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, (k !== 'offers' || items.prices) && MENU_NAME[k] || items[k], ['clients', 'renewals', 'enquiries', 'interest'].includes(k) ? h('span', { class: 'navcount', 'data-count': k, hidden: true, title: 'Needs doing' }) : null));
+            const on = menuOf(active), links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, MENU_NAME[k] || items[k], ['clients', 'renewals', 'enquiries', 'interest'].includes(k) ? h('span', { class: 'navcount', 'data-count': k, hidden: true, title: 'Needs doing' }) : null));
             return links.length ? h('div', { class: 'hubgroup' }, h('div', { class: 'hubgroup-label' }, label), ...links) : null;
           })),
         h('div', { class: 'hubuser' },
@@ -599,102 +599,131 @@
         }) : [h('tr', {}, h('td', { colspan: '6', class: 'muted' }, 'No clients yet.'))]))));
   }
 
-  // ---------- Offers (introductory discount codes) ----------
-  // One code per prospect. The first site is £7.00 a month cheaper for 12 months (so £7.99 instead of £14.99); extra sites stay at the normal price.
+  // ---------- Prices & vouchers ----------
+  // Box 1: the standard passport price (the website, app and payment page all read it). Box 2: vouchers. A voucher is a row of `packages`: its own price
+  // and exactly what it unlocks; Stripe charges that price and the database opens those parts when it is paid. Older codes keep working and are listed at the end.
+  const UNLOCKS = [['toolbox_talks', 'Toolbox Talks'], ['staff_signin', 'Clock In / Out']];
+  let voucherFor = null;   // a person picked on the Interest list
   async function pageOffers(my, flash) {
-    chrome('offers', h('h1', {}, 'Offers'), loading());
-    const codes = await q(ctx.sb.from('offer_codes').select('*').order('created_at', { ascending: false }));
+    chrome('offers', h('h1', {}, 'Prices & vouchers'), loading());
+    const admin = ctx.req.role_name === 'tremcore_admin';
+    const [prices, vouchers, codes, clients] = await Promise.all([
+      q(ctx.sb.rpc('public_prices')), q(ctx.sb.from('packages').select('*').order('created_at', { ascending: false })), q(ctx.sb.from('offer_codes').select('*').order('created_at', { ascending: false })),
+      q(ctx.sb.from('companies').select('id,name,offer_code,package_code,subscription'))]);
     if (my !== token) return;
-    const usedIds = [...new Set(codes.map((c) => c.used_company).filter(Boolean))];
-    const used = usedIds.length ? await q(ctx.sb.from('companies').select('id,name,offer_ends_at').in('id', usedIds)) : [];
-    if (my !== token) return;
-    const co = Object.fromEntries(used.map((c) => [c.id, c]));
-    // Everyone who signed up with any discount code, so the codes can be monitored.
-    const withCode = await q(ctx.sb.from('companies').select('id,name,offer_code,subscription').not('offer_code', 'is', null));
-    if (my !== token) return;
-    const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-    const stateOf = (c) => c.status === 'used' ? ['green', 'Used'] : c.status === 'cancelled' ? ['missing', 'Switched off'] : c.reusable ? ['green', 'Always on'] : new Date(c.expires_at) <= new Date() ? ['red', 'Expired'] : ['amber', 'Waiting'];
-    const out = h('div', { id: 'offer-out' });
-    const name = text('', { id: 'of-name', autocomplete: 'off', maxlength: '120' }), email = text('', { id: 'of-email', type: 'email', inputmode: 'email', autocomplete: 'off' });
-    const days = select({ '14': '14 days', '30': '30 days', '60': '60 days', '90': '90 days' }, '30');
-    const kind = select({ discount: 'Introductory offer (first site for 12 months)', free: 'Free access (no payment)' }, 'discount'); kind.id = 'of-kind';
-    const price = text('7.99', { id: 'of-price', inputmode: 'decimal', autocomplete: 'off' });
-    const fcode = text('', { id: 'fl-code', autocomplete: 'off', maxlength: '24' }), fprice = text('12.99', { id: 'fl-price', inputmode: 'decimal', autocomplete: 'off' }), fname = text('Flyers', { id: 'fl-name', maxlength: '120' });
-    const toPence = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return n >= 1 && n <= 1499 ? n : null; };
-    const showResult = (j) => {
-      const link = h('input', { type: 'text', readonly: true, value: j.link, 'aria-label': 'Sign-up link', id: 'offer-link' });
-      const copy = h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(j.link); copy.textContent = 'Copied'; } catch (e) { link.select(); } } }, 'Copy link');
-      out.replaceChildren(h('div', { class: 'msg ' + (j.sent ? 'ok' : 'err'), role: 'status' }, (j.sent ? 'Email sent. ' : (j.note || '') + ' '), 'Code ', h('strong', {}, j.code)), link, ' ', copy);
-    };
-    const call = async (body) => {
-      const { data } = await ctx.sb.auth.getSession();
-      const r = await fetch(TCN().api('/api/send-offer'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(body) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'That did not work.');
-      return j;
-    };
-    const create = h('button', { class: 'btn', type: 'button', id: 'offer-create', onclick: async () => {
-      const em = email.value.trim();
-      if (!EMAIL.test(em)) return note(out, 'err', 'Please enter the prospect’s email address.');
-      if (kind.value === 'discount' && toPence(price.value) == null) return note(out, 'err', 'Please enter the first-site price as pounds, for example 7.99 (between £0.01 and £14.99).');
-      await busy(create, async () => {
-        try { const j = await call({ email: em, name: titleCase(name.value.trim()), days: Number(days.value), kind: kind.value, price_pence: kind.value === 'discount' ? toPence(price.value) : null }); await pageOffers(++token, j); }
-        catch (err) { note(out, 'err', err.message); }
-      });
-    } }, 'Create code and email it');
-    const fout = h('div', { id: 'flyer-out' });
-    const fcreate = h('button', { class: 'btn', type: 'button', id: 'flyer-create', onclick: async () => {
-      const pc = toPence(fprice.value), cd = fcode.value.trim().toUpperCase();
-      if (pc == null) return note(fout, 'err', 'Please enter the first-site price as pounds, for example 12.99.');
-      if (cd && !/^[A-Z0-9-]{6,24}$/.test(cd)) return note(fout, 'err', 'The code must be 6 to 24 letters, numbers or dashes.');
-      await busy(fcreate, async () => {
-        try { await q(ctx.sb.rpc('create_offer_code', { p_email: '', p_name: fname.value.trim() || 'Flyers', p_days: 30, p_kind: 'discount', p_price_pence: pc, p_forever: true, p_code: cd || null })); await pageOffers(++token); }
-        catch (err) { note(fout, 'err', 'The code was not made: ' + err.message); }
-      });
-    } }, 'Create flyer code');
-    chrome('offers', h('h1', {}, 'Offers'),
-      h('section', { class: 'card', id: 'flyer-card' }, h('h2', {}, 'Flyer code (always on)'),
-        h('p', { class: 'hint' }, 'A code that never runs out and can be used by any number of new sign-ups, for printing on flyers. It only works for a new sign-up, never on an account that is already paying, and you can switch it off at any time. Prices are per month for the first site, for the first 12 months.'),
-        h('div', { class: 'grid2' }, field('fl-code', 'Code (leave blank to make one)', fcode), field('fl-price', 'First site price a month (£)', fprice)),
-        field('fl-name', 'Label (for your own reference)', fname),
-        h('div', { class: 'actions' }, fcreate), fout),
-      h('section', { class: 'card' }, h('h2', {}, 'Introductory offer for Self-Managed'),
-        h('p', { class: 'hint' }, 'First site is cheaper for the first 12 months (normally £14.99), then it goes back to £14.99 by itself. Extra sites are the normal £7.99. Monthly billing only. Each code works once, for one prospect. Set the price below if you want something other than £7.99.'),
-        h('div', { class: 'grid2' }, field('of-name', 'Prospect’s name (optional)', name), field('of-email', 'Prospect’s email', email)),
-        h('div', { class: 'f' }, h('label', { for: 'of-kind' }, 'Type of code'), kind),
-        field('of-price', 'First site price a month, £ (offer codes only)', price),
-        h('div', { class: 'f' }, h('label', {}, 'Code is valid for'), days),
-        h('div', { class: 'actions' }, create), out),
-      (() => {
-        const by = (code) => withCode.filter((x) => x.offer_code === code);
-        const paying = (l) => l.filter((x) => x.subscription === 'active' || x.subscription === 'past_due').length, trial = (l) => l.filter((x) => x.subscription === 'trial').length, gone = (l) => l.filter((x) => x.subscription === 'cancelled' || x.subscription === 'expired').length;
-        const tally = codes.map((c) => ({ c, l: by(c.code) })).filter((x) => x.l.length || x.c.reusable).sort((a, b) => b.l.length - a.l.length);
-        const flyer = codes.find((c) => c.code === 'TREM2428');
-        return h('section', { class: 'card', id: 'code-tally' }, h('h2', {}, 'Discount code tally'),
-          h('p', { class: 'hint' }, 'Everyone who has signed up using a discount code. Paying means their subscription is active.'),
-          h('div', { class: 'tiles' }, tile('Signed up with any code', String(withCode.length)), flyer ? tile('TREM2428 (\u00a312.99 intro, flyers)', String(by('TREM2428').length)) : null, tile('Paying now', String(paying(withCode))), tile('Not paid yet', String(trial(withCode)))),
-          h('div', { class: 'tablewrap' }, h('table', { id: 'tally-table' },
-            h('thead', {}, h('tr', {}, ['Code', 'Used for', 'Signed up', 'Paying', 'Not paid yet', 'Cancelled'].map((x) => h('th', {}, x)))),
-            h('tbody', {}, tally.length ? tally.map(({ c, l }) => h('tr', { 'data-tally': c.code }, h('td', {}, h('strong', {}, c.code)), h('td', {}, c.kind === 'free' ? 'Free access' : c.discount_pence ? 'First site \u00a3' + ((1499 - c.discount_pence) / 100).toFixed(2) : ''), h('td', { class: 'num' }, String(l.length)), h('td', { class: 'num' }, String(paying(l))), h('td', { class: 'num' }, String(trial(l))), h('td', { class: 'num' }, String(gone(l)))))
-              : [h('tr', {}, h('td', { colspan: '6', class: 'muted' }, 'No code has been used yet.'))]))));
-      })(),
-      h('h2', {}, 'Codes'),
-      h('div', { class: 'tablewrap' }, h('table', { id: 'offer-table' },
-        h('thead', {}, h('tr', {}, ['Code', 'Prospect', 'Status', 'Emailed', 'Valid until', 'Used by', ''].map((x) => h('th', {}, x)))),
-        h('tbody', {}, codes.length ? codes.map((c) => {
-          const [kind, label] = stateOf(c), rowOut = h('span', { class: 'muted', role: 'status' }), live = kind === 'amber' || (c.reusable && c.status === 'active');
-          const resend = live && !c.reusable ? h('button', { class: 'btn ghost small', onclick: async () => { await busy(resend, async () => { try { const j = await call({ id: c.id }); rowOut.replaceChildren(j.sent ? 'Sent again' : (j.note || 'Not sent')); } catch (err) { rowOut.replaceChildren(err.message); } }); } }, c.sent_at ? 'Resend' : 'Send') : null;
-          const off = live ? h('button', { class: 'btn ghost small', onclick: async () => { await busy(off, async () => { try { await q(ctx.sb.rpc('cancel_offer_code', { p_id: c.id })); await pageOffers(++token); } catch (err) { rowOut.replaceChildren('Not switched off: ' + err.message); } }); } }, 'Switch off') : null;
-          const copyLink = live ? h('button', { class: 'btn ghost small', onclick: async () => { const l = TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(c.code); try { await navigator.clipboard.writeText(l); rowOut.replaceChildren('Link copied'); } catch (e) { rowOut.replaceChildren(l); } } }, 'Copy link') : null;
-          const cc = c.used_company && co[c.used_company];
-          return h('tr', { 'data-code': c.code }, h('td', {}, h('strong', {}, c.code), c.kind === 'free' ? h('div', { class: 'muted small' }, 'Free access') : c.discount_pence ? h('div', { class: 'muted small' }, 'First site £' + ((1499 - c.discount_pence) / 100).toFixed(2)) : null), h('td', {}, [c.prospect_name, c.prospect_email].filter(Boolean).join(' · ')), h('td', {}, badge(kind, label)),
-            h('td', {}, c.reusable ? 'Flyers' : c.sent_at ? day(c.sent_at) : 'Not emailed'), h('td', {}, c.reusable ? 'Never expires' : day(c.expires_at)),
-            h('td', {}, c.reusable ? c.uses + (c.uses === 1 ? ' sign-up' : ' sign-ups') : cc ? [h('a', { href: '#/clients/' + cc.id }, cc.name), cc.offer_ends_at ? h('div', { class: 'muted small' }, 'Offer price until ' + day(cc.offer_ends_at)) : null] : ''),
-            h('td', {}, copyLink, ' ', resend, ' ', off, ' ', rowOut));
-        }) : [h('tr', {}, h('td', { colspan: '7', class: 'muted' }, 'No codes yet.'))]))));
-    if (flash) showResult(flash);
-  }
+    const pr = prices || {}, mo = pr.monthly || [1499, 799], extras = Array.isArray(pr.extras) ? pr.extras : [];
+    const pounds = (p) => (p / 100).toFixed(2), toP = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) ? n : null; };
+    const yearly = (p) => Math.round(p * 12 * 0.85 / 10) * 10, paid = (c) => c.subscription === 'active' || c.subscription === 'past_due';
+    const exName = (c) => (UNLOCKS.find((u) => u[0] === c) || extras.map((e) => [e.code, e.name]).find((e) => e[0] === c) || [c, c])[1];
+    const unlocks = (v) => (v.includes_passport ? ['Passport'] : []).concat((v.extras || []).map(exName)).join(' + ');
+    const linkOf = (v) => TCN().origin() + '/app/?signup=1&package=' + encodeURIComponent(v.code);
+    const copyBtn = (link, label) => { const b = h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); b.textContent = 'Copied'; } catch (e) { b.replaceWith(h('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Sign-up link' })); } } }, label); return b; };
 
+    // ----- 1. the passport price
+    const mf = text(pounds(mo[0]), { id: 'pr-mf', inputmode: 'decimal', autocomplete: 'off' }), me = text(pounds(mo[1]), { id: 'pr-me', inputmode: 'decimal', autocomplete: 'off' });
+    const ex = extras.map((e) => ({ e, input: text(pounds(e.price_pence), { id: 'pr-x-' + e.code, inputmode: 'decimal', autocomplete: 'off' }) }));
+    const yr = h('p', { class: 'hint', id: 'pr-year' }), showYear = () => { const a = toP(mf.value), b = toP(me.value); yr.textContent = a && b ? 'Yearly is worked out for you, 15% off: ' + money(yearly(a)) + ' for the first site and ' + money(yearly(b)) + ' for each extra site.' : ''; };
+    mf.addEventListener('input', showYear); me.addEventListener('input', showYear); showYear();
+    const pout = h('div', { id: 'prices-out' });
+    const save = h('button', { class: 'btn', type: 'button', id: 'prices-save', onclick: async () => {
+      const a = toP(mf.value), b = toP(me.value);
+      if ([a, b].some((n) => n == null || n < 100 || n > 100000)) return note(pout, 'err', 'Please enter both passport prices as pounds, for example 14.99.');
+      const xs = ex.map((x) => ({ code: x.e.code, was: x.e.price_pence, now: toP(x.input.value) }));
+      if (xs.some((x) => x.now == null || x.now < 0 || x.now > 100000)) return note(pout, 'err', 'Please enter every add-on price as pounds, for example 3.99.');
+      if (!window.confirm('Change the price on the website and for new sign-ups? Customers who already pay keep their price.')) return;
+      await busy(save, async () => {
+        try {
+          await q(ctx.sb.rpc('set_prices', { p_monthly_first: a, p_monthly_extra: b, p_annual_first: yearly(a), p_annual_extra: yearly(b) }));
+          for (const x of xs) if (x.now !== x.was) await q(ctx.sb.rpc('set_extra_price', { p_code: x.code, p_pence: x.now }));
+          await pageOffers(++token, { priced: true });
+        } catch (err) { note(pout, 'err', 'Not saved: ' + err.message); }
+      });
+    } }, 'Save price');
+    const priceCard = admin ? h('section', { class: 'card', id: 'price-card' }, h('h2', {}, 'Passport price'),
+      h('p', { class: 'hint' }, 'This is the price on your website. Change it here and the website, app and payment page follow within a minute. Customers who already pay keep their price.'),
+      h('div', { class: 'grid2' }, field('pr-mf', 'First site, a month (\u00a3)', mf), field('pr-me', 'Each extra site, a month (\u00a3)', me)), yr,
+      ex.length ? h('details', { class: 'morebox' }, h('summary', {}, 'Add-on prices'), h('div', { class: 'grid2' }, ...ex.map((x) => field('pr-x-' + x.e.code, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : '') + ', a month (\u00a3)', x.input)))) : null,
+      h('div', { class: 'actions' }, save, h('a', { class: 'btn ghost small', href: '/', target: '_blank', rel: 'noopener', id: 'see-price' }, 'See it on the website')), pout) : null;
+
+    // ----- 2. vouchers
+    const taken = new Set(vouchers.map((v) => v.code).concat(codes.map((c) => c.code.toLowerCase())));
+    const fresh = () => { const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint32Array(6)); return 'TREM-' + [...r].map((n) => abc[n % abc.length]).join(''); };
+    const vcode = text(fresh(), { id: 'v-code', autocomplete: 'off', maxlength: '30' }), vprice = text(pounds(mo[0]), { id: 'v-price', inputmode: 'decimal', autocomplete: 'off' }), vextra = text(pounds(mo[1]), { id: 'v-extra', inputmode: 'decimal', autocomplete: 'off' });
+    const ticks = [['passport', 'Passport']].concat(UNLOCKS.map(([c, l]) => [c, l])).map(([c, l]) => ({ c, l, box: h('input', { type: 'checkbox', id: 'v-' + c, checked: c === 'passport' ? true : null }) }));
+    const on = (c) => ticks.find((t) => t.c === c).box.checked, normal = h('p', { class: 'hint', id: 'v-normal' });
+    const showNormal = () => { const t = (on('passport') ? mo[0] : 0) + UNLOCKS.filter(([c]) => on(c)).reduce((n, [c]) => n + ((extras.find((e) => e.code === c) || {}).price_pence || 0), 0); normal.textContent = t ? 'Normal price for what you have ticked: ' + money(t) + ' a month.' : 'Tick at least one.'; };
+    ticks.forEach((t) => t.box.addEventListener('change', showNormal)); showNormal();
+    const vout = h('div', { id: 'v-out' });
+    const create = h('button', { class: 'btn', type: 'button', id: 'v-create', onclick: async () => {
+      const code = vcode.value.trim().toLowerCase(), a = toP(vprice.value), b = toP(vextra.value), xs = UNLOCKS.filter(([c]) => on(c)).map(([c]) => c);
+      if (!/^[a-z0-9][a-z0-9-]{3,29}$/.test(code)) return note(vout, 'err', 'The code must be 4 to 30 letters, numbers or dashes, with no spaces.');
+      if (taken.has(code)) return note(vout, 'err', 'That code already exists. Please choose another.');
+      if (a == null || a < 100 || a > 100000) return note(vout, 'err', 'Please enter the price as pounds, for example 9.99. The lowest is \u00a31.00.');
+      if (b == null || b < 0 || b > 100000) return note(vout, 'err', 'Please enter the price for each extra site as pounds.');
+      if (!on('passport') && !xs.length) return note(vout, 'err', 'Tick at least one thing to unlock.');
+      await busy(create, async () => {
+        try { await q(ctx.sb.rpc('set_package', { p_code: code, p_name: unlocks({ includes_passport: on('passport'), extras: xs }), p_description: '', p_includes_passport: on('passport'), p_extras: xs, p_monthly_first: a, p_monthly_extra: b, p_active: true, p_sort: 0 })); await pageOffers(++token, { voucher: code, made: true }); }
+        catch (err) { note(vout, 'err', 'The voucher was not made: ' + err.message); }
+      });
+    } }, 'Create voucher');
+
+    const live = vouchers.filter((v) => v.active), chosen = (flash && flash.voucher) || (live[0] || {}).code || '';
+    const pick = h('select', { id: 've-voucher' }, live.map((v) => h('option', { value: v.code, selected: v.code === chosen ? true : null }, v.code.toUpperCase() + ' \u00b7 ' + unlocks(v) + ' \u00b7 ' + money(v.monthly_first_pence))));
+    const ename = text(voucherFor ? voucherFor.name : '', { id: 've-name', autocomplete: 'off', maxlength: '120' }), email = text(voucherFor ? voucherFor.email : '', { id: 've-email', type: 'email', inputmode: 'email', autocomplete: 'off' });
+    const eout = h('div', { id: 've-out' }), pre = h('div', { class: 'mailpreview', id: 've-preview' });
+    const post = async (body) => {
+      const { data } = await ctx.sb.auth.getSession();
+      const r = await fetch(TCN().api('/api/send-voucher'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That did not work.'); return j;
+    };
+    let seq = 0;
+    const preBox = h('details', { class: 'morebox', ontoggle: () => preview() }, h('summary', {}, 'See the email they will get'), pre);   // fetched only when it is opened
+    const preview = async () => { if (!pick.value || !preBox.open) return; const n = ++seq; try { const j = await post({ preview: true, code: pick.value, name: titleCase(ename.value.trim()) }); if (n === seq) pre.replaceChildren(h('strong', {}, 'Subject: ' + j.subject), h('div', {}, j.text)); } catch (err) { if (n === seq) pre.replaceChildren(h('span', { class: 'muted' }, 'The email could not be shown: ' + err.message)); } };
+    pick.addEventListener('change', preview); ename.addEventListener('change', preview);
+    const sendBtn = h('button', { class: 'btn', type: 'button', id: 've-send', onclick: async () => {
+      const em = email.value.trim(); if (!EMAIL.test(em)) return note(eout, 'err', 'Please enter their email address.');
+      await busy(sendBtn, async () => {
+        try { const j = await post({ code: pick.value, name: titleCase(ename.value.trim()), email: em }); voucherFor = null;
+          if (j.sent) { note(eout, 'ok', 'Sent to ' + em + '. A copy went to info@tremcore.co.uk.'); ename.value = ''; email.value = ''; } else eout.replaceChildren(h('div', { class: 'msg err', role: 'status' }, j.note || 'Not sent.'), copyBtn(j.link, 'Copy link')); }
+        catch (err) { note(eout, 'err', err.message); }
+      });
+    } }, 'Send voucher');
+    const emailPart = h('div', { class: 'emailpart', id: 'voucher-email' }, h('h3', {}, 'Email a voucher'),
+      live.length ? [field('ve-voucher', 'Voucher', pick), h('div', { class: 'grid2' }, field('ve-name', 'Their name', ename), field('ve-email', 'Their email address', email)),
+        preBox, h('div', { class: 'actions' }, sendBtn), eout]
+        : h('p', { class: 'muted' }, 'Create a voucher first, then you can email it from here.'));
+    const voucherCard = h('section', { class: 'card', id: 'voucher-card' }, h('h2', {}, 'Vouchers'),
+      admin ? [h('fieldset', { class: 'ticks' }, h('legend', {}, 'What it unlocks'), ticks.map((t) => h('label', { class: 'tick' }, t.box, h('span', {}, t.l)))), normal,
+        field('v-code', 'Voucher code (change it if you like)', vcode),
+        h('div', { class: 'grid2' }, field('v-price', 'Price a month (\u00a3)', vprice), field('v-extra', 'Each extra site (\u00a3)', vextra)),
+        h('div', { class: 'actions' }, create), vout] : h('p', { class: 'muted' }, 'Only an administrator can create vouchers.'), emailPart);
+
+    // ----- the lists
+    const act = (v) => {
+      const o = h('span', { class: 'muted', role: 'status' }), users = clients.filter((c) => c.package_code === v.code);
+      const flip = admin ? h('button', { class: 'btn ghost small', type: 'button', 'data-flip': v.code, onclick: async () => { await busy(flip, async () => { try { await q(ctx.sb.rpc('set_package', { p_code: v.code, p_name: v.name, p_description: v.description || '', p_includes_passport: v.includes_passport, p_extras: v.extras || [], p_monthly_first: v.monthly_first_pence, p_monthly_extra: v.monthly_extra_pence, p_active: !v.active, p_sort: v.sort || 0 })); await pageOffers(++token); } catch (err) { o.replaceChildren(err.message); } }); } }, v.active ? 'Switch off' : 'Switch on') : null;
+      const del = admin && !v.active && !users.length ? h('button', { class: 'btn ghost small', type: 'button', 'data-delete': v.code, onclick: async () => { if (!window.confirm('Delete voucher ' + v.code.toUpperCase() + '?')) return; try { await q(ctx.sb.rpc('delete_package', { p_code: v.code })); await pageOffers(++token); } catch (err) { o.replaceChildren('Not deleted: ' + err.message); } } }, 'Delete') : null;
+      return [v.active ? copyBtn(linkOf(v), 'Copy link') : null, ' ', flip, ' ', del, ' ', o];
+    };
+    const old = codes.filter((c) => !c.managed), stateOf = (c) => (c.status === 'used' ? ['green', 'Used'] : c.status === 'cancelled' ? ['missing', 'Switched off'] : c.reusable ? ['green', 'Always on'] : new Date(c.expires_at) <= new Date() ? ['red', 'Expired'] : ['amber', 'Waiting']);
+    const oldRow = (c) => {
+      const [kind, label] = stateOf(c), l = clients.filter((x) => x.offer_code === c.code), on2 = c.status === 'active' && kind !== 'red', o = h('span', { class: 'muted', role: 'status' });
+      const off = on2 ? h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await busy(off, async () => { try { await q(ctx.sb.rpc('cancel_offer_code', { p_id: c.id })); await pageOffers(++token); } catch (err) { o.replaceChildren('Not switched off: ' + err.message); } }); } }, 'Switch off') : null;
+      return h('tr', { 'data-code': c.code }, h('td', {}, h('strong', {}, c.code), c.prospect_name || c.prospect_email ? h('div', { class: 'muted small' }, [c.prospect_name, c.prospect_email].filter(Boolean).join(' \u00b7 ')) : null),
+        h('td', {}, c.kind === 'free' ? 'Free' : c.discount_pence ? money(1499 - c.discount_pence) + ' for 12 months' : ''), h('td', {}, badge(kind, label)), h('td', { class: 'num' }, String(l.length)), h('td', { class: 'num' }, String(l.filter(paid).length)),
+        h('td', {}, on2 ? copyBtn(TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(c.code), 'Copy link') : null, ' ', off, ' ', o));
+    };
+    chrome('offers', h('h1', {}, 'Prices & vouchers'), priceCard, voucherCard,
+      h('section', { class: 'card', id: 'voucher-list' }, h('h2', {}, 'Your vouchers'),
+        vouchers.length ? h('div', { class: 'tablewrap' }, h('table', { id: 'voucher-table' }, h('thead', {}, h('tr', {}, ['Code', 'Unlocks', 'Price a month', 'Signed up', 'Paying', 'Status', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, vouchers.map((v) => { const u = clients.filter((c) => c.package_code === v.code); return h('tr', { 'data-voucher': v.code }, h('td', {}, h('strong', {}, v.code.toUpperCase())), h('td', {}, unlocks(v)), h('td', {}, money(v.monthly_first_pence), h('div', { class: 'muted small' }, 'Extra sites ' + money(v.monthly_extra_pence))), h('td', { class: 'num' }, String(u.length)), h('td', { class: 'num' }, String(u.filter(paid).length)), h('td', {}, badge(v.active ? 'green' : 'missing', v.active ? 'On' : 'Switched off')), h('td', {}, act(v))); }))))
+          : h('p', { class: 'muted' }, 'No vouchers yet.'),
+        old.length ? h('details', { class: 'morebox', id: 'old-codes', open: !!foldOpen.old, ontoggle: (e) => { foldOpen.old = e.target.open; } }, h('summary', {}, 'Older codes (' + old.length + ')'), h('p', { class: 'hint' }, 'Made before vouchers, including the code on printed flyers. They keep working until you switch them off.'),
+          h('div', { class: 'tablewrap' }, h('table', { id: 'offer-table' }, h('thead', {}, h('tr', {}, ['Code', 'First site', 'Status', 'Signed up', 'Paying', ''].map((x) => h('th', {}, x)))), h('tbody', {}, old.map(oldRow))))) : null));
+    if (flash && flash.priced) note(document.getElementById('prices-out'), 'ok', 'Saved. The website shows ' + money(mo[0]) + ' within a minute.');
+    if (flash && flash.made) { note(document.getElementById('v-out'), 'ok', 'Voucher ' + flash.voucher.toUpperCase() + ' is ready. Email it below, or copy its link from the list.'); document.getElementById('voucher-email').scrollIntoView({ block: 'center' }); }
+    else if (voucherFor) document.getElementById('voucher-card').scrollIntoView({ block: 'start' });
+  }
 
   // ---------- Tremcore Managed: the VIP clients (Level 2 / 3), managed offer codes ----------
   let managedTab = 'overview', floorCo = '', floorProp = '', floorFrame = null;
@@ -884,9 +913,7 @@
     // The buttons for one person. Built fresh for each view (table and phone card) so each has its own message area.
     const actionsFor = (r) => {
       const rowOut = h('span', { class: 'muted', role: 'status' });
-      const offer = r.status === 'signed_up' || r.status === 'removed' ? null : h('button', { class: 'btn ghost small', onclick: async () => {
-        await busy(offer, async () => { try { const j = await post('/api/send-offer', { email: r.email, name: r.name, days: 30 }); rowOut.replaceChildren(j.sent ? 'Offer emailed. Code ' + j.code : (j.note || '') + ' Link: ' + j.link); } catch (err) { rowOut.replaceChildren(err.message); } });
-      } }, 'Send offer code');
+      const offer = r.status === 'signed_up' || r.status === 'removed' ? null : h('button', { class: 'btn ghost small', onclick: () => { voucherFor = { name: r.name, email: r.email }; location.hash = '#/offers'; } }, 'Send voucher');
       const remove = r.status === 'removed' || r.status === 'signed_up' ? null : h('button', { class: 'btn ghost small', onclick: async () => {
         await busy(remove, async () => { try { await q(ctx.sb.from('interest_list').update({ status: 'removed' }).eq('id', r.id).select()); queueCounts(true); await pageInterest(++token); } catch (err) { rowOut.replaceChildren(err.message); } });
       } }, 'Remove');
@@ -894,7 +921,7 @@
     };
     chrome('interest', h('h1', {}, 'Interest list'),
       h('div', { class: 'tiles' }, tile('Registered interest', String(total)), tile('Waiting for the link', String(waiting)), tile('Link sent', String(n('invited'))), tile('Signed up', String(signed)), tile('Registered to signed up', conv)),
-      h('p', { class: 'hint' }, 'People who registered on the website. When the passport opens, send them the plain sign-up link below. They move to "Signed up" by themselves once they pay. To give someone an introductory offer instead, use "Send offer code" next to their name.'),
+      h('p', { class: 'hint' }, 'People who registered on the website. When the passport opens, send them the plain sign-up link below. They move to "Signed up" by themselves once they pay. To give someone a special price instead, press "Send voucher" next to their name.'),
       h('div', { class: 'actions' }, sendAll, ' ', csvBtn), out,
       flash ? h('div', { class: 'msg ' + flash.kind, role: 'status' }, flash.text) : null,
       h('div', { class: 'only-wide' }, h('div', { class: 'tablewrap' }, h('table', { id: 'interest-table' },
@@ -1168,109 +1195,6 @@
   }
 
 
-  // ---------- Prices (administrators only) ----------
-  async function pagePrices(my, flash) {
-    chrome('prices', h('h1', {}, 'Prices'), loading());
-    const pr = (await q(ctx.sb.rpc('public_prices'))) || {};
-    if (my !== token) return;
-    const mo = pr.monthly || [1499, 799], yr = pr.annual || [15290, 8150], extras = Array.isArray(pr.extras) ? pr.extras : [];
-    const pounds = (p) => (p / 100).toFixed(2), toP = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) ? n : null; };
-    const out = h('div', { id: 'prices-out' });
-    const f = { mf: text(pounds(mo[0]), { id: 'pr-mf', inputmode: 'decimal', autocomplete: 'off' }), me: text(pounds(mo[1]), { id: 'pr-me', inputmode: 'decimal', autocomplete: 'off' }),
-      af: text(pounds(yr[0]), { id: 'pr-af', inputmode: 'decimal', autocomplete: 'off' }), ae: text(pounds(yr[1]), { id: 'pr-ae', inputmode: 'decimal', autocomplete: 'off' }) };
-    const ex = extras.map((e) => ({ e, input: text(pounds(e.price_pence), { id: 'pr-x-' + e.code, inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Price of ' + e.name }) }));
-    const save = h('button', { class: 'btn', type: 'button', id: 'prices-save', onclick: async () => {
-      const v = { mf: toP(f.mf.value), me: toP(f.me.value), af: toP(f.af.value), ae: toP(f.ae.value) };
-      if ([v.mf, v.me].some((n) => n == null || n < 100 || n > 100000) || [v.af, v.ae].some((n) => n == null || n < 100 || n > 1000000)) return note(out, 'err', 'Please enter every Level 1 price as pounds, for example 14.99.');
-      const xs = ex.map((x) => ({ code: x.e.code, was: x.e.price_pence, now: toP(x.input.value) }));
-      if (xs.some((x) => x.now == null || x.now < 0 || x.now > 100000)) return note(out, 'err', 'Please enter every add-on price as pounds, for example 3.99.');
-      if (!window.confirm('Change the standard prices? New sign-ups and new add-ons pay these from now on. Existing subscribers keep what they pay unless you change their own price.')) return;
-      await busy(save, async () => {
-        try {
-          await q(ctx.sb.rpc('set_prices', { p_monthly_first: v.mf, p_monthly_extra: v.me, p_annual_first: v.af, p_annual_extra: v.ae }));
-          for (const x of xs) if (x.now !== x.was) await q(ctx.sb.rpc('set_extra_price', { p_code: x.code, p_pence: x.now }));
-          await pagePrices(++token, { saved: true });
-        } catch (err) { note(out, 'err', 'Not saved: ' + err.message); }
-      });
-    } }, 'Save prices');
-    chrome('prices', h('h1', {}, 'Prices'),
-      h('section', { class: 'card' }, h('h2', {}, 'Level 1: Self-Managed'),
-        h('p', { class: 'hint' }, 'The standard price for new sign-ups. The payment page, sign-up emails and the prices shown on the website and in the app all use these. Clients who already subscribe keep what they pay now unless you change their own price.'),
-        h('div', { class: 'grid2' }, field('pr-mf', 'Monthly: first site, \u00a3', f.mf), field('pr-me', 'Monthly: each extra site, \u00a3', f.me)),
-        h('div', { class: 'grid2' }, field('pr-af', 'Yearly: first site, \u00a3', f.af), field('pr-ae', 'Yearly: each extra site, \u00a3', f.ae))),
-      h('section', { class: 'card' }, h('h2', {}, 'Add-ons (a month)'),
-        h('div', { class: 'grid2' }, ...ex.map((x) => field('pr-x-' + x.e.code, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : ' (per business)') + ', \u00a3', x.input)))),
-      h('div', { class: 'actions' }, save), out);
-    if (flash && flash.saved) { const o = document.getElementById('prices-out'); if (o) note(o, 'ok', 'Saved. New prices are live for sign-ups and payment pages within a minute.'); }
-  }
-
-  // ---------- Packages (administrators only): named bundles with their own price ----------
-  async function pagePackages(my, flash, editing) {
-    chrome('packages', h('h1', {}, 'Packages'), loading());
-    const [rows, extras] = await Promise.all([q(ctx.sb.from('packages').select('*').order('sort').order('name')), q(ctx.sb.from('extras').select('code,name,charged_per,price_pence').eq('active', true).order('code'))]);
-    if (my !== token) return;
-    const pounds = (p) => (p / 100).toFixed(2), toP = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) ? n : null; };
-    const yearly = (p) => Math.round(p * 12 * 0.85 / 10) * 10;
-    const cur = (editing && rows.find((r) => r.code === editing)) || null;
-    const out = h('div', { id: 'pk-out' });
-    const f = {
-      name: text(cur ? cur.name : '', { id: 'pk-name', maxlength: '80', placeholder: 'For example Self-Managed + Clock In / Out' }),
-      code: text(cur ? cur.code : '', { id: 'pk-code', maxlength: '40', placeholder: 'Made from the name if left blank', disabled: cur ? true : null }),
-      desc: h('textarea', { id: 'pk-desc', rows: '2', maxlength: '400' }, cur ? cur.description : ''),
-      passport: h('input', { id: 'pk-passport', type: 'checkbox', checked: cur ? (cur.includes_passport || null) : true }),
-      first: text(cur ? pounds(cur.monthly_first_pence) : '', { id: 'pk-first', inputmode: 'decimal', autocomplete: 'off' }),
-      extra: text(cur ? pounds(cur.monthly_extra_pence) : '0.00', { id: 'pk-extra', inputmode: 'decimal', autocomplete: 'off' }),
-      active: h('input', { id: 'pk-active', type: 'checkbox', checked: cur ? (cur.active || null) : true }),
-      sort: text(cur ? String(cur.sort) : '0', { id: 'pk-sort', inputmode: 'numeric' })
-    };
-    const xBoxes = extras.map((e) => ({ e, box: h('input', { type: 'checkbox', id: 'pk-x-' + e.code, checked: cur && (cur.extras || []).includes(e.code) ? true : null }) }));
-    const yearlyNote = h('p', { class: 'hint', id: 'pk-yearly' });
-    const showYearly = () => { const a = toP(f.first.value), b = toP(f.extra.value); yearlyNote.textContent = a != null ? 'Yearly (15% off): ' + money(yearly(a)) + ' first site' + (b ? ', ' + money(yearly(b)) + ' each extra site' : '') + '.' : ''; };
-    f.first.addEventListener('input', showYearly); f.extra.addEventListener('input', showYearly); showYearly();
-    const slug = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-    const save = h('button', { class: 'btn', type: 'button', id: 'pk-save', onclick: async () => {
-      const code = cur ? cur.code : (f.code.value.trim() ? slug(f.code.value) : slug(f.name.value));
-      const first = toP(f.first.value), extra = toP(f.extra.value), xs = xBoxes.filter((x) => x.box.checked).map((x) => x.e.code);
-      if (!f.name.value.trim()) return note(out, 'err', 'Give the package a name.');
-      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(code)) return note(out, 'err', 'The code must be 2 to 40 letters, numbers or dashes.');
-      if (first == null || first < 100 || first > 100000) return note(out, 'err', 'Enter the monthly price for the first site as pounds, for example 17.00.');
-      if (extra == null || extra < 0 || extra > 100000) return note(out, 'err', 'Enter the monthly price for each extra site as pounds (0 if extra sites are not charged).');
-      if (!f.passport.checked && !xs.length) return note(out, 'err', 'A package must include the Compliance Passport or at least one add-on.');
-      await busy(save, async () => {
-        try { await q(ctx.sb.rpc('set_package', { p_code: code, p_name: titleCase(f.name.value.trim()), p_description: f.desc.value.trim(), p_includes_passport: f.passport.checked, p_extras: xs, p_monthly_first: first, p_monthly_extra: extra, p_active: f.active.checked, p_sort: parseInt(f.sort.value, 10) || 0 })); await pagePackages(++token, { saved: code }); }
-        catch (err) { note(out, 'err', 'Not saved: ' + (/unknown_extra/.test(err.message) ? 'one of the add-ons is not available.' : err.message)); }
-      });
-    } }, cur ? 'Save changes' : 'Add package');
-    const cancel = cur ? h('button', { class: 'btn ghost', type: 'button', id: 'pk-cancel', onclick: () => pagePackages(++token) }, 'Cancel') : null;
-    const includes = (r) => (r.includes_passport ? ['Compliance Passport'] : []).concat((r.extras || []).map((c) => (extras.find((e) => e.code === c) || { name: c }).name)).join(' + ') || '–';
-    const row = (r) => h('tr', { 'data-package': r.code },
-      h('td', {}, h('strong', {}, r.name), h('br'), h('span', { class: 'muted small' }, r.code + (r.description ? ' · ' + r.description : ''))),
-      h('td', {}, includes(r)),
-      h('td', {}, money(r.monthly_first_pence) + (r.monthly_extra_pence ? ' + ' + money(r.monthly_extra_pence) + ' per extra site' : '') + ' a month'),
-      h('td', {}, money(yearly(r.monthly_first_pence)) + (r.monthly_extra_pence ? ' + ' + money(yearly(r.monthly_extra_pence)) + ' per extra site' : '') + ' a year'),
-      h('td', {}, badge(r.active ? 'sub-active' : 'sub-cancelled', r.active ? 'On offer' : 'Switched off'),
-        r.active ? h('button', { class: 'btn small ghost', type: 'button', 'data-copy-link': r.code, title: 'The sign-up link to email to a customer: this package is only offered through it', onclick: async (ev) => { const l = TCN().origin() + '/app/?signup=1&package=' + encodeURIComponent(r.code); try { await navigator.clipboard.writeText(l); ev.target.textContent = 'Link copied'; } catch (e) { window.prompt('Copy this sign-up link', l); } } }, 'Copy sign-up link') : null),
-      h('td', {}, h('button', { class: 'btn small ghost', type: 'button', 'data-edit': r.code, onclick: () => pagePackages(++token, null, r.code) }, 'Edit'), ' ',
-        h('button', { class: 'btn small ghost', type: 'button', 'data-delete': r.code, onclick: async () => {
-          if (!window.confirm('Delete the package "' + r.name + '"? A package a client is already on cannot be deleted (switch it off instead).')) return;
-          try { await q(ctx.sb.rpc('delete_package', { p_code: r.code })); await pagePackages(++token, { deleted: r.name }); }
-          catch (err) { note(out, 'err', /in_use|23503/.test(err.message + ' ' + (err.code || '')) ? 'That package cannot be deleted because a client is on it. Switch it off instead.' : 'Not deleted: ' + err.message); }
-        } }, 'Delete')));
-    chrome('packages', h('h1', {}, 'Packages'),
-      h('section', { class: 'card' }, h('h2', {}, 'Packages on offer'),
-        h('p', { class: 'hint' }, 'A package is a bundle with its own price: the Compliance Passport and/or add-ons. Packages are not listed on the website: a customer gets one through the sign-up link you copy here and email to them. The add-ons in a package open at no extra charge when it is paid. Prices are a month for the first site and for each extra site; yearly is 15% off.'),
-        rows.length ? h('div', { class: 'tablewrap' }, h('table', { id: 'pk-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Package'), h('th', {}, 'Includes'), h('th', {}, 'Monthly'), h('th', {}, 'Yearly'), h('th', {}, 'Status'), h('th', {}, ''))), h('tbody', {}, ...rows.map(row)))) : h('p', { class: 'muted', id: 'pk-none' }, 'No packages yet.')),
-      h('section', { class: 'card', id: 'pk-form' }, h('h2', {}, cur ? 'Edit package: ' + cur.name : 'Add a package'),
-        field('pk-name', 'Name', f.name), field('pk-code', 'Code (used in records and links)', f.code, cur ? 'The code cannot change once made.' : null), field('pk-desc', 'Short description (shown at sign-up)', f.desc),
-        h('div', { class: 'f' }, h('label', { class: 'check' }, f.passport, h('span', {}, 'Includes the Compliance Passport (compliance records, tasks, emergency information)'))),
-        h('div', { class: 'f' }, h('label', {}, 'Add-ons included'), ...xBoxes.map((x) => h('label', { class: 'check' }, x.box, h('span', {}, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : ''))))),
-        h('div', { class: 'grid2' }, field('pk-first', 'Monthly: first site, £', f.first), field('pk-extra', 'Monthly: each extra site, £', f.extra)), yearlyNote,
-        h('div', { class: 'grid2' }, h('div', { class: 'f' }, h('label', { class: 'check' }, f.active, h('span', {}, 'On offer to new sign-ups'))), field('pk-sort', 'Order (lower first)', f.sort)),
-        h('div', { class: 'actions' }, save, cancel), out));
-    if (flash && flash.saved) note(document.getElementById('pk-out'), 'ok', 'Saved. The package is live for new sign-ups within a minute.');
-    if (flash && flash.deleted) note(document.getElementById('pk-out'), 'ok', 'Deleted "' + flash.deleted + '".');
-  }
-
   // ---------- Settings (administrators only) ----------
   async function pageSettings(my) {
     chrome('settings', h('h1', {}, 'Settings'), loading());
@@ -1373,14 +1297,12 @@
       else if (a === 'subscriptions') await pageSubscriptions(my);
       else if (a === 'managed') await pageManaged(my);
       else if (a === 'interest') await pageInterest(my);
-      else if (a === 'offers') await pageOffers(my);
+      else if (a === 'offers' || a === 'prices' || a === 'packages') await pageOffers(my);
       else if (a === 'revenue') await pageRevenue(my);
       else if (a === 'search') await pageSearch(my, decodeURIComponent(location.hash.replace(/^#\/?search\/?/, '')));
       else if (a === 'renewals') await pageRenewals(my);
       else if (a === 'activity') await pageActivity(my);
       else if (a === 'enquiries') await pageEnquiries(my);
-      else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pagePrices(my);
-      else if (a === 'packages' && ctx.req.role_name === 'tremcore_admin') await pagePackages(my);
       else if (a === 'settings' && ctx.req.role_name === 'tremcore_admin') await pageSettings(my);
       else await pageDashboard(my);
     } catch (e) { if (my === token) chrome(a === 'clients' || a === 'sites' ? 'clients' : (navFor().some((n) => n[0] === a) ? a : 'dashboard'), errorBox(e)); }
