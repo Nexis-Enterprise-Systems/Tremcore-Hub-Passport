@@ -123,3 +123,4 @@ nav.main a[aria-current=page]{border-image:var(--metal-line) 1}
 
 /* the 3D score ring: no frame, it fades into the page */
 .hm .prem.dnut{border:0;background:none;box-shadow:none;border-radius:0}
+.f-legal{display:flex;justify-content:center;gap:6px 26px;margin-top:4px}.f-legal a{color:inherit;padding:10px 4px;text-decoration:none}.f-legal a:hover,.f-legal a:focus-visible{color:var(--gold2)}

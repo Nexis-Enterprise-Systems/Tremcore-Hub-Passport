@@ -73,6 +73,7 @@ def page(path, title, desc, body, current, noindex=False, extra_css=''):
   <nav class="f-nav" aria-label="Footer">{foot}<a href="/app/?login=1">Login</a></nav>
   <a class="f-mail" href="mailto:{EMAIL}">{EMAIL}</a>
   <p class="legal">&copy; <span id="yr">{YEAR}</span> Tremcore Ltd &middot; Company number {CO}</p>
+  <p class="legal f-legal"><a href="/privacy/">Privacy notice</a><a href="/terms/">Terms</a></p>
 </div></footer>
 <script src="/site.js"></script>
 </body>
