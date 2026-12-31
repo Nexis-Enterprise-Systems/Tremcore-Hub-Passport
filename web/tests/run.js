@@ -2155,7 +2155,7 @@ const USERS = {
       const r1 = await fetch(base + '/media/red-lion-film.mp4', { headers: { Range: 'bytes=0-99' } });
       check('showcase video is served in ranges so it can play and skip', r1.status === 206 && (await r1.arrayBuffer()).byteLength === 100);
       check('the removed Media page sends people to the home page', (await fetch(base + '/media/', { redirect: 'manual' })).headers.get('location') === '/' && (await fetch(base + '/media/red-lion/', { redirect: 'manual' })).status === 302);
-      check('showcase poster image is served', (await fetch(base + '/media/img/film-poster.jpg')).status === 200);
+      check('showcase poster image is served', (await fetch(base + '/media/img/red-lion-poster.webp')).status === 200);
     }
     // contact form, using a faked server reply
     await pg.goto(base + '/contact/');
