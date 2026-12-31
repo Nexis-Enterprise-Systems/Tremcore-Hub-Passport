@@ -8,7 +8,7 @@
 
   const LEVELS = { 1: 'Self-Managed', 2: 'Managed Service', 3: 'Property & Compliance Managed' };
   const BILLING = { monthly: 'Monthly', annual: 'Yearly (15% off)' };
-  const SUBS = { trial: 'Unpaid (awaiting payment)', active: 'Active', past_due: 'Past due', cancelled: 'Cancelled' };
+  const SUBS = { trial: 'Not paid yet', active: 'Active', past_due: 'Payment overdue', cancelled: 'Cancelled' };
   const BASIS = { legal: 'Legal', standard: 'Standard', best_practice: 'Best practice' };
   const STAGES = { due_soon: 'Due soon', booking_required: 'Booking required', booked: 'Booked', completed: 'Completed' };
   const STATUS = { green: 'In date', amber: 'Due soon', red: 'Overdue', missing: 'Not entered' };
@@ -83,11 +83,60 @@
   function select(options, current) {
     return h('select', {}, Object.entries(options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(current) }, label)));
   }
+  const subBadge = (c) => (c.subscription === 'active' && c.free_access ? badge('new', 'Free account') : badge('sub-' + c.subscription, SUBS[c.subscription]));
   const badge = (kind, label) => h('span', { class: 'badge ' + kind }, label);
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'subscriptions', 'managed', 'renewals']], ['Growth', ['interest', 'offers', 'revenue', 'enquiries']], ['System', ['activity', 'packages', 'prices', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'revenue']], ['System', ['activity', 'settings']]];
+  // Pages that share one menu entry: the entry opens the first one, and the others are tabs along the top. The addresses have not changed.
+  const TABS = { clients: [['clients', 'Clients'], ['subscriptions', 'Subscriptions']], offers: [['offers', 'Offers'], ['prices', 'Prices'], ['packages', 'Packages']] };
+  const MENU_NAME = { offers: 'Prices & offers' };
+  const menuOf = (page) => Object.keys(TABS).find((k) => TABS[k].some((t) => t[0] === page)) || page;
+  function tabRow(active) {
+    const here = location.hash.replace(/^#\/?/, '').split('/');
+    if (here[1] && UUID.test(here[1])) return null;   // one client or one site: no tabs
+    const allowed = navFor().map((n) => n[0]), tabs = (TABS[menuOf(active)] || []).filter((t) => allowed.includes(t[0]));
+    return tabs.length > 1 ? h('nav', { class: 'hubtabs', 'aria-label': 'Pages in this section' }, tabs.map(([k, l]) => h('a', { href: '#/' + k, class: active === k ? 'on' : null, 'aria-current': active === k ? 'page' : null }, l))) : null;
+  }
+
+  // ---------- what needs doing (the Dashboard list and the numbers in the menu use the same figures) ----------
+  const isPaying = (c) => c.subscription === 'active' && !c.free_access, isLate = (c) => c.subscription === 'past_due', isUnpaid = (c) => c.subscription === 'trial', isLive = (c) => c.subscription !== 'cancelled';
+  async function loadWork() {
+    const [companies, props, enqs, interest, hot, tasks, open] = await Promise.all([
+      q(ctx.sb.from('companies').select('*')), q(ctx.sb.from('properties').select('id,company_id,name')), q(ctx.sb.from('enquiries').select('*')),
+      q(ctx.sb.from('interest_list').select('*')).catch(() => []),
+      q(ctx.sb.from('compliance_status').select('*').in('status', ['red', 'amber'])), q(ctx.sb.from('renewal_tasks').select('*')).catch(() => []),
+      q(ctx.sb.from('app_settings').select('key,value').eq('key', 'self_signup_open')).catch(() => [])]);
+    const coOf = Object.fromEntries(companies.map((c) => [c.id, c])), propOf = Object.fromEntries(props.map((p) => [p.id, p]));
+    const owner = (i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return c && isLive(c) ? c : null; };
+    const started = new Set((tasks || []).filter((t) => t.stage !== 'completed').map((t) => t.item_id));
+    return { companies, props, enquiries: enqs.filter((e) => e.status === 'new'), waiting: (interest || []).filter((r) => r.status === 'registered'), signupOpen: !!(open && open[0] && open[0].value === true),
+      late: companies.filter(isLate), unpaid: companies.filter(isUnpaid),
+      renewals: (hot || []).filter((i) => { const c = owner(i); return c && c.level >= 2 && !started.has(i.id); }),
+      overdue: (hot || []).filter((i) => { const c = owner(i); return i.status === 'red' && c && c.level < 2; }) };
+  }
+  let counts4 = {}, countsAt = 0, countsTimer = null;
+  function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length }; countsAt = Date.now(); paintCounts(); }
+  function paintCounts() {
+    document.querySelectorAll('.navcount').forEach((el) => { const n = counts4[el.getAttribute('data-count')] || 0; el.textContent = n ? String(n) : ''; el.hidden = !n; });
+    const b = document.querySelector('.hubburger'); if (b) b.classList.toggle('has', Object.values(counts4).some(Boolean));
+  }
+  // Read again shortly after a page opens (not more than every 20 seconds), or straight away after something was saved. A failure just leaves the old numbers.
+  function queueCounts(force) {
+    if (!force && Date.now() - countsAt < 20000) return;
+    clearTimeout(countsTimer);
+    countsTimer = setTimeout(async () => { if (!ctx) return; countsAt = Date.now(); try { const w = await loadWork(); if (ctx) setCounts(w); } catch (e) { /* the page itself says so */ } }, force ? 50 : 600);
+  }
+  // On a phone every row of a wide table becomes a card (style.css .stack); each cell needs its column heading for that.
+  function stackTables(root) {
+    root.querySelectorAll('.tablewrap table').forEach((t) => {
+      const heads = [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim());
+      if (heads.length < 4 || t.id === 'report-table') return;
+      t.classList.add('stack');
+      t.querySelectorAll('tbody tr').forEach((tr) => { if (tr.children.length === heads.length) [...tr.children].forEach((td, i) => { if (i && heads[i]) td.setAttribute('data-label', heads[i]); if (['What', 'Where', 'Prospect', 'Includes', 'Contact', ''].includes(heads[i])) td.classList.add('wide'); }); });
+    });
+  }
   function chrome(active, ...content) {
     const r = ctx.req;
     document.body.classList.add('hub'); document.body.classList.remove('clive');
@@ -97,14 +146,14 @@
     } }, h('span'), h('span'), h('span'));
     const side = h('header', { class: 'hubbar hubside' },
       h('div', { class: 'hubtop' },
-        h('a', { href: '#/dashboard', class: 'hubbrand', 'aria-label': 'Tremcore Hub home' }, h('img', { class: 'hublogo', src: '/img/logo-mark.png', alt: 'Tremcore' }), h('span', { class: 'hubtitle' }, 'Management Hub')),
+        h('a', { href: '#/dashboard', class: 'hubbrand', 'aria-label': 'Tremcore Hub home' }, h('img', { class: 'hublogo', src: '/img/logo-3d-mark.webp', alt: 'Tremcore' }), h('img', { class: 'hublogo-full', src: '/img/logo-3d-hub.webp', alt: '' }), h('span', { class: 'hubtitle' }, 'Management Hub')),
         burger),
       h('div', { class: 'hubmenu', id: 'hub-menu' },
         h('form', { class: 'hubsearch', role: 'search', onsubmit: (e) => { e.preventDefault(); const v = e.target.elements.q.value.trim(); if (v) { location.hash = '#/search/' + encodeURIComponent(v); side.classList.remove('open'); } } },
           h('input', { type: 'search', name: 'q', id: 'hub-search', placeholder: 'Search all clients (gas, EICR…)', 'aria-label': 'Search all clients', autocomplete: 'off', value: (location.hash.match(/^#\/search\/(.*)/) || [, ''])[1] ? decodeURIComponent(location.hash.replace(/^#\/search\//, '')) : '' })),
         h('nav', { class: 'hubnav', 'aria-label': 'Hub sections' },
           NAV_GROUPS.map(([label, keys]) => {
-            const links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: active === k ? 'on' : null, 'aria-current': active === k ? 'page' : null }, items[k]));
+            const on = menuOf(active), links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, (k !== 'offers' || items.prices) && MENU_NAME[k] || items[k], ['clients', 'renewals', 'enquiries', 'interest'].includes(k) ? h('span', { class: 'navcount', 'data-count': k, hidden: true, title: 'Needs doing' }) : null));
             return links.length ? h('div', { class: 'hubgroup' }, h('div', { class: 'hubgroup-label' }, label), ...links) : null;
           })),
         h('div', { class: 'hubuser' },
@@ -115,7 +164,8 @@
     const back = !here[0] || here[0] === 'dashboard' ? null : h('button', { type: 'button', class: 'hubback', id: 'hub-back', onclick: () => {
       if (pagesSeen > 1) history.back(); else location.hash = (here[0] === 'clients' || here[0] === 'sites') && here[1] ? '#/clients' : '#/dashboard';
     } }, h('span', { 'aria-hidden': 'true' }, '‹'), ' Back');
-    ctx.root.replaceChildren(side, h('div', { class: 'hubmain' }, back, ...content));
+    ctx.root.replaceChildren(side, h('div', { class: 'hubmain' }, back, tabRow(active), ...content));
+    stackTables(ctx.root); paintCounts(); queueCounts();
   }
 
   function donut(sum, size) {
@@ -135,58 +185,103 @@
     svg.append(s('text', { x: 50, y: total ? 56 : 54, 'text-anchor': 'middle', 'font-size': total ? 20 : 16, fill: '#f4efe2' }, total ? pct + '%' : '–'));
     return svg;
   }
+  // The big ring on the Dashboard and the site page: the website's 3D doughnut, drawn from the real figures.
+  let ringNo = 0;
+  function donut3d(sum) {
+    const total = Number(sum.total) || 0, pct = Number(sum.pct_in_date) || 0, id = 'r3' + (++ringNo), R = 74, r = 45;
+    const svg = s('svg', { viewBox: '0 0 200 200', class: 'ring3d', role: 'img', 'aria-label': total ? pct + '% in date, out of ' + total + ' items' : 'No compliance items yet' });
+    const defs = s('defs', {}); svg.append(defs);
+    const lin = (n, x2, y2, stops) => { const g = s('linearGradient', { id: id + n, x1: 0, y1: 0, x2, y2 }); stops.forEach(([o, c, a]) => g.append(s('stop', { offset: o, 'stop-color': c, 'stop-opacity': a == null ? 1 : a }))); defs.append(g); return 'url(#' + id + n + ')'; };
+    const gold = lin('g', 1, 1, [[0, '#fbeab5'], [.35, '#d9b65e'], [.6, '#8a6518'], [1, '#e8c878']]), num = lin('n', 0, 1, [[0, '#fffdf6'], [.55, '#efe6cc'], [1, '#c9b37a']]);
+    const at = (rad, a) => { const t = (a - 90) * Math.PI / 180; return (100 + rad * Math.cos(t)).toFixed(2) + ' ' + (100 + rad * Math.sin(t)).toFixed(2); };
+    const slice = (a, b, o, i) => { const big = b - a > 180 ? 1 : 0; return 'M' + at(o, a) + 'A' + o + ' ' + o + ' 0 ' + big + ' 1 ' + at(o, b) + 'L' + at(i, b) + 'A' + i + ' ' + i + ' 0 ' + big + ' 0 ' + at(i, a) + 'Z'; };
+    const COL = { green: ['#0a7a36', '#27c768', '#07451f'], amber: ['#c46a0c', '#ffb14a', '#6e3a04'], red: ['#b41410', '#ff5a4c', '#5c0806'], missing: ['#59554b', '#a19b8b', '#2c2a24'] };
+    const parts = []; let from = 0;
+    const present = Object.keys(COL).filter((k) => Number(sum[k]) > 0), gap = present.length > 1 ? 3 : 0;
+    for (const k of present) { const sweep = 360 * Number(sum[k]) / total; parts.push([k, from + gap / 2, Math.min(from + sweep - gap / 2, from + 359.9)]); from += sweep; }
+    if (!parts.length) parts.push(['missing', 0, 359.9]);
+    for (const k of Object.keys(COL)) { const g = s('radialGradient', { id: id + k, gradientUnits: 'userSpaceOnUse', cx: 100, cy: 100, r: R }); [[r / R, COL[k][2]], [.70, COL[k][0]], [.83, COL[k][1]], [.92, COL[k][0]], [1, COL[k][2]]].forEach(([o, c]) => g.append(s('stop', { offset: o, 'stop-color': c }))); defs.append(g); }
+    svg.append(s('ellipse', { cx: 104, cy: 186, rx: 62, ry: 7, fill: '#000', opacity: .55 }));
+    for (let d = 9; d > 0; d--) svg.append(s('circle', { cx: 100 + d * .55, cy: 100 + d * .8, r: (R + r) / 2, fill: 'none', stroke: d === 9 ? '#6d4f14' : d % 2 ? '#1b140a' : '#2b2010', 'stroke-width': R - r + 6 }));
+    svg.append(s('circle', { cx: 100, cy: 100, r: (R + r) / 2, fill: 'none', stroke: '#0a0805', 'stroke-width': R - r + 6 }));
+    for (const [k, a, b] of parts) svg.append(s('path', { d: slice(a, Math.max(b, a + 1.5), R, r), fill: 'url(#' + id + k + ')', 'data-part': k }));
+    svg.append(s('circle', { cx: 100, cy: 100, r: R + 3, fill: 'none', stroke: gold, 'stroke-width': 2.4 }), s('circle', { cx: 100, cy: 100, r: r - 3, fill: 'none', stroke: gold, 'stroke-width': 2 }));
+    const shine = lin('s', 1, 0, [[0, '#fff', 0], [.5, '#fff', .75], [1, '#fff', 0]]);
+    svg.append(s('path', { d: slice(292, 352, R - 4, R - 10), fill: shine }), s('path', { d: slice(18, 62, R - 5, R - 9), fill: shine, opacity: .55 }), s('path', { d: slice(150, 205, r + 7, r + 4), fill: shine, opacity: .35 }));
+    svg.append(s('text', { x: 101.2, y: 112.4, 'text-anchor': 'middle', class: 'ring3d-n', fill: '#5e4412' }, total ? pct + '%' : '\u2013'), s('text', { x: 100, y: 111, 'text-anchor': 'middle', class: 'ring3d-n', fill: num }, total ? pct + '%' : '\u2013'));
+    return svg;
+  }
   const tile = (label, value, href) => h(href ? 'a' : 'div', { class: 'tile', href: href || null }, h('span', { class: 'tv' }, value), h('span', { class: 'tl' }, label));
   const counts = (sm) => h('span', { class: 'counts' },
     ['green', 'amber', 'red', 'missing'].map((k) => (Number(sm[k]) ? badge(k, sm[k] + ' ' + STATUS[k].toLowerCase()) : null)));
 
   // ---------- Dashboard ----------
+  const some = (names) => names.slice(0, 2).join(', ') + (names.length > 2 ? ' and ' + (names.length - 2) + ' more' : '');
+  function todoList(w) {
+    const row = (n, kind, title, detail, go) => n ? h('li', {}, h(typeof go === 'string' ? 'a' : 'button', { class: 'todo ' + kind, href: typeof go === 'string' ? go : null, type: typeof go === 'string' ? null : 'button', onclick: typeof go === 'string' ? null : go },
+      h('span', { class: 'todo-n' }, String(n)), h('span', { class: 'grow' }, h('strong', {}, title), h('span', { class: 'muted block' }, detail)), h('span', { class: 'todo-go', 'aria-hidden': 'true' }, '\u203a'))) : null;
+    const s1 = (n, one, many) => (n === 1 ? one : many), to = (list, page) => (list.length === 1 ? '#/clients/' + list[0].id : '#/clients/' + page);
+    const nameOf = Object.fromEntries(w.companies.map((c) => [c.id, c.name])), propOf = Object.fromEntries(w.props.map((p) => [p.id, p])), names = (l) => [...new Set(l.map((i) => nameOf[propOf[i.property_id].company_id]))];
+    const rows = [
+      row(w.late.length, 'red', s1(w.late.length, 'Payment overdue', 'Payments overdue'), some(w.late.map((c) => c.name)), to(w.late, 'overdue')),
+      row(w.enquiries.length, 'gold', s1(w.enquiries.length, 'New enquiry to answer', 'New enquiries to answer'), some(w.enquiries.map((e) => e.company || e.name)), '#/enquiries'),
+      row(w.renewals.length, 'amber', s1(w.renewals.length, 'Renewal to start for a managed client', 'Renewals to start for managed clients'), some(names(w.renewals)), '#/renewals'),
+      row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Client who has not paid yet', 'Clients who have not paid yet'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
+      row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest'),
+      row(w.overdue.length, 'red', s1(w.overdue.length, 'Overdue item at a Self-Managed client', 'Overdue items at Self-Managed clients'), some(names(w.overdue)) + '. They arrange these themselves, but it is a good reason to call.', () => { const el = document.getElementById('needy'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); })
+    ].filter(Boolean);
+    return h('section', { class: 'card', id: 'todo' }, h('h2', {}, 'To do today'), rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
+  }
+
   async function pageDashboard(my) {
     chrome('dashboard', h('h1', {}, 'Dashboard'), loading());
-    const [companies, props, sums, enqs] = await Promise.all([
-      q(ctx.sb.from('companies').select('id,name,level,subscription,monthly_value_pence,source')),
-      q(ctx.sb.from('properties').select('id,company_id,name')),
-      q(ctx.sb.from('property_summary').select('*')),
-      q(ctx.sb.from('enquiries').select('id,status'))]);
+    const [work, sums] = await Promise.all([loadWork(), q(ctx.sb.from('property_summary').select('*'))]);
     if (my !== token) return;
-    const live = companies.filter((c) => c.subscription !== 'cancelled');
-    const mrr = companies.filter((c) => c.subscription === 'active').reduce((t, c) => t + (c.monthly_value_pence || 0), 0);
+    const companies = work.companies, live = companies.filter(isLive), liveIds = new Set(live.map((c) => c.id));
+    const mrr = companies.filter(isPaying).reduce((t, c) => t + (c.monthly_value_pence || 0), 0), free = companies.filter((c) => c.subscription === 'active' && c.free_access).length;
+    const mine = sums.filter((r) => liveIds.has(r.company_id));   // cancelled clients are left out of everything here
     const tot = { green: 0, amber: 0, red: 0, missing: 0, total: 0 };
-    for (const r of sums) for (const k of Object.keys(tot)) tot[k] += Number(r[k]) || 0;
+    for (const r of mine) for (const k of Object.keys(tot)) tot[k] += Number(r[k]) || 0;
     tot.pct_in_date = tot.total ? Math.round(100 * (tot.green + tot.amber) / tot.total) : null;
     const byLevel = (l) => live.filter((c) => c.level === l).length;
     const nameOf = Object.fromEntries(companies.map((c) => [c.id, c.name]));
-    const needy = sums.filter((r) => Number(r.total) > 0 && (Number(r.red) + Number(r.amber) + Number(r.missing)) > 0)
-      .sort((a, b) => (Number(a.pct_in_date) - Number(b.pct_in_date)) || String(a.name).localeCompare(b.name)).slice(0, 12);
+    const needy = mine.filter((r) => Number(r.total) > 0 && (Number(r.red) + Number(r.amber) + Number(r.missing)) > 0)
+      .sort((a, b) => (Number(b.red) - Number(a.red)) || (Number(a.pct_in_date) - Number(b.pct_in_date)) || String(a.name).localeCompare(b.name)).slice(0, 12);
+    setCounts(work);
     chrome('dashboard',
       h('h1', {}, 'Dashboard'),
+      todoList(work),
       h('div', { class: 'tiles' },
-        tile('Active clients', String(live.length), '#/clients'),
-        tile('Sites', String(props.length), '#/clients'),
-        tile('Monthly recurring revenue', money(mrr), '#/subscriptions'),
-        tile('New enquiries', String(enqs.filter((e) => e.status === 'new').length), '#/enquiries'),
-        tile('Self sign-ups to follow up', String(companies.filter((c) => c.source === 'self_signup' && c.subscription === 'trial').length), '#/clients')),
+        tile('Paying clients', String(companies.filter(isPaying).length), '#/clients/paying'),
+        tile('Payment overdue', String(work.late.length), '#/clients/overdue'),
+        tile('Not paid yet', String(work.unpaid.length), '#/clients/unpaid'),
+        free ? tile('Free accounts', String(free), '#/clients/free') : null,
+        tile('Monthly recurring revenue', money(mrr), '#/revenue'),
+        tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients')),
       h('section', { class: 'card' },
         h('h2', {}, 'Compliance across every site'),
         tot.total
-          ? h('div', { class: 'overall' }, donut(tot, 120),
-              h('div', {}, h('p', {}, tot.pct_in_date + '% of ' + tot.total + ' recorded items are in date.'), counts(tot),
-                h('p', { class: 'hint' }, 'Items with no date entered count against the figure, never for it.')))
+          ? h('div', { class: 'overall' }, donut3d(tot),
+              h('div', { class: 'grow' }, h('p', { class: 'big' }, tot.pct_in_date + '% of ' + tot.total + ' recorded items are in date.'), counts(tot),
+                h('p', { class: 'hint' }, 'Items with no date entered count against the figure, never for it.'),
+                h('p', { class: 'hint' }, 'Clients: ' + byLevel(1) + ' Self-Managed · ' + byLevel(2) + ' Managed Service' + (byLevel(3) ? ' · ' + byLevel(3) + ' Property & Compliance Managed' : '') + '. Cancelled clients are not counted.')))
           : h('p', { class: 'muted' }, 'No compliance items have been added yet. Open a client, then a site, to add some.')),
-      h('section', { class: 'card' },
-        h('h2', {}, 'Packages'),
-        h('p', {}, byLevel(1) + ' Self-Managed · ' + byLevel(2) + ' Managed Service' + (byLevel(3) ? ' · ' + byLevel(3) + ' Property & Compliance Managed' : ''))),
-      h('section', { class: 'card' },
+      h('section', { class: 'card', id: 'needy' },
         h('h2', {}, 'Sites that need attention'),
         needy.length
           ? h('ul', { class: 'list' }, needy.map((r) => h('li', {},
               h('a', { class: 'rowlink', href: '#/sites/' + r.property_id }, donut(r, 44),
-                h('span', { class: 'grow' }, h('strong', {}, r.name), h('span', { class: 'muted block' }, nameOf[r.company_id] || '')), counts(r)))))
+                h('span', { class: 'grow' }, h('strong', {}, r.name), nameOf[r.company_id] && nameOf[r.company_id] !== r.name ? h('span', { class: 'muted block' }, nameOf[r.company_id]) : null), counts(r)))))
           : h('p', { class: 'muted' }, 'Nothing needs attention right now.')));
   }
 
   // ---------- Clients ----------
+  // Who takes the money. While a client pays through Stripe, Apple or Google, that company decides the status and amount and tells the hub, so nobody changes them here by hand.
+  const paidThrough = (c) => (!c.id || c.subscription === 'cancelled' || c.subscription === 'trial' ? null : c.billed_by === 'apple' ? 'Apple' : c.billed_by === 'google' ? 'Google' : c.stripe_subscription_id && c.billed_by !== 'none' ? 'Stripe' : null);
+  const stripeLink = (c) => (/^cus_\w+$/.test(c.stripe_customer_id || '') ? h('a', { href: 'https://dashboard.stripe.com/customers/' + c.stripe_customer_id, target: '_blank', rel: 'noopener' }, 'Open in Stripe') : null);
+  const lockNote = (who) => 'Paid through ' + who + ', so the subscription, billing and monthly value are filled in by ' + who + ' and cannot be changed here. ' + (who === 'Stripe' ? 'To cancel or change a payment, do it in Stripe and the hub follows by itself.' : 'The customer cancels it in their own ' + who + ' account and the hub follows by itself.');
   function clientForm(c, onSave) {
-    const box = h('div');
+    const box = h('div'), who = paidThrough(c);
     const f = {
       name: nameBox(c.name, { required: true, autocomplete: 'off' }),
       level: select({ 1: LEVELS[1], 2: LEVELS[2] }, c.level),
@@ -197,6 +292,7 @@
       address: window.TCFormat.tidyBox(area(c.address)), postcode: window.TCFormat.tidyBox(text(c.postcode, { maxlength: '12', placeholder: 'ME3 8FX' }), 'postcode'), notes: area(c.notes),
       mfa: h('input', { type: 'checkbox', checked: !!c.require_mfa })
     };
+    if (who) [f.subscription, f.billing, f.value].forEach((el) => { el.disabled = true; });
     if (c.level === 3) f.level = select(LEVELS, 3);   // keep an existing Level 3 client editable
     const btn = h('button', { class: 'btn', type: 'submit' }, c.id ? 'Save client' : 'Add client');
     const form = h('form', { novalidate: true, onsubmit: async (e) => {
@@ -210,18 +306,19 @@
       if (!pc.ok) return note(box, 'err', window.TCFormat.POSTCODE_HELP);
       await busy(btn, async () => {
         try {
-          await onSave({ name, level: Number(f.level.value), subscription: f.subscription.value, billing_interval: f.billing.value, monthly_value_pence: pence,
+          await onSave({ name, level: Number(f.level.value), ...(who ? {} : { subscription: f.subscription.value, billing_interval: f.billing.value, monthly_value_pence: pence }),
             contact_name: f.contact_name.value.trim() || null, contact_email: email || null, contact_phone: ph.value || null,
             address: window.TCFormat.cap(f.address.value.trim()) || null, postcode: pc.value || null, notes: f.notes.value.trim() || null, require_mfa: f.mfa.checked }, box);
         } catch (err) { note(box, 'err', 'Could not save: ' + err.message); }
       });
     } },
+      who ? h('div', { class: 'locknote', id: 'c-lock' }, lockNote(who), ' ', stripeLink(c)) : null,
       h('div', { class: 'grid2' },
         field('c-name', 'Client name', f.name),
         field('c-level', 'Package', f.level, 'Level 3 is not being offered yet.'),
         field('c-sub', 'Subscription', f.subscription),
         field('c-billing', 'Billing', f.billing),
-        field('c-value', 'Monthly value (£)', f.value, 'For yearly clients, enter the yearly price divided by 12.'),
+        field('c-value', 'Monthly value (£)', f.value, who ? null : 'For yearly clients, enter the yearly price divided by 12.'),
         field('c-cname', 'Contact name', f.contact_name),
         field('c-cemail', 'Contact email', f.contact_email),
         field('c-cphone', 'Contact phone', f.contact_phone)),
@@ -233,22 +330,26 @@
     return form;
   }
 
-  async function pageClients(my) {
+  const CLIENT_VIEWS = { all: ['All', () => true], paying: ['Paying', isPaying], overdue: ['Payment overdue', isLate], unpaid: ['Not paid yet', isUnpaid], free: ['Free accounts', (c) => c.subscription === 'active' && c.free_access], cancelled: ['Cancelled', (c) => !isLive(c)] };
+  async function pageClients(my, wanted) {
     chrome('clients', h('h1', {}, 'Clients'), loading());
     const [companies, props] = await Promise.all([
       q(ctx.sb.from('companies').select('*').order('name', { ascending: true })),
       q(ctx.sb.from('properties').select('id,company_id'))]);
     if (my !== token) return;
     const siteCount = {}; for (const p of props) siteCount[p.company_id] = (siteCount[p.company_id] || 0) + 1;
-    const body = h('tbody');
+    const body = h('tbody'), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Show' });
+    let view = Object.prototype.hasOwnProperty.call(CLIENT_VIEWS, wanted || '') ? wanted : 'all', lastTerm = '';
     const draw = (term) => {
-      const t = term.trim().toLowerCase();
-      const rows = companies.filter((c) => !t || c.name.toLowerCase().includes(t) || (c.contact_email || '').toLowerCase().includes(t));
+      lastTerm = term; const t = term.trim().toLowerCase();
+      chips.replaceChildren(...Object.entries(CLIENT_VIEWS).map(([k, [l, fn]]) => [k, l, companies.filter(fn).length]).filter(([k, , n]) => n || k === 'all' || k === view).map(([k, l, n]) => h('button', { type: 'button', class: 'chip' + (view === k ? ' on' : ''), 'aria-pressed': String(view === k), 'data-view': k, onclick: () => { view = k; draw(lastTerm); } }, l + ' (' + n + ')')));
+      const rows = companies.filter(CLIENT_VIEWS[view][1]).filter((c) => !t || c.name.toLowerCase().includes(t) || (c.contact_email || '').toLowerCase().includes(t));
       body.replaceChildren(...(rows.length ? rows.map((c) => h('tr', {},
         h('td', {}, h('a', { href: '#/clients/' + c.id }, c.name), c.source === 'self_signup' ? [' ', badge('new', 'Self sign-up')] : null), h('td', {}, LEVELS[c.level]),
-        h('td', {}, badge('sub-' + c.subscription, SUBS[c.subscription])), h('td', { class: 'num' }, String(siteCount[c.id] || 0)),
+        h('td', {}, subBadge(c)), h('td', { class: 'num' }, String(siteCount[c.id] || 0)),
         h('td', { class: 'num' }, money(c.monthly_value_pence))))
         : [h('tr', {}, h('td', { colspan: '5', class: 'muted' }, companies.length ? 'No clients match that search.' : 'No clients yet. Add your first one.'))]));
+      if (body.isConnected) stackTables(ctx.root);
     };
     const search = h('input', { type: 'search', placeholder: 'Search clients', 'aria-label': 'Search clients', oninput: (e) => draw(e.target.value) });
     const addBox = h('section', { class: 'card', hidden: true });
@@ -261,9 +362,24 @@
     } }, 'Add client');
     draw('');
     chrome('clients', h('div', { class: 'titlerow' }, h('h1', {}, 'Clients'), addBtn), addBox,
-      h('div', { class: 'toolbar' }, search),
+      h('div', { class: 'toolbar' }, search), chips,
       h('div', { class: 'tablewrap' }, h('table', {},
         h('thead', {}, h('tr', {}, ['Client', 'Package', 'Subscription', 'Sites', 'Monthly'].map((x, i) => h('th', { class: i > 2 ? 'num' : null }, x)))), body)));
+  }
+
+  // A section that starts closed; it stays the way it was left while the hub is open.
+  const foldOpen = {};
+  const fold = (key, title, about, attrs, ...kids) => h('details', Object.assign({ class: 'card fold', open: !!foldOpen[key], ontoggle: (e) => { foldOpen[key] = e.target.open; } }, attrs), h('summary', {}, h('h2', {}, title), h('span', { class: 'muted small' }, about)), ...kids);
+  // What a client's payments mean, in words.
+  function standing(c) {
+    const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), who = c.contact_name || 'them', how = c.billing_interval === 'annual' ? 'yearly' : 'monthly';
+    const mail = c.contact_email ? ' at ' + c.contact_email : '', self = c.source === 'self_signup' ? 'Signed up online. ' : '';
+    if (c.subscription === 'trial') return ['warn', self + 'They have not paid yet, so they cannot use the app. Contact ' + who + mail + ' to help them finish paying (they chose ' + how + ' billing). The account becomes Active by itself when the payment goes through.'];
+    if (c.subscription === 'past_due') return ['bad', self + 'Their last payment did not go through. Contact ' + who + mail + ' and ask them to check their card. This clears by itself once it is paid.'];
+    if (c.subscription === 'cancelled') return ['off', self + 'This client has cancelled' + (c.access_ends_at ? '. Their access ' + (new Date(c.access_ends_at) > new Date() ? 'ends' : 'ended') + ' on ' + day(c.access_ends_at) : '') + '.'];
+    if (c.access_ends_at && new Date(c.access_ends_at) > new Date()) return ['warn', self + 'They have asked to cancel. Their access ends on ' + day(c.access_ends_at) + '. A call to ' + who + ' might change their mind.'];
+    if (c.free_access) return ['good', self + 'This is a free account: nothing is charged.'];
+    return ['good', self + 'Paying ' + money(c.monthly_value_pence) + ' a month' + (how === 'yearly' ? ', billed yearly' : '') + (paidThrough(c) ? ' through ' + paidThrough(c) : '') + '.'];
   }
 
   // Prices for one client (administrators only): higher or lower than the standard prices. Blank = standard. Level 1 clients with a card subscription also get their Stripe subscription updated from the next invoice.
@@ -295,7 +411,7 @@
         } catch (err) { note(out, 'err', 'Not saved: ' + err.message); }
       });
     } }, 'Save this client’s prices');
-    return h('section', { class: 'card', id: 'client-prices' }, h('h2', {}, 'Prices for this client'),
+    return fold('prices', 'Prices for this client', Object.values(own).concat(Object.values(exOwn)).some((v) => v != null) ? 'Has their own prices' : 'Standard prices', { id: 'client-prices' },
       h('p', { class: 'hint' }, 'Leave a box empty to use the standard price (shown in grey). These are the full prices: Tremcore is not VAT registered, so no VAT is added. A change applies from their next invoice and also updates their Stripe subscription.'),
       h('div', { class: 'grid2' }, field('cp-mf', 'Monthly: first site, £', f.mf), field('cp-me', 'Monthly: each extra site, £', f.me)),
       h('div', { class: 'grid2' }, field('cp-af', 'Yearly: first site, £', f.af), field('cp-ae', 'Yearly: each extra site, £', f.ae)),
@@ -333,23 +449,25 @@
     const planText = c.has_passport === false ? 'Add-ons only (no Compliance Passport)' : (c.level === 2 ? 'Managed Compliance' : c.level === 3 ? 'Property & Compliance Managed' : 'Self-Managed') + (pkg ? ' · package: ' + pkg.name : c.package_code ? ' · package: ' + c.package_code : '');
     chrome('clients',
       h('p', {}, h('a', { href: '#/clients' }, '← All clients')),
-      h('div', { class: 'titlerow' }, h('h1', {}, c.name), badge('sub-' + c.subscription, SUBS[c.subscription])),
+      h('div', { class: 'titlerow' }, h('h1', {}, c.name), subBadge(c)),
       h('p', { class: 'muted', id: 'client-plan' }, 'Plan: ' + planText + (c.level > 1 ? '. Tremcore maintains the compliance records; the client runs tasks, emergency information and any add-ons.' : '')),
-      c.source === 'self_signup' ? h('div', { class: 'msg ok' }, 'This client signed themselves up online. They are on a trial: contact ' + (c.contact_name || 'them') + (c.contact_email ? ' at ' + c.contact_email : '') + ' to agree the plan, then set the subscription to Active. They chose ' + (c.billing_interval === 'annual' ? 'yearly billing (15% off)' : 'monthly billing') + '.') : null,
-      h('section', { class: 'card' }, h('h2', {}, 'Client details'), clientForm(c, async (row, box) => {
-        await q(ctx.sb.from('companies').update(row).eq('id', id)); Object.assign(c, row); note(box, 'ok', 'Saved.');
-      })),
-      pricesCard,
+      h('p', { class: 'contactline' }, c.contact_name ? h('strong', {}, c.contact_name) : null, c.contact_phone ? h('a', { class: 'btn ghost small', href: 'tel:' + c.contact_phone.replace(/[^\d+]/g, '') }, 'Call ' + c.contact_phone) : null, c.contact_email ? h('a', { class: 'btn ghost small', href: 'mailto:' + c.contact_email }, 'Email ' + c.contact_email) : null),
+      h('div', { class: 'standing ' + standing(c)[0], id: 'client-standing' }, standing(c)[1]),
       h('section', { class: 'card' }, h('h2', {}, 'Sites'),
         props.length ? h('ul', { class: 'list' }, props.map((p) => h('li', {}, h('a', { class: 'rowlink', href: '#/sites/' + p.id },
-          donut(sumOf[p.id] || {}, 44), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'muted block' }, p.address || '')), counts(sumOf[p.id] || {})))))
+          donut(sumOf[p.id] || {}, 64), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'muted block' }, p.address || '')), counts(sumOf[p.id] || {})))))
           : h('p', { class: 'muted' }, 'No sites yet. Add the first one below.'),
         addSite, siteBox, saved),
       h('section', { class: 'card' }, h('h2', {}, 'People with a login'),
         users.length ? h('ul', { class: 'list' }, users.map((u) => h('li', { class: 'person' },
           h('strong', {}, u.full_name || 'Unnamed'), h('span', { class: 'muted' }, ROLE[u.role] + (u.role === 'client_site' && c.level === 1 ? ' · ' + u.perm : '')), u.active ? null : badge('missing', 'Switched off'))))
           : h('p', { class: 'muted' }, 'No one has a login for this client yet.'),
-        h('p', { class: 'hint' }, 'Inviting people and resetting their 2FA needs Tremcore’s secret server key, so it comes in the next stage.')));
+        h('p', { class: 'hint' }, 'Inviting people and resetting their 2FA needs Tremcore’s secret server key, so it comes in the next stage.')),
+      fold('details', 'Client details', 'Name, contact, package and notes', { id: 'client-details' }, clientForm(c, async (row, box) => {
+        await q(ctx.sb.from('companies').update(row).eq('id', id)); Object.assign(c, row); note(box, 'ok', 'Saved.'); queueCounts(true);
+        const st = document.getElementById('client-standing'), t1 = document.querySelector('.hubmain .titlerow'); if (st) { st.className = 'standing ' + standing(c)[0]; st.textContent = standing(c)[1]; } if (t1) t1.replaceChildren(h('h1', {}, c.name), subBadge(c));
+      })),
+      pricesCard);
   }
 
   // ---------- Site: compliance items ----------
@@ -443,7 +561,7 @@
       h('p', {}, h('a', { href: '#/clients' }, 'Clients'), ' / ', c ? h('a', { href: '#/clients/' + c.id }, c.name) : '…'),
       h('div', { class: 'titlerow' }, h('h1', {}, p.name), addBtn),
       p.address ? h('p', { class: 'muted' }, p.address) : null,
-      h('section', { class: 'card overall' }, donut(sum, 110),
+      h('section', { class: 'card overall' }, donut3d(sum),
         h('div', {}, sum.total ? h('p', {}, sum.pct_in_date + '% of ' + sum.total + ' recorded items are in date.') : h('p', {}, 'No items recorded yet.'), counts(sum),
           h('p', { class: 'hint' }, 'Green is more than 30 days away, amber is within 30 days, red is overdue. Items with no date are never green.'))),
       addPanel,
@@ -454,25 +572,27 @@
   // ---------- Subscriptions ----------
   async function pageSubscriptions(my) {
     chrome('subscriptions', h('h1', {}, 'Subscriptions'), loading());
-    const companies = await q(ctx.sb.from('companies').select('id,name,level,subscription,monthly_value_pence,billing_interval').order('name', { ascending: true }));
+    const companies = await q(ctx.sb.from('companies').select('*').order('name', { ascending: true }));
     if (my !== token) return;
-    const mrr = companies.filter((c) => c.subscription === 'active').reduce((t, c) => t + (c.monthly_value_pence || 0), 0);
+    const mrr = companies.filter(isPaying).reduce((t, c) => t + (c.monthly_value_pence || 0), 0);
     const n = (fn) => String(companies.filter(fn).length);
     chrome('subscriptions', h('h1', {}, 'Subscriptions'),
       h('div', { class: 'tiles' },
         tile('Monthly recurring revenue (active)', money(mrr)), tile('Self-Managed', n((c) => c.level === 1 && c.subscription !== 'cancelled')),
-        tile('Managed Service', n((c) => c.level === 2 && c.subscription !== 'cancelled')), tile('Past due', n((c) => c.subscription === 'past_due'))),
-      h('p', { class: 'hint' }, 'Subscriptions are recorded by hand for now. Automatic billing comes later. The monthly value is what the client pays per month; for yearly clients, enter the yearly price divided by 12.'),
+        tile('Managed Service', n((c) => c.level === 2 && c.subscription !== 'cancelled')), tile('Payment overdue', n(isLate))),
+      h('p', { class: 'hint' }, 'Clients who pay through Stripe, Apple or Google are kept up to date by them, so their rows are locked. The rest you keep by hand: the monthly value is what they pay per month, and for yearly clients it is the yearly price divided by 12.'),
       h('div', { class: 'tablewrap' }, h('table', {},
         h('thead', {}, h('tr', {}, ['Client', 'Package', 'Subscription', 'Billing', 'Monthly (£)', ''].map((x) => h('th', {}, x)))),
         h('tbody', {}, companies.length ? companies.map((c) => {
+          const who = paidThrough(c);
+          if (who) return h('tr', { 'data-locked': who }, h('td', {}, h('a', { href: '#/clients/' + c.id }, c.name)), h('td', {}, LEVELS[c.level]), h('td', {}, subBadge(c)), h('td', {}, BILLING[c.billing_interval || 'monthly']), h('td', {}, money(c.monthly_value_pence)), h('td', {}, h('span', { class: 'locked' }, 'Paid through ' + who), ' ', stripeLink(c)));
           const st = select(SUBS, c.subscription), bl = select(BILLING, c.billing_interval || 'monthly'), val = text((c.monthly_value_pence / 100).toFixed(2), { inputmode: 'decimal' });
           st.setAttribute('aria-label', 'Subscription for ' + c.name); bl.setAttribute('aria-label', 'Billing for ' + c.name); val.setAttribute('aria-label', 'Monthly value for ' + c.name);
           const out = h('span', { class: 'muted', role: 'status' });
           const save = h('button', { class: 'btn ghost small', onclick: async () => {
             const pence = parsePounds(val.value);
             if (pence === null) return out.replaceChildren('Enter pounds, e.g. 49.50');
-            await busy(save, async () => { try { await q(ctx.sb.from('companies').update({ subscription: st.value, billing_interval: bl.value, monthly_value_pence: pence }).eq('id', c.id)); out.replaceChildren('Saved'); }
+            await busy(save, async () => { try { await q(ctx.sb.from('companies').update({ subscription: st.value, billing_interval: bl.value, monthly_value_pence: pence }).eq('id', c.id)); out.replaceChildren('Saved'); queueCounts(true); }
               catch (err) { out.replaceChildren('Not saved: ' + err.message); } });
           } }, 'Save');
           return h('tr', {}, h('td', {}, h('a', { href: '#/clients/' + c.id }, c.name)), h('td', {}, LEVELS[c.level]), h('td', {}, st), h('td', {}, bl), h('td', {}, val), h('td', {}, save, ' ', out));
@@ -552,9 +672,9 @@
         const flyer = codes.find((c) => c.code === 'TREM2428');
         return h('section', { class: 'card', id: 'code-tally' }, h('h2', {}, 'Discount code tally'),
           h('p', { class: 'hint' }, 'Everyone who has signed up using a discount code. Paying means their subscription is active.'),
-          h('div', { class: 'tiles' }, tile('Signed up with any code', String(withCode.length)), flyer ? tile('TREM2428 (\u00a312.99 intro, flyers)', String(by('TREM2428').length)) : null, tile('Paying now', String(paying(withCode))), tile('On free trial', String(trial(withCode)))),
+          h('div', { class: 'tiles' }, tile('Signed up with any code', String(withCode.length)), flyer ? tile('TREM2428 (\u00a312.99 intro, flyers)', String(by('TREM2428').length)) : null, tile('Paying now', String(paying(withCode))), tile('Not paid yet', String(trial(withCode)))),
           h('div', { class: 'tablewrap' }, h('table', { id: 'tally-table' },
-            h('thead', {}, h('tr', {}, ['Code', 'Used for', 'Signed up', 'Paying', 'On trial', 'Cancelled'].map((x) => h('th', {}, x)))),
+            h('thead', {}, h('tr', {}, ['Code', 'Used for', 'Signed up', 'Paying', 'Not paid yet', 'Cancelled'].map((x) => h('th', {}, x)))),
             h('tbody', {}, tally.length ? tally.map(({ c, l }) => h('tr', { 'data-tally': c.code }, h('td', {}, h('strong', {}, c.code)), h('td', {}, c.kind === 'free' ? 'Free access' : c.discount_pence ? 'First site \u00a3' + ((1499 - c.discount_pence) / 100).toFixed(2) : ''), h('td', { class: 'num' }, String(l.length)), h('td', { class: 'num' }, String(paying(l))), h('td', { class: 'num' }, String(trial(l))), h('td', { class: 'num' }, String(gone(l)))))
               : [h('tr', {}, h('td', { colspan: '6', class: 'muted' }, 'No code has been used yet.'))]))));
       })(),
@@ -768,7 +888,7 @@
         await busy(offer, async () => { try { const j = await post('/api/send-offer', { email: r.email, name: r.name, days: 30 }); rowOut.replaceChildren(j.sent ? 'Offer emailed. Code ' + j.code : (j.note || '') + ' Link: ' + j.link); } catch (err) { rowOut.replaceChildren(err.message); } });
       } }, 'Send offer code');
       const remove = r.status === 'removed' || r.status === 'signed_up' ? null : h('button', { class: 'btn ghost small', onclick: async () => {
-        await busy(remove, async () => { try { await q(ctx.sb.from('interest_list').update({ status: 'removed' }).eq('id', r.id).select()); await pageInterest(++token); } catch (err) { rowOut.replaceChildren(err.message); } });
+        await busy(remove, async () => { try { await q(ctx.sb.from('interest_list').update({ status: 'removed' }).eq('id', r.id).select()); queueCounts(true); await pageInterest(++token); } catch (err) { rowOut.replaceChildren(err.message); } });
       } }, 'Remove');
       return { offer, remove, rowOut };
     };
@@ -884,10 +1004,10 @@
       h('div', { class: 'tiles' },
         tile('Monthly recurring revenue', money(mrr)), tile('Yearly run rate', money(mrr * 12)),
         tile('Current subscribers', String(subscribers.length)), tile('Paying clients', String(active.length)), tile('Average per paying client', avg),
-        tile('Free accounts', String(freeN)), tile('On trial', String(count('trial'))), tile('Past due', String(count('past_due'))),
-        tile('Cancelled', String(count('cancelled'))), tile('Trial to paying', conv)),
+        tile('Free accounts', String(freeN)), tile('Not paid yet', String(count('trial'))), tile('Payment overdue', String(count('past_due'))),
+        tile('Cancelled', String(count('cancelled'))), tile('Sign-ups now paying', conv)),
       noValue ? h('div', { class: 'msg' }, noValue + ' active client' + (noValue === 1 ? ' has' : 's have') + ' no monthly value set, so the figures above are low. Set them on the Subscriptions page.') : null,
-      h('p', { class: 'hint' }, 'Based on the subscriptions and monthly values you record by hand. When Stripe is connected these will fill in automatically. No VAT is added to these figures.'),
+      h('p', { class: 'hint' }, 'Clients who pay through Stripe, Apple or Google fill in by themselves; the rest use the values on the Subscriptions page. Tremcore is not VAT registered, so no VAT is included.'),
       report,
       h('div', { class: 'grid2' },
         h('div', { class: 'card' }, h('h2', {}, 'Revenue by package'), h('div', { class: 'tablewrap' }, h('table', {},
@@ -945,7 +1065,7 @@
     const needs = items.filter((i) => (i.status === 'red' || i.status === 'amber') && propOf[i.property_id] && managed.has(propOf[i.property_id].company_id) && !openItem.has(i.id))
       .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
     const where = (propertyId) => { const p = propOf[propertyId]; return h('span', { class: 'muted block' }, (p && coOf[p.company_id] ? coOf[p.company_id].name + ' · ' : '') + (p ? p.name : '')); };
-    const reload = () => pageRenewals(++token);
+    const reload = () => { queueCounts(true); return pageRenewals(++token); };
     const needRows = needs.map((i) => {
       const out = h('span', { class: 'muted', role: 'status' });
       const go = h('button', { class: 'btn ghost small', onclick: async () => {
@@ -1019,7 +1139,7 @@
         h('tbody', {}, log.length ? log.map((r) => { const p = propOf[r.property_id];
           return h('tr', {}, h('td', {}, new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })),
             h('td', {}, who[r.actor] || (r.actor ? 'A user' : 'The system')),
-            h('td', {}, p ? h('a', { href: '#/sites/' + p.id }, (coOf[p.company_id] ? coOf[p.company_id] + ' · ' : '') + p.name) : ''), h('td', {}, say(r))); })
+            h('td', {}, p ? h('a', { href: '#/sites/' + p.id }, (coOf[p.company_id] && coOf[p.company_id] !== p.name ? coOf[p.company_id] + ' · ' : '') + p.name) : ''), h('td', {}, say(r))); })
           : [h('tr', {}, h('td', { colspan: '4', class: 'muted' }, 'No changes recorded yet.'))]))));
   }
 
@@ -1034,7 +1154,7 @@
         const st = select(ENQ, e.status), nt = area(e.notes), out = h('span', { class: 'muted', role: 'status' });
         st.setAttribute('aria-label', 'Status for ' + e.name); nt.setAttribute('aria-label', 'Notes for ' + e.name);
         const save = h('button', { class: 'btn small', onclick: async () => {
-          await busy(save, async () => { try { await q(ctx.sb.from('enquiries').update({ status: st.value, notes: nt.value.trim() }).eq('id', e.id)); out.replaceChildren('Saved'); }
+          await busy(save, async () => { try { await q(ctx.sb.from('enquiries').update({ status: st.value, notes: nt.value.trim() }).eq('id', e.id)); out.replaceChildren('Saved'); queueCounts(true); }
             catch (err) { out.replaceChildren('Not saved: ' + err.message); } });
         } }, 'Save');
         return h('section', { class: 'card enq' },
@@ -1192,7 +1312,7 @@
       h('section', { class: 'card' },
         h('div', { class: 'titlerow' }, h('h2', {}, 'Self-Managed sign-up'), badge(open ? 'green' : 'missing', open ? 'Open' : 'Closed')),
         h('p', {}, open
-          ? 'Businesses can create their own Self-Managed account from the website and the sign-in page. Each one is created unpaid and cannot open anything until payment is confirmed. Until online payment is built, set the company to Active under Clients to let it in. They appear under Clients marked “Self sign-up”.'
+          ? 'Businesses can create their own Self-Managed account from the website and the sign-in page. Each one is created unpaid and cannot open anything until payment is confirmed. It opens by itself when Stripe confirms the payment. They appear under Clients marked “Self sign-up”.'
           : 'Sign-up is closed. Nobody can create an account for themselves yet, and the Sign up page says sign-up is not open.'),
         h('p', { class: 'hint' }, 'Before opening: in Supabase switch on email sign-ups and “Confirm email”, add the site address to the allowed redirect URLs, and have the Terms and Privacy pages checked and finished.'),
         btn, out),
@@ -1249,7 +1369,7 @@
       if (a === 'clive') { if (window.TCClive) { window.TCClive.mount(ctx); await window.TCClive.go(); } }
       else if (a === 'clients' && id && UUID.test(id)) await pageClient(my, id);
       else if (a === 'sites' && id && UUID.test(id)) await pageSite(my, id);
-      else if (a === 'clients') await pageClients(my);
+      else if (a === 'clients') await pageClients(my, id);
       else if (a === 'subscriptions') await pageSubscriptions(my);
       else if (a === 'managed') await pageManaged(my);
       else if (a === 'interest') await pageInterest(my);
@@ -1275,6 +1395,6 @@
       window.removeEventListener('hashchange', render); window.addEventListener('hashchange', render);
       await render();
     },
-    unmount() { window.removeEventListener('hashchange', render); ctx = null; token++; }
+    unmount() { window.removeEventListener('hashchange', render); ctx = null; token++; clearTimeout(countsTimer); counts4 = {}; countsAt = 0; }
   };
 })();

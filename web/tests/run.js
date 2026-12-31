@@ -833,7 +833,14 @@ const USERS = {
   {
     let t = await hubPage();
     const p = t.page;
-    check('hub dashboard shows client, site, revenue and enquiry figures', (await p.locator('.tiles').innerText()).replace(/\s+/g, ' ').includes('3 Active clients') && (await p.locator('.tiles').innerText()).includes('3') && (await p.locator('.tiles').innerText()).includes('£49.00') && (await p.locator('.tiles').innerText()).includes('Self sign-ups to follow up'));
+    {
+      const tl = (await p.locator('.tiles').innerText()).replace(/\s+/g, ' '), co = await p.evaluate(() => window.__mock.tables.companies), pay = co.filter((c) => c.subscription === 'active' && !c.free_access).length, unpaid = co.filter((c) => c.subscription === 'trial').length;
+      check('hub dashboard: paying, overdue and unpaid clients are counted apart, with the monthly revenue', tl.includes(pay + ' Paying clients') && tl.includes('0 Payment overdue') && tl.includes(unpaid + ' Not paid yet') && tl.includes('£49.00'));
+      const td = await p.locator('#todo').innerText();
+      check('hub dashboard: To do today lists new enquiries and unpaid clients, each one opening the right page', td.includes('to answer') && td.includes('not paid yet') && (await p.locator('#todo a[href="#/enquiries"]').count()) === 1 && (await p.locator('#todo a[href^="#/clients/"]').count()) >= 1);
+      const nEnq = await p.evaluate(() => window.__mock.tables.enquiries.filter((e) => e.status === 'new').length);
+      check('hub menu: the number of new enquiries shows beside Enquiries', (await p.locator('.navcount[data-count=enquiries]').innerText()) === String(nEnq) && nEnq > 0);
+    }
     check('dashboard compliance figure counts the missing date against the site (2 of 4 in date = 50%)', (await p.locator('.overall').first().innerText()).includes('50% of 4'));
     check('dashboard lists the site that needs attention', (await p.locator('.list').innerText()).includes('Harbour Cafe Ipswich'));
     await p.fill('#hub-search', 'eicr'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Compliance records');
@@ -849,7 +856,7 @@ const USERS = {
     { const mc = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:create_managed_code').map((c) => c[1])))[0]; check('managed: making a code sends the email, validity and the price per site in pence', mc && mc.p_email === 'vip@client.example' && mc.p_price_pence === 999 && mc.p_days === 30); }
     check('managed: the sign-up link carries the new code', (await p.inputValue('#managed-link')).includes('/app/?signup=1&code='));
     {   // Prices page (administrators)
-      await p.click('.hubnav >> text=Prices'); await p.waitForSelector('#prices-save');
+      await p.click('.hubnav >> text=Prices & offers'); await p.click('.hubtabs >> text=Prices'); await p.waitForSelector('#prices-save');
       check('prices: shows the current standard prices and each add-on', (await p.inputValue('#pr-mf')) === '14.99' && (await p.inputValue('#pr-me')) === '7.99' && (await p.inputValue('#pr-af')) === '152.90' && (await p.inputValue('#pr-ae')) === '81.50' && (await p.inputValue('#pr-x-toolbox_talks')) === '3.99');
       await p.fill('#pr-mf', 'abc'); await p.click('#prices-save'); check('prices: a price that is not a number is refused', (await p.locator('#prices-out .msg.err').innerText()).includes('Level 1'));
       await p.fill('#pr-mf', '15.99'); await p.fill('#pr-me', '8.49'); await p.fill('#pr-x-toolbox_talks', '4.25'); p.once('dialog', (d) => d.accept()); await p.click('#prices-save'); await p.waitForSelector('#prices-out .msg.ok');
@@ -859,7 +866,7 @@ const USERS = {
       // Packages page (administrators)
       await p.evaluate(() => { window.__mock.tables.extras = [{ code: 'toolbox_talks', name: 'Toolbox Talks', charged_per: 'site', price_pence: 299, active: true }, { code: 'staff_signin', name: 'Staff Clock In / Out', charged_per: 'site', price_pence: 599, active: true }];
         window.__mock.tables.packages = [{ code: 'starter', name: 'Self-Managed + Clock In / Out', description: 'Passport plus clock in', includes_passport: true, extras: ['staff_signin'], monthly_first_pence: 1700, monthly_extra_pence: 800, active: true, sort: 0 }]; });
-      await p.click('.hubnav >> text=Packages'); await p.waitForSelector('#pk-save');
+      await p.click('.hubnav >> text=Prices & offers'); await p.click('.hubtabs >> text=Packages'); await p.waitForSelector('#pk-save');
       check('packages (hub): the page lists each package with what it includes, its monthly and yearly prices and whether it is on offer', (await p.locator('[data-package=starter]').innerText()).includes('Compliance Passport + Staff Clock In / Out') && (await p.locator('[data-package=starter]').innerText()).includes('£17.00 + £8.00 per extra site a month') && (await p.locator('[data-package=starter]').innerText()).includes('£173.40') && (await p.locator('[data-package=starter]').innerText()).includes('On offer'));
       await p.fill('#pk-name', 'tools only'); await p.uncheck('#pk-passport'); await p.fill('#pk-first', '9.00'); await p.click('#pk-save');
       check('packages (hub): a package must include the passport or at least one add-on', (await p.locator('#pk-out .msg.err').innerText()).includes('at least one add-on'));
@@ -910,7 +917,7 @@ const USERS = {
       check('floor plan tab: Exit full screen brings the hub back with the same drawing open', await p.evaluate(() => !document.querySelector('.floorbox.full') && document.getElementById('floor-frame').dataset.same === '1' && document.getElementById('floor-full').textContent === 'Full screen'));
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clive,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity,Packages,Prices,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Prices & offers,Revenue,Activity,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
@@ -977,18 +984,18 @@ const USERS = {
     check('after adding, the new client page opens', (await h1(p)) === 'New Bistro Ltd');
 
     // edit client
-    await p.fill('#c-name', 'New Bistro Group'); await p.selectOption('#c-sub', 'active'); await p.click('button:has-text("Save client")'); await p.waitForSelector('.msg.ok');
+    await p.click('#client-details > summary'); await p.fill('#c-name', 'New Bistro Group'); await p.selectOption('#c-sub', 'active'); await p.click('button:has-text("Save client")'); await p.waitForSelector('.msg.ok');
     const upd = (await dbCalls(p, "x.table==='companies'&&x.op==='update'"))[0];
     check('client edit saves the changes', upd && upd.payload.name === 'New Bistro Group' && upd.payload.subscription === 'active' && upd.filters[0].startsWith('id='));
 
     // client with sites + people
     await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('text=People with a login');
     check('client page says which plan the client is on', (await p.locator('#client-plan').innerText()).includes('Plan: Self-Managed'));
-    check('client page lists its sites with their compliance percentages', (await p.locator('section:has(h2:text("Sites"))').innerText()).includes('Harbour Cafe Ipswich') && (await p.locator('section:has(h2:text("Sites")) svg').count()) === 2);
+    check('client page lists its sites with their compliance percentages', (await p.locator('section:has(h2:text("Sites"))').innerText()).includes('Harbour Cafe Ipswich') && (await p.locator('section:has(h2:text("Sites")) .rowlink > svg').count()) === 2);
     check('client page lists people and keeps invites for the next stage', (await p.locator('section:has(h2:text("People with a login"))').innerText()).includes('Leah Dunn') && (await p.locator('.hint:has-text("next stage")').count()) === 1);
     {   // prices for this client (administrators, Level 1 only)
       let cpBody = null, cpFail = false; await p.route('**/api/client-price', (rt) => { cpBody = JSON.parse(rt.request().postData() || '{}'); rt.fulfill({ status: cpFail ? 502 : 200, contentType: 'application/json', body: JSON.stringify(cpFail ? { error: 'Sorry, we could not update the payment provider, so nothing has been changed. Please try again.' } : { ok: true, stripe_lines_changed: 2 }) }); });
-      await p.waitForSelector('#client-prices');
+      await p.waitForSelector('#client-prices'); if (!(await p.evaluate(() => document.getElementById('client-prices').open))) await p.click('#client-prices > summary');
       check('client prices (hub): the box shows the standard prices in grey and leaves everything blank when none are set', (await p.inputValue('#cp-mf')) === '' && (await p.getAttribute('#cp-mf', 'placeholder')) === 'Standard ' + (await p.inputValue('#pr-mf-none').catch(() => '15.99')) && /^Standard \d+\.\d\d$/.test(await p.getAttribute('#cp-ae', 'placeholder')) && (await p.locator('#cp-x-toolbox_talks').count()) === 1);
       await p.fill('#cp-mf', 'abc'); await p.click('#cp-save'); check('client prices (hub): a price that is not a number is refused', (await p.locator('#cp-out .msg.err').innerText()).includes('pounds') && cpBody === null);
       await p.fill('#cp-mf', '12.50'); await p.fill('#cp-me', ''); await p.fill('#cp-x-toolbox_talks', '1.99'); p.once('dialog', (d) => d.accept()); await p.click('#cp-save'); await p.waitForSelector('#cp-out .msg.ok');
@@ -1042,7 +1049,7 @@ const USERS = {
     check('confirmed delete removes the item', (await dbCalls(p, "x.table==='compliance_items'&&x.op==='delete'")).length === 1);
 
     // subscriptions
-    await p.click('.hubnav >> text=Subscriptions'); await p.waitForSelector('select[aria-label^="Subscription for"]');
+    await p.click('.hubnav >> text=Clients'); await p.click('.hubtabs >> text=Subscriptions'); await p.waitForSelector('select[aria-label^="Subscription for"]');
     check('subscriptions page totals active clients only (49.00 + 59.50, trial excluded)', (await p.locator('.tiles').innerText()).includes('£108.50'));
     await p.selectOption('select[aria-label="Subscription for Quay Offices Ltd"]', 'active'); await p.selectOption('select[aria-label="Billing for Quay Offices Ltd"]', 'annual'); await p.fill('input[aria-label="Monthly value for Quay Offices Ltd"]', '25');
     await p.locator('tr:has-text("Quay Offices") button:has-text("Save")').click(); await p.waitForSelector('tr:has-text("Quay Offices") >> text=Saved');
@@ -1052,6 +1059,18 @@ const USERS = {
     await p.fill('input[aria-label="Monthly value for Quay Offices Ltd"]', 'lots'); await p.locator('tr:has-text("Quay Offices") button:has-text("Save")').click();
     check('bad subscription value is refused without saving', (await p.locator('tr:has-text("Quay Offices")').innerText()).includes('Enter pounds'));
 
+    {   // clients who pay through Stripe cannot be changed by hand
+      await p.evaluate((id) => { const c = window.__mock.tables.companies.find((x) => x.id === id); c.stripe_subscription_id = 'sub_1'; c.stripe_customer_id = 'cus_abc'; }, C1);
+      await p.click('.hubtabs >> text=Clients'); await p.waitForSelector('[data-view=paying]'); await p.click('[data-view=paying]'); check('clients: the Paying filter hides everyone who is not paying', !(await p.locator('tbody').innerText()).includes('Not paid yet'));
+      await p.click('.hubtabs >> text=Subscriptions'); await p.waitForSelector('tr[data-locked=Stripe]');
+      check('subscriptions: a client paying through Stripe is locked, with a link to Stripe', (await p.locator('tr[data-locked] select, tr[data-locked] input, tr[data-locked] button').count()) === 0 && (await p.locator('tr[data-locked] a[href="https://dashboard.stripe.com/customers/cus_abc"]').count()) === 1);
+      await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('#client-details'); if (!(await p.evaluate(() => document.getElementById('client-details').open))) await p.click('#client-details > summary');
+      check('client page: the payment boxes are locked while Stripe is in charge', (await p.locator('#c-sub').isDisabled()) && (await p.locator('#c-billing').isDisabled()) && (await p.locator('#c-value').isDisabled()) && (await p.locator('#c-lock').innerText()).includes('Stripe'));
+      await p.fill('#c-notes', 'Prefers email'); await p.click('button:has-text("Save client")'); await p.waitForSelector('#client-details .msg.ok');
+      const lu = (await dbCalls(p, "x.table==='companies'&&x.op==='update'&&x.payload.notes==='Prefers email'"))[0];
+      check('client page: saving other details never sends the payment fields for a Stripe client', lu && !('subscription' in lu.payload) && !('monthly_value_pence' in lu.payload) && !('billing_interval' in lu.payload));
+      check('client page: nobody is described as being on a trial', !/trial/i.test(await p.locator('.hubmain').innerText()));
+    }
     // revenue & growth
     await p.click('.hubnav >> text=Revenue'); await p.waitForSelector('text=Revenue by package');
     const rv = await p.locator('.tiles').innerText();
@@ -1089,7 +1108,7 @@ const USERS = {
       { id: 'o2', code: 'TC-USED22', prospect_name: 'Una Used', prospect_email: 'una@u.example', status: 'used', sent_at: iso(-30), expires_at: iso(-5), created_at: iso(-30), used_company: window.__mock.tables.companies[0].id },
       { id: 'o3', code: 'TC-OLD222', prospect_name: '', prospect_email: 'old@o.example', status: 'active', sent_at: null, expires_at: iso(-3), created_at: iso(-40), used_company: null },
       { id: 'o4', code: 'TREM2428', prospect_name: 'Flyers', prospect_email: null, status: 'active', reusable: true, uses: 3, discount_pence: 200, sent_at: null, expires_at: null, created_at: iso(-60), used_company: null }]; window.__mock.tables.companies[0].offer_ends_at = iso(300); window.__mock.tables.companies[0].offer_code = 'TREM2428'; window.__mock.tables.companies[0].subscription = 'active'; });
-    await p.click('.hubnav >> text=Offers'); await p.waitForSelector('#offer-table tr[data-code]');
+    await p.click('.hubnav >> text=Prices & offers'); await p.click('.hubtabs >> text=Offers'); await p.waitForSelector('#offer-table tr[data-code]');
     const orow = (c) => p.locator('tr[data-code=' + c + ']');
     check('offers: the discount code tally shows how many signed up with the £12.99 flyer code and with any code, and how many are paying', (await p.locator('#code-tally').innerText()).includes('TREM2428') && (await p.locator('tr[data-tally=TREM2428]').innerText()).replace(/\s+/g, ' ').includes('£12.99') && (await p.locator('tr[data-tally=TREM2428] td.num').first().innerText()) === '1' && (await p.locator('#code-tally .tile').first().innerText()).includes('1'));
     check('offers: the codes are listed with their state: waiting, used (with the client and when the offer price ends) and expired', (await orow('TC-WAIT22').innerText()).includes('Waiting') && (await orow('TC-USED22').innerText()).includes('Used') && (await orow('TC-USED22').innerText()).includes('Harbour Cafe Group') && (await orow('TC-USED22').innerText()).includes('Offer price until') && (await orow('TC-OLD222').innerText()).includes('Expired') && (await orow('TC-OLD222').innerText()).includes('Not emailed'));
@@ -1160,6 +1179,14 @@ const USERS = {
     if (t.problems.length) console.log(t.problems);
     await t.ctx.close();
 
+    // cancelled clients are left out of the dashboard, and a phone shows tables as cards
+    {
+      const sd = seed(); sd.tables.companies.find((c) => c.id === C1).subscription = 'cancelled'; const ct = await hubPage(sd), cp = ct.page;
+      check('dashboard: a cancelled client\'s sites do not ask for attention', !(await cp.locator('.hubmain').innerText()).includes('Harbour Cafe Ipswich'));
+      await cp.setViewportSize({ width: 390, height: 800 }); await cp.goto(base + '/app/#/clients'); await cp.waitForSelector('table.stack tbody tr');
+      check('phone: each client is a card with its labels', await cp.evaluate(() => { const tr = document.querySelector('table.stack tbody tr'), a = tr.querySelector('a').getBoundingClientRect(); return getComputedStyle(tr).display === 'grid' && a.height < 60 && !!tr.querySelector('td[data-label=Package]'); }));
+      await ct.ctx.close();
+    }
     // renewals and activity
     {
       const sd = seed();
@@ -2082,11 +2109,11 @@ const USERS = {
 
     // the staff hub: markers and the on/off switch
     t = await hubPage(); let pg = t.page;
-    check('hub dashboard counts self sign-ups still on trial', (await pg.locator('.tile:has-text("Self sign-ups to follow up")').innerText()).includes('1'));
+    check('hub dashboard lists the client who has not paid yet', (await pg.locator('#todo').innerText()).includes('not paid yet'));
     await pg.click('.hubnav >> text=Clients'); await pg.waitForSelector('table');
     check('clients who signed themselves up are marked', (await pg.locator('tr:has-text("Online Bakery") .badge.new').innerText()) === 'Self sign-up');
-    await pg.click('a:has-text("Online Bakery Ltd")'); await pg.waitForSelector('.msg.ok');
-    check('their page tells staff who to contact and what to do next', (await pg.locator('.msg.ok').innerText()).includes('bea@bakery.example') && (await pg.locator('.msg.ok').innerText()).includes('Active'));
+    await pg.click('a:has-text("Online Bakery Ltd")'); await pg.waitForSelector('#client-standing');
+    check('their page tells staff who to contact and what happens next', (await pg.locator('#client-standing').innerText()).includes('bea@bakery.example') && (await pg.locator('#client-standing').innerText()).includes('not paid yet') && !/trial/i.test(await pg.locator('#client-standing').innerText()));
     await pg.click('.hubnav >> text=Settings'); await pg.waitForSelector('text=Self-Managed sign-up');
     check('settings shows sign-up as closed with what to do before opening', (await pg.locator('.badge:has-text("Closed")').count()) === 1 && (await pg.locator('.hint:has-text("Confirm email")').innerText()).includes('Confirm email'));
     check('settings shows the Managed Service area: Medway, 30 miles', (await pg.locator('text=within 30 miles of Medway (ME)').count()) === 1);
@@ -2107,7 +2134,7 @@ const USERS = {
     await t.ctx.close();
 
     t = await hubPage(null, 'staffonly@t'); pg = t.page;
-    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').allInnerTexts()).join() === 'Dashboard,Clive,Clients,Subscriptions,Tremcore Managed,Renewals,Interest list,Offers,Revenue,Enquiries,Activity');
+    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Offers,Revenue,Activity');
     await pg.goto(base + '/app/#/settings'); await pg.waitForSelector('.tiles');
     check('and typing the Settings address just shows the dashboard', (await h1(pg)) === 'Dashboard');
     await t.ctx.close();
