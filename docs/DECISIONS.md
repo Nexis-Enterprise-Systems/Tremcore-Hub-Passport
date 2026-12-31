@@ -547,3 +547,4 @@ Aaron asked for three changes on 1 Dec 2026. All three are enforced by the datab
   - **Email a voucher**: `/api/send-voucher` (Tremcore staff only, copied to info@), wording in `web/voucher-mail.js`, with a preview in the hub. The Interest list's "Send voucher" fills in the name and email.
   - **Sign-up page**: the voucher link shows only that voucher, monthly already picked; a voucher code typed by hand works too.
   - Codes made before this (including the flyer code TREM2428) keep working and are listed under "Older codes". The hub no longer makes the old 12-month introductory codes or free-access codes; Managed codes are still under Tremcore Managed.
+- **31 Dec 2026 (later): the page above is split in two** at Lee's request so they cannot be mixed up: menu items **Vouchers** (`#/offers`; the old Packages address opens it) and **Website price** (`#/prices`, administrators only). Nothing else about either changed.

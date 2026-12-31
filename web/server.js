@@ -1042,7 +1042,7 @@ function offerEmail(row, link, siteUrl) {
   ];
   return { subject, text: lines.join('\n'), html: fromLines(lines, { link, label: 'Take up your offer', title: 'Your introductory offer', subject, siteUrl, why: 'You are receiving this email because you registered your interest in the Tremcore Compliance Passport.' }) };
 }
-// Vouchers (hub > Prices & vouchers) are packages with their own price. This shows the email, or sends it to one person. Tremcore staff only.
+// Vouchers (hub > Vouchers) are packages with their own price. This shows the email, or sends it to one person. Tremcore staff only.
 async function handleSendVoucher(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });

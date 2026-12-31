@@ -88,10 +88,10 @@
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'revenue']], ['System', ['activity', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'prices', 'revenue']], ['System', ['activity', 'settings']]];
   // Pages that share one menu entry: the entry opens the first one, and the others are tabs along the top. The addresses have not changed.
   const TABS = { clients: [['clients', 'Clients'], ['subscriptions', 'Subscriptions']] };
-  const MENU_NAME = { offers: 'Prices & vouchers' };   // it was three pages (Offers, Prices, Packages); their old addresses open it too
+  const MENU_NAME = { offers: 'Vouchers', prices: 'Website price' };   // the old Packages address opens Vouchers
   const menuOf = (page) => Object.keys(TABS).find((k) => TABS[k].some((t) => t[0] === page)) || page;
   function tabRow(active) {
     const here = location.hash.replace(/^#\/?/, '').split('/');
@@ -599,13 +599,14 @@
         }) : [h('tr', {}, h('td', { colspan: '6', class: 'muted' }, 'No clients yet.'))]))));
   }
 
-  // ---------- Prices & vouchers ----------
-  // Box 1: the standard passport price (the website, app and payment page all read it). Box 2: vouchers. A voucher is a row of `packages`: its own price
+  // ---------- Website price, and Vouchers (two separate pages) ----------
+  // Website price: the standard passport price (the website, app and payment page all read it). Vouchers: a voucher is a row of `packages`: its own price
   // and exactly what it unlocks; Stripe charges that price and the database opens those parts when it is paid. Older codes keep working and are listed at the end.
   const UNLOCKS = [['toolbox_talks', 'Toolbox Talks'], ['staff_signin', 'Clock In / Out']];
   let voucherFor = null;   // a person picked on the Interest list
-  async function pageOffers(my, flash) {
-    chrome('offers', h('h1', {}, 'Prices & vouchers'), loading());
+  async function pageOffers(my, flash, where) {
+    const onPrice = where === 'prices', title = h('h1', {}, onPrice ? 'Website price' : 'Vouchers');
+    chrome(onPrice ? 'prices' : 'offers', title, loading());
     const admin = ctx.req.role_name === 'tremcore_admin';
     const [prices, vouchers, codes, clients] = await Promise.all([
       q(ctx.sb.rpc('public_prices')), q(ctx.sb.from('packages').select('*').order('created_at', { ascending: false })), q(ctx.sb.from('offer_codes').select('*').order('created_at', { ascending: false })),
@@ -635,7 +636,7 @@
         try {
           await q(ctx.sb.rpc('set_prices', { p_monthly_first: a, p_monthly_extra: b, p_annual_first: yearly(a), p_annual_extra: yearly(b) }));
           for (const x of xs) if (x.now !== x.was) await q(ctx.sb.rpc('set_extra_price', { p_code: x.code, p_pence: x.now }));
-          await pageOffers(++token, { priced: true });
+          await pageOffers(++token, { priced: true }, 'prices');
         } catch (err) { note(pout, 'err', 'Not saved: ' + err.message); }
       });
     } }, 'Save price');
@@ -692,7 +693,7 @@
       live.length ? [field('ve-voucher', 'Voucher', pick), h('div', { class: 'grid2' }, field('ve-name', 'Their name', ename), field('ve-email', 'Their email address', email)),
         preBox, h('div', { class: 'actions' }, sendBtn), eout]
         : h('p', { class: 'muted' }, 'Create a voucher first, then you can email it from here.'));
-    const voucherCard = h('section', { class: 'card', id: 'voucher-card' }, h('h2', {}, 'Vouchers'),
+    const voucherCard = h('section', { class: 'card', id: 'voucher-card' }, h('h2', {}, 'Create a voucher'),
       admin ? [h('fieldset', { class: 'ticks' }, h('legend', {}, 'What it unlocks'), ticks.map((t) => h('label', { class: 'tick' }, t.box, h('span', {}, t.l)))), normal,
         field('v-code', 'Voucher code (change it if you like)', vcode),
         h('div', { class: 'grid2' }, field('v-price', 'Price a month (\u00a3)', vprice), field('v-extra', 'Each extra site (\u00a3)', vextra)),
@@ -713,14 +714,18 @@
         h('td', {}, c.kind === 'free' ? 'Free' : c.discount_pence ? money(1499 - c.discount_pence) + ' for 12 months' : ''), h('td', {}, badge(kind, label)), h('td', { class: 'num' }, String(l.length)), h('td', { class: 'num' }, String(l.filter(paid).length)),
         h('td', {}, on2 ? copyBtn(TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(c.code), 'Copy link') : null, ' ', off, ' ', o));
     };
-    chrome('offers', h('h1', {}, 'Prices & vouchers'), priceCard, voucherCard,
+    if (onPrice) {
+      chrome('prices', title, priceCard);
+      if (flash && flash.priced) note(document.getElementById('prices-out'), 'ok', 'Saved. The website shows ' + money(mo[0]) + ' within a minute.');
+      return;
+    }
+    chrome('offers', title, voucherCard,
       h('section', { class: 'card', id: 'voucher-list' }, h('h2', {}, 'Your vouchers'),
         vouchers.length ? h('div', { class: 'tablewrap' }, h('table', { id: 'voucher-table' }, h('thead', {}, h('tr', {}, ['Code', 'Unlocks', 'Price a month', 'Signed up', 'Paying', 'Status', ''].map((x) => h('th', {}, x)))),
           h('tbody', {}, vouchers.map((v) => { const u = clients.filter((c) => c.package_code === v.code); return h('tr', { 'data-voucher': v.code }, h('td', {}, h('strong', {}, v.code.toUpperCase())), h('td', {}, unlocks(v)), h('td', {}, money(v.monthly_first_pence), h('div', { class: 'muted small' }, 'Extra sites ' + money(v.monthly_extra_pence))), h('td', { class: 'num' }, String(u.length)), h('td', { class: 'num' }, String(u.filter(paid).length)), h('td', {}, badge(v.active ? 'green' : 'missing', v.active ? 'On' : 'Switched off')), h('td', {}, act(v))); }))))
           : h('p', { class: 'muted' }, 'No vouchers yet.'),
         old.length ? h('details', { class: 'morebox', id: 'old-codes', open: !!foldOpen.old, ontoggle: (e) => { foldOpen.old = e.target.open; } }, h('summary', {}, 'Older codes (' + old.length + ')'), h('p', { class: 'hint' }, 'Made before vouchers, including the code on printed flyers. They keep working until you switch them off.'),
           h('div', { class: 'tablewrap' }, h('table', { id: 'offer-table' }, h('thead', {}, h('tr', {}, ['Code', 'First site', 'Status', 'Signed up', 'Paying', ''].map((x) => h('th', {}, x)))), h('tbody', {}, old.map(oldRow))))) : null));
-    if (flash && flash.priced) note(document.getElementById('prices-out'), 'ok', 'Saved. The website shows ' + money(mo[0]) + ' within a minute.');
     if (flash && flash.made) { note(document.getElementById('v-out'), 'ok', 'Voucher ' + flash.voucher.toUpperCase() + ' is ready. Email it below, or copy its link from the list.'); document.getElementById('voucher-email').scrollIntoView({ block: 'center' }); }
     else if (voucherFor) document.getElementById('voucher-card').scrollIntoView({ block: 'start' });
   }
@@ -1297,7 +1302,8 @@
       else if (a === 'subscriptions') await pageSubscriptions(my);
       else if (a === 'managed') await pageManaged(my);
       else if (a === 'interest') await pageInterest(my);
-      else if (a === 'offers' || a === 'prices' || a === 'packages') await pageOffers(my);
+      else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pageOffers(my, null, 'prices');
+      else if (a === 'offers' || a === 'packages') await pageOffers(my);
       else if (a === 'revenue') await pageRevenue(my);
       else if (a === 'search') await pageSearch(my, decodeURIComponent(location.hash.replace(/^#\/?search\/?/, '')));
       else if (a === 'renewals') await pageRenewals(my);

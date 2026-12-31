@@ -856,19 +856,21 @@ const USERS = {
     { const mc = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:create_managed_code').map((c) => c[1])))[0]; check('managed: making a code sends the email, validity and the price per site in pence', mc && mc.p_email === 'vip@client.example' && mc.p_price_pence === 999 && mc.p_days === 30); }
     check('managed: the sign-up link carries the new code', (await p.inputValue('#managed-link')).includes('/app/?signup=1&code='));
     {   // Prices page (administrators)
-      await p.click('.hubnav >> text=Prices & vouchers'); await p.waitForSelector('#prices-save');
+      await p.click('.hubnav >> text=Website price'); await p.waitForSelector('#prices-save');
       check('prices: shows the current passport price, the yearly price worked out, and each add-on', (await p.inputValue('#pr-mf')) === '14.99' && (await p.inputValue('#pr-me')) === '7.99' && (await p.locator('#pr-year').innerText()).includes('£152.90') && (await p.locator('#pr-year').innerText()).includes('£81.50') && (await p.inputValue('#pr-x-toolbox_talks')) === '3.99');
       await p.fill('#pr-mf', 'abc'); await p.click('#prices-save'); check('prices: a price that is not a number is refused', (await p.locator('#prices-out .msg.err').innerText()).includes('passport prices'));
       await p.click('#price-card summary'); await p.fill('#pr-mf', '15.99'); await p.fill('#pr-me', '8.49'); await p.fill('#pr-x-toolbox_talks', '4.25'); p.once('dialog', (d) => d.accept()); await p.click('#prices-save'); await p.waitForSelector('#prices-out .msg.ok');
       const pc = await p.evaluate(() => ({ sp: window.__calls.filter((c) => c[0] === 'rpc:set_prices').map((c) => c[1]), xp: window.__calls.filter((c) => c[0] === 'rpc:set_extra_price').map((c) => c[1]) }));
       check('prices: saving sends the monthly prices, the yearly ones at 15% off, and only the add-on that changed', pc.sp.length === 1 && pc.sp[0].p_monthly_first === 1599 && pc.sp[0].p_monthly_extra === 849 && pc.sp[0].p_annual_first === 16310 && pc.sp[0].p_annual_extra === 8660 && pc.xp.length === 1 && pc.xp[0].p_code === 'toolbox_talks' && pc.xp[0].p_pence === 425);
       check('prices: after saving the page shows the new prices', (await p.inputValue('#pr-mf')) === '15.99' && (await p.inputValue('#pr-x-toolbox_talks')) === '4.25');
+      check('prices: the Website price page has no vouchers on it', (await h1(p)) === 'Website price' && (await p.locator('#voucher-card').count()) === 0);
       // Vouchers
       await p.evaluate(() => { window.__mock.tables.extras = [{ code: 'toolbox_talks', name: 'Toolbox Talks', charged_per: 'site', price_pence: 299, active: true }, { code: 'staff_signin', name: 'Staff Clock In / Out', charged_per: 'site', price_pence: 599, active: true }];
         window.__mock.tables.packages = [{ code: 'starter', name: 'Self-Managed + Clock In / Out', description: 'Passport plus clock in', includes_passport: true, extras: ['staff_signin'], monthly_first_pence: 1700, monthly_extra_pence: 800, active: true, sort: 0 }]; });
       let vBody = []; await p.route('**/api/send-voucher', (rt) => { const b = JSON.parse(rt.request().postData()); vBody.push(b); rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b.preview ? { ok: true, subject: 'Your Tremcore voucher', text: 'Hello ' + b.name, link: 'x' } : { ok: true, sent: true, link: 'x' }) }); });
       await p.evaluate(() => { location.hash = '#/packages'; }); await p.waitForSelector('[data-voucher=starter]');
-      check('vouchers: the old Packages address opens the same page, and each voucher shows what it unlocks and its price', (await h1(p)) === 'Prices & vouchers' && (await p.locator('[data-voucher=starter]').innerText()).includes('Passport + Clock In / Out') && (await p.locator('[data-voucher=starter]').innerText()).includes('£17.00'));
+      check('vouchers: the old Packages address opens the same page, and each voucher shows what it unlocks and its price', (await h1(p)) === 'Vouchers' && (await p.locator('[data-voucher=starter]').innerText()).includes('Passport + Clock In / Out') && (await p.locator('[data-voucher=starter]').innerText()).includes('£17.00'));
+      check('vouchers: the Vouchers page has no website price on it', (await p.locator('#price-card').count()) === 0);
       check('vouchers: there are three ticks and only Passport starts ticked', (await p.locator('.tick').allInnerTexts()).join() === 'Passport,Toolbox Talks,Clock In / Out' && (await p.isChecked('#v-passport')) && !(await p.isChecked('#v-toolbox_talks')) && !(await p.isChecked('#v-staff_signin')));
       await p.uncheck('#v-passport'); await p.click('#v-create'); check('vouchers: at least one thing must be ticked', (await p.locator('#v-out .msg.err').innerText()).includes('at least one'));
       await p.check('#v-toolbox_talks'); await p.fill('#v-price', '0'); await p.click('#v-create'); check('vouchers: the lowest price is £1', (await p.locator('#v-out .msg.err').innerText()).includes('£1.00'));
@@ -922,7 +924,7 @@ const USERS = {
       check('floor plan tab: Exit full screen brings the hub back with the same drawing open', await p.evaluate(() => !document.querySelector('.floorbox.full') && document.getElementById('floor-frame').dataset.same === '1' && document.getElementById('floor-full').textContent === 'Full screen'));
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Prices & vouchers,Revenue,Activity,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
@@ -1113,7 +1115,7 @@ const USERS = {
       { id: 'o2', code: 'TC-USED22', prospect_name: 'Una Used', prospect_email: 'una@u.example', status: 'used', sent_at: iso(-30), expires_at: iso(-5), created_at: iso(-30), used_company: window.__mock.tables.companies[0].id },
       { id: 'o3', code: 'TC-OLD222', prospect_name: '', prospect_email: 'old@o.example', status: 'active', sent_at: null, expires_at: iso(-3), created_at: iso(-40), used_company: null },
       { id: 'o4', code: 'TREM2428', prospect_name: 'Flyers', prospect_email: null, status: 'active', reusable: true, uses: 3, discount_pence: 200, sent_at: null, expires_at: null, created_at: iso(-60), used_company: null }]; window.__mock.tables.companies[0].offer_ends_at = iso(300); window.__mock.tables.companies[0].offer_code = 'TREM2428'; window.__mock.tables.companies[0].subscription = 'active'; });
-    await p.click('.hubnav >> text=Prices & vouchers'); await p.waitForSelector('#old-codes'); await p.click('#old-codes > summary');
+    await p.click('.hubnav >> text=Vouchers'); await p.waitForSelector('#old-codes'); await p.click('#old-codes > summary');
     const orow = (c) => p.locator('tr[data-code=' + c + ']');
     check('older codes: still listed with their state', (await orow('TC-WAIT22').innerText()).includes('Waiting') && (await orow('TC-USED22').innerText()).includes('Used') && (await orow('TC-OLD222').innerText()).includes('Expired'));
     check('older codes: the printed flyer code is always on, shows its price and sign-ups, and can be copied or switched off', (await orow('TREM2428').innerText()).includes('Always on') && (await orow('TREM2428').innerText()).includes('£12.99') && (await orow('TREM2428').locator('td.num').first().innerText()) === '1' && (await orow('TREM2428').locator('button').allInnerTexts()).join() === 'Copy link,Switch off' && (await orow('TC-USED22').locator('button').count()) === 0);
@@ -1143,7 +1145,7 @@ const USERS = {
     p.once('dialog', (d) => d.accept()); await p.click('#launch-send'); await p.waitForSelector('text=Sent to 1');
     check('interest: the launch button asks the server to send the link to those waiting', ilBody && !ilBody.ids);
     await irow('ivy@i.example').locator('button:has-text("Send voucher")').click(); await p.waitForSelector('#voucher-card');
-    check('interest: "Send voucher" opens the vouchers with their name and email kept ready', (await h1(p)) === 'Prices & vouchers' && (await p.inputValue('#ve-email')) === 'ivy@i.example');
+    check('interest: "Send voucher" opens the vouchers with their name and email kept ready', (await h1(p)) === 'Vouchers' && (await p.inputValue('#ve-email')) === 'ivy@i.example');
     await p.click('.hubnav >> text=Interest list'); await p.waitForSelector('#interest-table tr[data-email]');
     await irow('ivy@i.example').locator('button:has-text("Remove")').click(); await p.waitForSelector('tr[data-email="ivy@i.example"] >> text=Removed');
     check('interest: removing marks them removed (kept on record, not emailed again)', (await irow('ivy@i.example').locator('button').count()) === 0);
@@ -2122,7 +2124,7 @@ const USERS = {
     await t.ctx.close();
 
     t = await hubPage(null, 'staffonly@t'); pg = t.page;
-    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Prices & vouchers,Revenue,Activity');
+    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Revenue,Activity');
     await pg.goto(base + '/app/#/settings'); await pg.waitForSelector('.tiles');
     check('and typing the Settings address just shows the dashboard', (await h1(pg)) === 'Dashboard');
     await t.ctx.close();

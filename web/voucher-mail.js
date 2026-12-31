@@ -1,5 +1,5 @@
 'use strict';
-// The wording of the voucher email (hub > Prices & vouchers). A pure function, so the hub can show exactly what will be sent before it goes.
+// The wording of the voucher email (hub > Vouchers). A pure function, so the hub can show exactly what will be sent before it goes.
 // v = the voucher (a row of `packages`), prices = the standard prices, link = the sign-up link with the voucher filled in.
 function voucherMail(v, name, prices, link) {
   const gbp = (p) => '\u00a3' + (p / 100).toFixed(2), first = String(name || '').trim().split(/\s+/)[0];
