@@ -2144,7 +2144,7 @@ const USERS = {
     // Self-Managed showcase video: home (under the phone), passport page and what-you-get; the old 20-second walkthrough is gone
     for (const u of ['/', '/passport/', '/what-you-get/']) {
       await pg.goto(base + u);
-      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="/media/tremcore-film.mp4"]').count()) === 1);
+      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="/media/red-lion-film.mp4"]').count()) === 1);
       check('Ask us a question drop-down lists the subjects on ' + u, (await pg.locator('details.askdd:visible .askmenu a, details.askdd .askmenu a').count()) >= 2);
       check('big play button is centred on the video on ' + u, (await pg.locator('.vidwrap .vplay').count()) >= 1);
       check('the old 20-second walkthrough is gone from ' + u, (await pg.locator('#demo-player').count()) === 0 && !(await pg.content()).includes('20-second'));
@@ -2152,7 +2152,7 @@ const USERS = {
     await pg.goto(base + '/');
     check('home video sits under the phone picture', await pg.evaluate(() => { const v = document.querySelector('#passport-video').getBoundingClientRect(), p = document.querySelector('.hm .appphone').getBoundingClientRect(); return v.top >= p.bottom - 1; }));
     {
-      const r1 = await fetch(base + '/media/tremcore-film.mp4', { headers: { Range: 'bytes=0-99' } });
+      const r1 = await fetch(base + '/media/red-lion-film.mp4', { headers: { Range: 'bytes=0-99' } });
       check('showcase video is served in ranges so it can play and skip', r1.status === 206 && (await r1.arrayBuffer()).byteLength === 100);
       check('the removed Media page sends people to the home page', (await fetch(base + '/media/', { redirect: 'manual' })).headers.get('location') === '/' && (await fetch(base + '/media/red-lion/', { redirect: 'manual' })).status === 302);
       check('showcase poster image is served', (await fetch(base + '/media/img/film-poster.jpg')).status === 200);
