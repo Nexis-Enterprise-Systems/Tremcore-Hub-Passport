@@ -580,3 +580,8 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 
 
 - Lee agreed: the website now says add-on prices, and the £7.99 for both, are **per site**.
+
+## 1 January 2027 (18:30): release, Lee said "push all live"
+- Live: new Clive look, Relay ("Coming soon" stage), Company overview graph, Tools bars, doughnuts and gold bars, private Self-Managed records, both add-ons for £7.99, no Reviews or Poster Generator, per-site wording, the squashed list fix and everything logged above from 30 December.
+- **Held back:** the new Tremcore Managed section (three tabs, six gold boxes, invitation page). It has no back end yet and would show errors, so the live hub keeps the earlier Managed page, with landlord sub-hubs as one of its tabs. It stays on `managed-redesign`.
+- **Migrations to run in Supabase with this release: 0053, then 0054.**

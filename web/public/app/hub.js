@@ -83,12 +83,12 @@
   function select(options, current) {
     return h('select', {}, Object.entries(options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(current) }, label)));
   }
-  const subBadge = (c) => (c.subscription === 'active' && c.free_access ? badge('new', 'Free account') : badge('sub-' + c.subscription, SUBS[c.subscription]));
+  const subBadge = (c) => (c.subscription === 'active' && c.free_access ? badge('new', 'Free account') : settingUp(c) ? badge('new', 'Being set up') : badge('sub-' + c.subscription, SUBS[c.subscription]));
   const badge = (kind, label) => h('span', { class: 'badge ' + kind }, label);
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'prices', 'revenue']], ['System', ['activity', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Customers', ['clients', 'managed', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'prices', 'revenue']], ['System', ['activity', 'settings']]];
   // Pages that share one menu entry: the entry opens the first one, and the others are tabs along the top. The addresses have not changed.
   const TABS = { clients: [['clients', 'Clients'], ['subscriptions', 'Subscriptions']] };
   const MENU_NAME = { offers: 'Vouchers', prices: 'Website price' };   // the old Packages address opens Vouchers
@@ -101,7 +101,7 @@
   }
 
   // ---------- what needs doing (the Dashboard list and the numbers in the menu use the same figures) ----------
-  const isPaying = (c) => c.subscription === 'active' && !c.free_access, isLate = (c) => c.subscription === 'past_due', isUnpaid = (c) => c.subscription === 'trial', isLive = (c) => c.subscription !== 'cancelled';
+  const isPaying = (c) => c.subscription === 'active' && !c.free_access, isLate = (c) => c.subscription === 'past_due', settingUp = (c) => c.source === 'managed_setup' && c.subscription === 'trial', isUnpaid = (c) => c.subscription === 'trial' && !settingUp(c), isLive = (c) => c.subscription !== 'cancelled';
   async function loadWork() {
     const [companies, props, enqs, interest, hot, tasks, open] = await Promise.all([
       q(ctx.sb.from('companies').select('*')), q(ctx.sb.from('properties').select('id,company_id,name')), q(ctx.sb.from('enquiries').select('*')),
@@ -109,10 +109,10 @@
       q(ctx.sb.from('compliance_status').select('*').in('status', ['red', 'amber'])), q(ctx.sb.from('renewal_tasks').select('*')).catch(() => []),
       q(ctx.sb.from('app_settings').select('key,value').eq('key', 'self_signup_open')).catch(() => [])]);
     const coOf = Object.fromEntries(companies.map((c) => [c.id, c])), propOf = Object.fromEntries(props.map((p) => [p.id, p]));
-    const owner = (i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return c && isLive(c) ? c : null; };
+    const owner = (i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return c && isLive(c) && !settingUp(c) ? c : null; };
     const started = new Set((tasks || []).filter((t) => t.stage !== 'completed').map((t) => t.item_id));
     return { companies, props, enquiries: enqs.filter((e) => e.status === 'new'), waiting: (interest || []).filter((r) => r.status === 'registered'), signupOpen: !!(open && open[0] && open[0].value === true),
-      late: companies.filter(isLate), unpaid: companies.filter(isUnpaid),
+      late: companies.filter(isLate), unpaid: companies.filter(isUnpaid), setups: companies.filter(settingUp),
       renewals: (hot || []).filter((i) => { const c = owner(i); return c && c.level >= 2 && !started.has(i.id); }) };
   }
   // Doughnut figures for every building: numbers only. Self-Managed customers' records themselves are private from Tremcore (migration 0053);
@@ -121,7 +121,7 @@
   const isPrivate = (c) => !c || (c.level || 1) < 2;
   const PRIVATE_NOTE = 'Self-Managed records are private to the customer. Tremcore can only see the score and the address.';
   let counts4 = {}, countsAt = 0, countsTimer = null;
-  function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length }; countsAt = Date.now(); paintCounts(); }
+  function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length, managed: w.setups.length }; countsAt = Date.now(); paintCounts(); }
   function paintCounts() {
     document.querySelectorAll('.navcount').forEach((el) => { const n = counts4[el.getAttribute('data-count')] || 0; el.textContent = n ? String(n) : ''; el.hidden = !n; });
     const b = document.querySelector('.hubburger'); if (b) b.classList.toggle('has', Object.values(counts4).some(Boolean));
@@ -157,7 +157,7 @@
           h('input', { type: 'search', name: 'q', id: 'hub-search', placeholder: 'Search all clients (gas, EICR…)', 'aria-label': 'Search all clients', autocomplete: 'off', value: (location.hash.match(/^#\/search\/(.*)/) || [, ''])[1] ? decodeURIComponent(location.hash.replace(/^#\/search\//, '')) : '' })),
         h('nav', { class: 'hubnav', 'aria-label': 'Hub sections' },
           NAV_GROUPS.map(([label, keys]) => {
-            const on = menuOf(active), links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, MENU_NAME[k] || items[k], ['clients', 'renewals', 'enquiries', 'interest'].includes(k) ? h('span', { class: 'navcount', 'data-count': k, hidden: true, title: 'Needs doing' }) : null));
+            const on = menuOf(active), links = keys.filter((k) => items[k]).map((k) => h('a', { href: '#/' + k, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, MENU_NAME[k] || items[k], ['clients', 'managed', 'renewals', 'enquiries', 'interest'].includes(k) ? h('span', { class: 'navcount', 'data-count': k, hidden: true, title: 'Needs doing' }) : null));
             return links.length ? h('div', { class: 'hubgroup' }, h('div', { class: 'hubgroup-label' }, label), ...links) : null;
           })),
         h('div', { class: 'hubuser' },
@@ -233,6 +233,7 @@
       row(w.enquiries.length, 'gold', s1(w.enquiries.length, 'New enquiry to answer', 'New enquiries to answer'), some(w.enquiries.map((e) => e.company || e.name)), '#/enquiries'),
       row(w.renewals.length, 'amber', s1(w.renewals.length, 'Renewal to start for a managed client', 'Renewals to start for managed clients'), some(names(w.renewals)), '#/renewals'),
       row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Sign-up not finished', 'Sign-ups not finished'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
+      row(w.setups.length, 'gold', s1(w.setups.length, 'Managed client being set up', 'Managed clients being set up'), some(w.setups.map((c) => c.name)), w.setups.length === 1 ? '#/managed/setup/' + w.setups[0].id : '#/managed'),
       row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest')
     ].filter(Boolean);
     return goldBar('todo', 'Today\u2019s tasks', rows.length, rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
@@ -242,7 +243,7 @@
     chrome('dashboard', h('h1', {}, 'Dashboard'), loading());
     const [work, sums] = await Promise.all([loadWork(), scores()]);
     if (my !== token) return;
-    const companies = work.companies, live = companies.filter(isLive), liveIds = new Set(live.map((c) => c.id));
+    const companies = work.companies, live = companies.filter((c) => isLive(c) && !settingUp(c)), liveIds = new Set(live.map((c) => c.id));
     const mrr = companies.filter(isPaying).reduce((t, c) => t + (c.monthly_value_pence || 0), 0), free = companies.filter((c) => c.subscription === 'active' && c.free_access).length;
     const mine = sums.filter((r) => liveIds.has(r.company_id));   // cancelled clients are left out of everything here
     const byId = Object.fromEntries(live.map((c) => [c.id, c]));
@@ -275,7 +276,10 @@
         tile('Sign-up not finished', String(work.unpaid.length), '#/clients/unpaid'),
         free ? tile('Free accounts', String(free), '#/clients/free') : null,
         tile('Monthly recurring revenue', money(mrr), '#/revenue'),
-        tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients'))));
+        tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients'))),
+      window.TCTally.card(h, companies),
+      // Clive and Relay open from here, not from the menu (Lee, 1 Jan 2027)
+      h('section', { id: 'tools' }, h('h2', {}, 'Tools'), h('nav', { class: 'golinks', 'aria-label': 'Tools' }, [['clive', 'Clive', 'Sales assistant'], ['relay', 'Relay', 'Contractor referrals']].map(([k, t, sub]) => h('a', { class: 'golink', href: '#/' + k, id: 'go-' + k }, h('span', {}, h('strong', {}, t), h('small', {}, sub)), h('i', { class: 'todobar-go', 'aria-hidden': 'true' }))))));
   }
 
   // ---------- Clients ----------
@@ -1305,6 +1309,7 @@
       else if (a === 'clients') await pageClients(my, id);
       else if (a === 'subscriptions') await pageSubscriptions(my);
       else if (a === 'managed') await pageManaged(my);
+      else if (a === 'relay') { if (window.TCRelay) { window.TCRelay.mount(ctx); window.TCRelay.go(); } }
       else if (a === 'interest') await pageInterest(my);
       else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pageOffers(my, null, 'prices');
       else if (a === 'offers' || a === 'packages') await pageOffers(my);

@@ -35,7 +35,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png',
-  '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ttf': 'font/ttf', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8'
+  '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8'
 };
 
 function securityHeaders(area) {
@@ -46,11 +46,10 @@ function securityHeaders(area) {
     'Content-Security-Policy': [
       "default-src 'self'",
       isApp ? "script-src 'self' https://cdn.jsdelivr.net" : "script-src 'self'",
-      isApp ? "style-src 'self' https://fonts.googleapis.com" : "style-src 'self'",
+      "style-src 'self'",
       // The public website uses a few inline style attributes (no scripts); the sign-in app stays fully strict.
       ...(isApp ? [] : ["style-src-attr 'unsafe-inline'"]),
       "img-src 'self' data: blob:" + (SUPABASE_URL ? ' ' + SUPABASE_URL : ''),
-      ...(isApp ? ["font-src 'self' https://fonts.gstatic.com"] : []),
       'connect-src ' + (isClock ? "'self'" : connect.join(' ')),
       "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'"
     ].join('; '),
@@ -1266,7 +1265,7 @@ const server = http.createServer((req, res) => {
     }
     const ext = path.extname(file).toLowerCase();
     // The shell and service worker must always be fresh; images can be cached.
-    const cache = ['.png', '.jpg', '.jpeg', '.webp', '.mp4', '.ttf'].includes(ext) ? 'public, max-age=86400' : area === 'clock' ? 'no-store' : 'no-cache';
+    const cache = ['.png', '.jpg', '.jpeg', '.webp', '.mp4', '.ttf', '.woff2'].includes(ext) ? 'public, max-age=86400' : area === 'clock' ? 'no-store' : 'no-cache';
     const base = Object.assign(securityHeaders(area), { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': cache, 'Accept-Ranges': 'bytes' });
     // Video needs byte ranges (phones ask for the file in pieces).
     const rg = ext === '.mp4' && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');

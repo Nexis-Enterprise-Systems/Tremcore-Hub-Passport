@@ -61,6 +61,8 @@ const USERS = {
   const cfg = await (await fetch(base + '/config.json')).json();
   check('config exposes only the public URL, anon key, the app store links and RevenueCat\'s public keys (never the webhook secret)', cfg.url === process.env.SUPABASE_URL && cfg.anonKey === 'anon-public-key' && cfg.appStore === process.env.APP_STORE_URL && cfg.playStore === process.env.PLAY_STORE_URL && cfg.rcIos === 'appl_public_test_key' && cfg.rcAndroid === 'goog_public_test_key' && Object.keys(cfg).length === 6 && !JSON.stringify(cfg).includes('rc-webhook-secret'));
   const everything = await Promise.all(['/', '/app/', '/app/app.js', '/site.js', '/contact/', '/config.json'].map(async (p) => (await fetch(base + p)).text()));
+  { const idx = fs.readFileSync(path.join(__dirname, '../public/app/index.html'), 'utf8'), sw = fs.readFileSync(path.join(__dirname, '../public/app/sw.js'), 'utf8'), all = [...idx.matchAll(/src="(\/app\/[\w-]+\.js)"/g)].map((m) => m[1]);
+    check('offline copy: every script the app loads is kept for offline use', all.length > 5 && /addEventListener\('fetch'/.test(sw) && all.every((f) => sw.includes("'" + f + "'")), all.filter((f) => !sw.includes("'" + f + "'")).join()); }
   check('service-role secret never appears in anything served', !everything.join('').includes('SERVICE-SECRET') && !everything.join('').includes('rc-webhook-secret'));
   const trav = await fetch(base + '/..%2fserver.js'); check('path traversal is blocked', trav.status === 403 || trav.status === 404);
   const trav2 = await fetch(base + '/%2e%2e/server.js'); check('encoded path traversal is blocked', trav2.status === 403 || trav2.status === 404);
@@ -943,13 +945,13 @@ const USERS = {
       check('floor plan tab: Exit full screen brings the hub back with the same drawing open', await p.evaluate(() => !document.querySelector('.floorbox.full') && document.getElementById('floor-frame').dataset.same === '1' && document.getElementById('floor-full').textContent === 'Full screen'));
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
     { const sb = await p.locator('.hubside').boundingBox(), mb = await p.locator('.hubmain').boundingBox();
       check('hub desktop: the menu is a sidebar on the left and the page gets the rest of the width', sb.x === 0 && sb.width >= 240 && sb.width <= 280 && mb.x >= sb.width - 1 && mb.width > 900);
-      check('hub desktop: menu items are grouped under headings', (await p.locator('.hubgroup-label').allInnerTexts()).join().toLowerCase() === 'overview,sales,customers,growth,system');
+      check('hub desktop: menu items are grouped under headings', (await p.locator('.hubgroup-label').allInnerTexts()).join().toLowerCase() === 'overview,customers,growth,system');
       check('hub: a Refresh button sits next to Sign out (an installed phone app has no browser refresh)', (await p.locator('#hub-refresh').innerText()) === 'Refresh');
       check('hub desktop: no burger button', !(await p.locator('.hubburger').isVisible())); }
     check('hub back: the Dashboard has no Back button, other pages do', (await p.locator('#hub-back').count()) === 1);
@@ -2158,7 +2160,7 @@ const USERS = {
     await t.ctx.close();
 
     t = await hubPage(null, 'staffonly@t'); pg = t.page;
-    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Revenue,Activity');
+    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clients,Tremcore Managed,Renewals,Enquiries,Interest list,Vouchers,Revenue,Activity');
     await pg.goto(base + '/app/#/settings'); await pg.waitForSelector('.tiles');
     check('and typing the Settings address just shows the dashboard', (await h1(pg)) === 'Dashboard');
     await t.ctx.close();
@@ -2421,7 +2423,35 @@ const USERS = {
   { // Clive: the sales hub (hub > Clive)
     const t = await hubPage(); const p = t.page;
     await p.evaluate(() => { window.__mock.tables.clive_settings = [{ id: 'main', sender_email: 'info@tremcore.co.uk', website: 'https://www.tremcore.co.uk', sig_mode: 'text', price_pence: null, brochure_approved: false, links_in_email: false }]; window.__mock.tables.clive_leads = []; window.__mock.tables.clive_contacted = []; window.__mock.tables.clive_activity = []; window.__mock.tables.clive_research = []; });
-    await p.click('.hubnav >> text=Clive'); await p.waitForSelector('h1:has-text("Who’s using the hub?")');
+    { const r = await p.evaluate(() => {
+        const at = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.toISOString(); };
+        const cs = [{ name: 'A', subscription: 'active', created_at: at(-40) }, { name: 'B', subscription: 'active', created_at: at(-3) }, { name: 'Free', subscription: 'active', free_access: true, created_at: at(-9) }, { name: 'Half', subscription: 'trial', created_at: at(-9) },
+          { name: 'Gone', subscription: 'cancelled', created_at: at(-20), access_ends_at: at(-5) }, { name: 'Late', subscription: 'past_due', created_at: at(-20), payment_failed_at: at(-2) }, { name: 'Unknown', subscription: 'cancelled', created_at: at(-30) }];
+        const s = window.TCTally.series(cs, 30); return { n: s.length, last: s.slice(-7).map((x) => x.n).join(), down: window.TCTally.verdict(window.TCTally.series(cs.filter((c) => c.name !== 'B').map((c) => Object.assign({}, c, { created_at: at(-40) })), 90)), none: window.TCTally.verdict(window.TCTally.series([], 30))[1] }; });
+      check('company overview: each day counts only customers paying on that day (joined, left and overdue on the right days; free and unfinished never)', r.n === 30 && r.last === '3,2,2,3,2,2,2');
+      check('company overview: says in words when it is falling, and copes with no customers at all', r.down[0] === 'down' && /^Falling: 0 new and 2 lost or overdue/.test(r.down[1]) && /No active subscriptions yet/.test(r.none)); }
+    await p.click('.hubnav >> text=Dashboard'); await p.waitForSelector('#overview svg');
+    check('company overview: sits between Business overview and Tools, and today\'s figure is the number of paying clients', await p.evaluate(() => { const t = (i) => document.getElementById(i).getBoundingClientRect().top; return t('business') < t('overview') && t('overview') < t('tools') && document.querySelector('.tbig').textContent === document.querySelector('#business .tile .tv').textContent && document.querySelector('.ttally').textContent === document.querySelector('.tbig').textContent && !!document.querySelector('.ttipmark image'); }));
+    await p.click('[data-range="90"]'); check('company overview: 30 days, 90 days and 12 months can be chosen', (await p.locator('.trange [aria-pressed=true]').innerText()) === '90 days' && (await p.locator('#overview svg').count()) === 1);
+    { await p.locator('#overview svg').scrollIntoViewIfNeeded(); const b = await p.locator('#overview svg').boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); check('company overview: pointing at a day shows its figure and date', /\d+ active/.test(await p.locator('.ttip').innerText())); await p.mouse.move(0, 0); }
+    check('dashboard: Clive and Relay are two gold bars side by side at the bottom', await p.evaluate(() => { const a = document.getElementById('go-clive').getBoundingClientRect(), b = document.getElementById('go-relay').getBoundingClientRect(), t = document.getElementById('business').getBoundingClientRect(); return a.right <= b.left && Math.abs(a.top - b.top) < 2 && a.top >= t.bottom; }) && (await p.locator('#tools h2').innerText()) === 'Tools');
+    await p.click('#go-relay'); await p.waitForSelector('h1:has-text("Coming soon")');
+    check('relay: the real hub shows the same sky and centrepiece, says Coming soon and never shows the made-up figures', (await p.locator('#tc-sky').count()) === 1 && (await p.locator('.tccore video[poster*="core-relay"]').count()) === 1 && (await p.locator('.orb').count()) === 0 && !/ABC Electrical/.test(await p.locator('#app').innerText()));
+    {   // the demo, as the test hub shows it
+      await p.evaluate(() => { window.TCRelayDemo = true; window.TCRelay.go(); }); await p.waitForSelector('.orb');
+      check('relay demo: six circles, and a bar marked Demo', (await p.locator('.orb').count()) === 6 && (await p.locator('.cpill').innerText()) === 'Demo');
+      const bad = await p.evaluate(() => { const c = (...a) => window.TCRelay._check(...a).err || 'ok'; return [c('nope', 'a@b.co', 'x'), c('abc1399', 'sam@abc-electrical.example', 'x'), c('ABC1399', 'owner@theanchor.example', 'x'), c('ABC1399', 'new@shop.example', '1 high street rochester me1 1aa'), c(' abc1399 ', 'new@shop.example', '9 New Road')]; });
+      check('relay demo: refuses a wrong code, your own code, a repeat email and repeat premises, and accepts a good one', /not recognised/.test(bad[0]) && /your own/.test(bad[1]) && /already has/.test(bad[2]) && /premises already/.test(bad[3]) && bad[4] === 'ok');
+      await p.click('.cnav >> text=Contractors'); await p.click('text=Approve and give a code'); check('relay demo: approving a contractor gives them a code', (await p.locator('.ccode').allInnerTexts()).some((x) => /^KENTFIRE1399/.test(x.trim())));
+      await p.click('.cnav >> text=Customer page'); for (const [k, v] of [['#s-biz', 'New Shop'], ['#s-email', 'new@shop.example'], ['#s-prem', '9 New Road'], ['#s-code', 'KENTFIRE1399']]) await p.fill(k, v);
+      await p.click('text=Subscribe (pretend)'); await p.waitForSelector('text=You’re in'); await p.click('.cnav >> text=Settings'); await p.click('text=Move on 30 days'); await p.click('text=Move on 30 days'); await p.click('.cnav >> text=Rewards'); await p.waitForSelector('h1:has-text("Rewards")');
+      check('relay demo: after 60 days of paying, the contractor earns £20', (await p.locator('.ccard').allInnerTexts()).some((x) => /£20\.00 to Kent Fire Services/.test(x)));
+      await p.click('.cnav >> text=Share kit'); await p.waitForSelector('canvas.k-sticker'); check('relay demo: the share kit draws the card, sticker, QR code and banner', (await p.locator('.carts canvas').count()) === 4);
+      for (const w of [360, 768]) { await p.setViewportSize({ width: w, height: 760 }); for (const r of ['', '/contractors', '/signups', '/rewards', '/share', '/join', '/settings']) { await p.evaluate((h) => { location.hash = '#/relay' + h; }, r); await p.waitForTimeout(120); const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) check('relay demo: nothing hangs off the side at ' + w + ' on ' + (r || 'home'), false); } } await p.setViewportSize({ width: 1280, height: 900 });
+      await p.evaluate(() => { window.TCRelayDemo = false; localStorage.removeItem('relay-demo-v2'); });
+    }
+    await p.click('.ctop >> text=Hub'); await p.waitForSelector('#go-clive'); await p.waitForTimeout(150); check('tools: the moving sky is switched off and removed on leaving', (await p.locator('#tc-sky').count()) === 0);
+    await p.click('#go-clive'); await p.waitForSelector('h1:has-text("Who’s using the hub?")');
     check('Clive: a fresh session asks who is using the hub, with Lee and Steve buttons', (await p.locator('.csignin button').allInnerTexts()).filter((t2) => t2 === 'Lee' || t2 === 'Steve').length === 2);
     await p.click('button:has-text("Lee")'); await p.waitForSelector('.corbit');
     check('Clive: choosing Lee opens the home screen (the orbit) and remembers the name for next time', (await p.evaluate(() => localStorage.getItem('clive_hubname'))) === 'Lee' && (await p.locator('.cpill').innerText()) === 'Lee');
@@ -2433,8 +2463,8 @@ const USERS = {
       await p.click('.cburger'); check('Clive phone: the menu button opens all seven pages', (await p.locator('.cnav a:visible').count()) === 7);
       await p.click('.cburger'); await p.setViewportSize(was);
     }
-    await p.evaluate(() => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/blocked-on-purpose'; document.head.append(l); l.dispatchEvent(new Event('error')); });
-    check('Clive: if its lettering cannot be loaded, the page stays up', (await p.locator('#tc-boot-detail').count()) === 0 && (await p.locator('.corbit').count()) === 1);
+    await p.evaluate(() => { const c = CanvasRenderingContext2D.prototype, was = c.drawImage; c.drawImage = () => { throw new Error('blocked on purpose'); }; return new Promise((r) => setTimeout(() => { c.drawImage = was; r(); }, 300)); });
+    check('Clive: if a device cannot draw the sky, the page stays up', (await p.locator('#tc-boot-detail').count()) === 0 && (await p.locator('.corbit').count()) === 1);
     check('Clive: the hero shows the slogan and tagline', (await p.locator('.cslogan').innerText()) === 'The smart way to stay compliant' && (await p.locator('.ctag').innerText()).includes('Clive suggests, you approve'));
     check('Clive: with nothing in the pipeline yet, Today says so', (await p.locator('.ccard').first().innerText()).includes('Nothing waiting'));
 
