@@ -32,7 +32,7 @@ Last checked against the code: 11 Dec 2026 (migrations up to 0051, 840 web check
 - **Add-ons only**: a business may sign up for add-ons without the passport (`companies.has_passport = false`). The database hides compliance records, tasks and emergency information from them; the app shows Home and Settings only. Discount codes do not combine with packages or add-ons-only.
 
 ### Add-ons (bought by Level 1 clients, monthly or yearly)
-Toolbox Talks (per site), Staff Clock In / Out (per site), Poster Generator (per business) are built. Reviews is shown as "Coming soon". All four are being rebuilt later as database-saved add-ons (not started). Tremcore Managed clients get every add-on open.
+Two are sold: Toolbox Talks (£2.99 per site) and Staff Clock In / Out (£5.99 per site), or **both together for £7.99 per site** (1 Jan 2027, migration 0054). Reviews and the Poster Generator are no longer offered on the website or in the app; a business that already has posters keeps them. Tremcore Managed clients get every add-on open.
 
 ### Tremcore Managed (hub area, staff only)
 Managed offer codes (price per site set when the code is made; the client pays through Stripe monthly and becomes Level 2 with every add-on), a **floor plan** editor per site (saved in the database; a public QR page `/f/<key>` shows visitors the plan), and **landlord sub-hubs**.
