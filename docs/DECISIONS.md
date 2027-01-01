@@ -575,3 +575,5 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 ## 1 Jan 2027 - Managed clients pay by card or Direct Debit (Lee)
 Both through Stripe, so the hub updates itself. No bank transfer option. Card opens the app straight away; Direct Debit opens it when the first payment clears (the webhook already waits for this). Nothing to code for the payment page itself: Stripe offers whatever is switched on in its Dashboard, so Bacs Direct Debit must be switched on there, and it will then be offered to website customers as well unless we limit it.
 Still to build with the Managed payments: a "Direct Debit on its way" message for the client and the hub while the first payment clears, instead of "Not paid yet".
+
+- **Wording, 1 Jan 2027 (Lee):** "Not paid yet" now reads **Sign-up not finished** everywhere in the hub, because nothing is owed. The note on the Subscriptions page is simplified.
