@@ -89,6 +89,7 @@ function getTheApp(links, siteUrl) {
 function welcomeReceipt(person, siteUrl, links) {
   const first = firstName(person.name), hi = first ? 'Hi ' + first + ',' : 'Hi,';
   const paras = [hi, 'Thank you. We have received your payment and your Tremcore Passport account is now active' + (person.company ? ' for ' + person.company : '') + '.',
+    person.managed ? 'You can sign in at ' + siteUrl + '/app/ with the password you chose. Everything Tremcore set up with you is already in there. Stripe will email you a separate receipt for this payment.' :
     'You can sign in at ' + siteUrl + '/app/ to add your sites and compliance records. Stripe will email you a separate receipt for this payment, and you can see your plan in the app under Your account.',
     getTheApp(links, siteUrl),
     'If you have any questions, just reply to this email and one of the team will be in touch.'];

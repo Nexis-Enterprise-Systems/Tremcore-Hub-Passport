@@ -377,7 +377,7 @@
       const summary = h('div', { class: 'card overview' },
         setup && setup.coreOnly ? null : h('div', { class: 'welcome' }, h('h1', {}, 'Compliance'), h('p', { class: 'muted' }, 'Your compliance passport' + (site !== 'all' ? ' · ' + siteName(site) : ''))),
         ...heading(note), subtabs,
-        !rights.can_edit_compliance ? h('p', { class: 'muted' }, level > 1 ? 'Tremcore manages your compliance records for you. You can open and download every certificate. If anything looks wrong, email info@tremcore.co.uk.' : 'You can view the passport but not change it. Ask your head-office user if something needs updating.') : null,
+        !rights.can_edit_compliance ? h('p', { class: 'muted' }, level > 1 ? 'Tremcore manages your compliance records for you' + (props.some((p) => ownSite(p.id)) ? ', except at ' + props.filter((p) => ownSite(p.id)).map((p) => p.name).join(' and ') + ', where you keep your own' : '') + '. You can open and download every certificate. If anything looks wrong, email info@tremcore.co.uk.' : 'You can view the passport but not change it. Ask your head-office user if something needs updating.') : null,
         ctab !== 'due' ? h('div', { class: 'summary' }, donut(cCore),
           h('div', { class: 'legend' }, h('strong', { class: 'big' }, cCore.pct == null ? 'No checks yet' : cCore.pct + '% in date'),
             h('div', { class: 'muted' }, cCore.total ? 'Checks with no date entered count against this figure, so a missing date is never shown as green.' : 'Add your checks below and enter the date each one is next due.'))) : null,
@@ -400,7 +400,7 @@
       const empty = ctab === 'due' ? 'Nothing is due soon, overdue or missing a date. Well done.' : grows.length ? 'Nothing here.' : rows.length ? 'No ' + cgroup + ' compliance items here yet.' : rights.can_manage_compliance ? 'You have no checks yet. Add your first one with the button above.' : 'There are no checks to show yet.';
       const checksCard = h('div', { class: 'card' },
         h('div', { class: 'titlerow' }, h('h2', {}, ctab === 'due' ? 'Due Soon' : ctab === 'category' ? 'By Category' : (cgroup === 'core' ? 'Core Compliance' : 'Other Compliance')),
-          (rights.can_edit_compliance || rights.can_manage_compliance) && props.length ? h('div', { class: 'btnrow' }, h('button', { class: 'btn small ghost', id: 'bulk-upload', type: 'button', onclick: () => viewBulk() }, 'Bulk upload'), rights.can_manage_compliance ? h('button', { class: 'btn small ghost', id: 'manage-sites', type: 'button', onclick: () => viewSites() }, multi ? 'Checks by site' : 'Choose checks') : null, rights.can_manage_compliance ? h('button', { class: 'btn small', id: 'add-check', type: 'button', onclick: () => viewAdd() }, 'Add a check') : null) : null),
+          (rights.can_edit_compliance || rights.can_manage_compliance) && props.length ? h('div', { class: 'btnrow' }, h('button', { class: 'btn small ghost', id: 'bulk-upload', type: 'button', onclick: () => viewBulk() }, 'Bulk upload'), rights.can_manage_compliance ? h('button', { class: 'btn small ghost', id: 'manage-sites', type: 'button', onclick: () => viewSites() }, multi ? 'Checks by site' : 'Choose checks') : null, rights.can_manage_compliance ? h('button', { class: 'btn small', id: 'add-check', type: 'button', onclick: () => viewAdd() }, 'Add a check') : null) : rights.can_manage && props.some((p) => ownSite(p.id)) ? h('div', { class: 'btnrow' }, h('button', { class: 'btn small', id: 'add-check', type: 'button', onclick: () => viewAdd() }, 'Add a check')) : null),
         body.length && ctab !== 'category' ? h('div', { class: 'thead' + (multi ? '' : ' nosite'), 'aria-hidden': 'true' }, h('span', {}, ''), h('span', {}, 'Check'), multi ? h('span', {}, 'Site') : null, h('span', {}, 'Next due'), h('span', {}, 'Status')) : null,
         ...(body.length ? body : [h('p', { class: 'muted' }, empty)]));
       // Business insurance missed at set-up: one tap adds the missing insurance checks to the sites being shown.
@@ -1070,6 +1070,7 @@
         h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', { id: 'plan-name' }, !rights.has_passport ? 'Add-ons only' : pkg ? 'Package: ' + pkg.name : lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Managed Compliance' : 'Property & Compliance Managed')),
         h('div', { class: 'kv' }, h('span', {}, 'Sites'), h('span', {}, String(n))),
         pkg ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, yearly ? money(yearlyPence({ price_pence: pkg.monthly_first_pence }) + yearlyPence({ price_pence: pkg.monthly_extra_pence }) * Math.max(n - 1, 0)) + ' per year' : money(pkg.monthly_first_pence + pkg.monthly_extra_pence * Math.max(n - 1, 0)) + ' per month')) :
+        lvl > 1 && company && props.some((p) => p.passport_pence != null) ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, company.monthly_value_pence ? money(company.monthly_value_pence) + ' per month' : 'Nothing to pay')) :
         lvl === 1 && rights.has_passport ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(TCP().annual[0] + TCP().annual[1] * Math.max(n - 1, 0)) + ' per year' : money(TCP().monthly[0] + TCP().monthly[1] * Math.max(n - 1, 0)) + ' per month')) : null,
         // The introductory offer, while it lasts: the first site is cheaper until the end date, then the normal price carries on by itself.
         lvl === 1 && !yearly && company && company.offer_ends_at && new Date(company.offer_ends_at) > new Date()
@@ -1163,19 +1164,21 @@
     }
 
     // ---------- one check ----------
+    // A managed client keeps the records of any building Tremcore does not look after (the database allows exactly the same).
+    const ownSite = (pid) => !!(company && company.level > 1 && (props.find((p) => p.id === pid) || {}).managed === false);
     async function viewItem(id, note, reading) {
       page('form', h('div', { class: 'card' }, h('p', { class: 'muted center' }, 'Loading…')));
       const r = await sb.from('compliance_status').select('*').eq('id', id).maybeSingle();
       const item = r.data;
       if (!item) { await reload(); return viewList('That check could not be found. It may have been removed.'); }
       const dr = await sb.from('documents').select('id,filename,storage_path,uploaded_at,size_bytes').eq('item_id', id).order('uploaded_at', { ascending: false });
-      const docs = (dr && dr.data) || [];
+      const docs = (dr && dr.data) || [], canEdit = rights.can_edit_compliance || (ownSite(item.property_id) && rights.can_edit), canManage = rights.can_manage_compliance || (ownSite(item.property_id) && rights.can_manage);
       const msg = h('div', { id: 'item-msg' });
       // A note is a plain string (good news, green) or { err: 'text' } (a problem, red), so a failed read is not shown as a success.
       if (note) message(msg, note && note.err ? 'err' : 'ok', note && note.err ? note.err : note);
 
       let form;
-      if (rights.can_edit_compliance) {
+      if (canEdit) {
         const last = h('input', { id: 'f-last', type: 'date', value: item.last_done || '' });
         const freq = h('input', { id: 'f-freq', type: 'number', min: '1', max: '120', inputmode: 'numeric', value: item.frequency_months || '' });
         const due = h('input', { id: 'f-due', type: 'date', value: item.due_date || '' });
@@ -1310,14 +1313,14 @@
       const docsBox = h('div', { class: 'docs' }, h('h3', {}, 'Certificates and documents'),
         ...(docs.length ? docs.map((d) => h('div', { class: 'doc' }, h('span', { class: 'fname' }, d.filename),
           h('button', { class: 'linkbtn', type: 'button', onclick: () => openDoc(d) }, 'Open'),
-          rights.can_edit_compliance && READABLE.test(d.filename || '') ? h('button', { class: 'linkbtn', type: 'button', 'data-read': d.id, onclick: () => readDoc(d.id) }, 'Read details') : null,
-          rights.can_manage_compliance ? h('button', { class: 'linkbtn', type: 'button', onclick: () => delDoc(d) }, 'Delete') : null))
+          canEdit && READABLE.test(d.filename || '') ? h('button', { class: 'linkbtn', type: 'button', 'data-read': d.id, onclick: () => readDoc(d.id) }, 'Read details') : null,
+          canManage ? h('button', { class: 'linkbtn', type: 'button', onclick: () => delDoc(d) }, 'Delete') : null))
           : [h('p', { class: 'muted' }, 'No documents yet.')]),
-        rights.can_edit_compliance ? h('div', {}, h('label', { for: 'file' }, 'Add a certificate or document'), fileIn, upBtn, h('p', { class: 'muted small' }, 'For a PDF or a photo, we read it and fill in the dates and number for you to check. Nothing is saved until you press Save.')) : null);
+        canEdit ? h('div', {}, h('label', { for: 'file' }, 'Add a certificate or document'), fileIn, upBtn, h('p', { class: 'muted small' }, 'For a PDF or a photo, we read it and fill in the dates and number for you to check. Nothing is saved until you press Save.')) : null);
 
       // Removing a check also removes its documents from storage, so nothing is left behind.
       let remove = null;
-      if (rights.can_manage_compliance) {
+      if (canManage) {
         const go = h('button', { class: 'btn ghost', type: 'button', id: 'remove-check' }, 'Remove this check');
         go.addEventListener('click', () => {
           const sure = h('button', { class: 'btn', type: 'button', id: 'remove-confirm' }, 'Yes, remove it and its documents');
@@ -1340,7 +1343,7 @@
         props.length > 1 ? h('p', { class: 'muted' }, siteName(item.property_id)) : null,
         h('div', { class: 'kv' }, h('span', {}, 'Basis'), h('span', {}, BASIS[item.basis] || 'Standard')),
         h('div', { class: 'kv grpline', id: 'core-line' }, h('span', {}, (isCore(item) ? 'Core' : 'Other') + ' Compliance'), h('span', { class: 'muted small' }, isCore(item) ? 'Counts towards the score' : 'Not counted in the score')),
-        rights.can_edit_compliance ? h('button', { class: 'btn small ghost', id: 'move-group', type: 'button', onclick: (e) => busy(e.target, async () => {
+        canEdit ? h('button', { class: 'btn small ghost', id: 'move-group', type: 'button', onclick: (e) => busy(e.target, async () => {
           const u = await sb.from('compliance_items').update({ is_core: !isCore(item) }).eq('id', id);
           if (u.error) return message(msg, 'err', 'Sorry, that could not be changed. You may not have permission to change this check.');
           await reload(); viewItem(id, 'Moved to ' + (isCore(item) ? 'Other' : 'Core') + ' Compliance.');
@@ -1586,6 +1589,7 @@
     }
 
     function viewAdd() {
+      const mine = rights.can_manage_compliance ? props : props.filter((p) => ownSite(p.id));
       const msg = h('div', { id: 'add-msg' });
       const title = h('input', { id: 'a-title', maxlength: '120', required: true });
       const groups = Array.from(new Set(GROUPS.concat(items.map((i) => i.grp).filter(Boolean)))).sort();
@@ -1595,8 +1599,8 @@
       const freq = h('input', { id: 'a-freq', type: 'number', min: '1', max: '120', inputmode: 'numeric' });
       const last = h('input', { id: 'a-last', type: 'date' });
       const due = h('input', { id: 'a-due', type: 'date' });
-      const siteBoxes = props.length > 1 ? h('fieldset', { class: 'sitepick' }, h('legend', {}, 'Which sites need this check?'),
-        ...props.map((p) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'a-site', value: p.id, checked: site === 'all' || site === p.id }), ' ' + p.name))) : null;
+      const siteBoxes = mine.length > 1 ? h('fieldset', { class: 'sitepick' }, h('legend', {}, 'Which sites need this check?'),
+        ...mine.map((p) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'a-site', value: p.id, checked: site === 'all' || site === p.id }), ' ' + p.name))) : null;
       const suggest = () => { const d = addMonths(last.value, parseInt(freq.value, 10)); if (d) due.value = d; };
       last.addEventListener('input', suggest); freq.addEventListener('input', suggest);
       const save = h('button', { class: 'btn', type: 'submit' }, 'Add this check');
@@ -1607,7 +1611,7 @@
         const f = freq.value.trim() === '' ? null : Number(freq.value);
         if (f !== null && (!Number.isInteger(f) || f < 1 || f > 120)) return message(msg, 'err', 'Repeat every: please enter a whole number of months between 1 and 120, or leave it empty.');
         if (!validDate(last.value) || !validDate(due.value)) return message(msg, 'err', 'Please check the dates.');
-        const target = siteBoxes ? Array.from(siteBoxes.querySelectorAll('input:checked')).map((x) => x.value) : props.map((p) => p.id);
+        const target = siteBoxes ? Array.from(siteBoxes.querySelectorAll('input:checked')).map((x) => x.value) : mine.map((p) => p.id);
         if (!target.length) return message(msg, 'err', 'Please tick at least one site.');
         let uid = null; try { uid = (await sb.auth.getSession()).data.session.user.id; } catch { uid = null; }
         await busy(save, async () => {

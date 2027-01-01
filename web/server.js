@@ -117,6 +117,7 @@ async function handleEnquiry(req, res) {
 
 const { complianceReminder, taskAlert, managedNotice, fromLines, interestThanks, welcomeReceipt, paymentFailed, COMPANY } = require('./mail-template');
 const { voucherMail } = require('./voucher-mail');
+const { managedMail } = require('./managed-mail');
 const { sendPush, pushConfigured, reminderPush, taskPush } = require('./push.js');
 // Changes every time the site is deployed (Railway gives the commit; otherwise the time this copy started). The app compares it to show "Update now".
 const BUILD_ID = String(process.env.RAILWAY_GIT_COMMIT_SHA || process.env.BUILD_ID || Date.now());
@@ -682,18 +683,26 @@ async function handleCheckout(req, res) {
       if (!code.ok) return out(502, { error: 'Sorry, we could not open your free access. Please contact Tremcore.' });
       return out(200, { url: proto + '://' + req.headers.host + '/app/?paid=1', free: true });
     }
-    if (!STRIPE_SECRET_KEY) return out(503, { error: 'Online payment is not switched on yet.' });
     let mprice = null;
     try { const cr = await fetch(SUPABASE_URL + '/rest/v1/companies?id=eq.' + encodeURIComponent(info.company_id) + '&select=offer_code', { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1] }, signal: AbortSignal.timeout(8000) }); mprice = cr.ok ? await managedPrice(((await cr.json())[0] || {}).offer_code) : null; } catch (e) { mprice = null; }
     if (offer && !mprice) await ensureOfferCoupon(offer);
     // A package or add-ons-only sign-up that came back to pay later: the database remembers what they chose.
     let planRow = null;
     try { const plr = await fetch(SUPABASE_URL + '/rest/v1/rpc/billing_plan', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(8000) }); if (plr.ok) planRow = await plr.json(); } catch (e) { planRow = null; }
+    if (planRow && planRow.managed) {   // set up by Tremcore in the hub: exactly what was agreed
+      if (planRow.pending) return out(409, { error: MACCEPT.payment_pending[1] });
+      if (!SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'Online payment is not switched on yet.' });
+      const h = { headers: svcHead(), signal: AbortSignal.timeout(8000) }, one = async (p) => { const r0 = await fetch(SUPABASE_URL + '/rest/v1/' + p, h); if (!r0.ok) throw new Error('managed read ' + r0.status); return r0.json(); };
+      const co = (await one('companies?id=eq.' + info.company_id + '&select=name'))[0] || {}, ps = await one('properties?company_id=eq.' + info.company_id + '&select=name,managed,managed_pence,passport_pence&order=created_at,id');
+      const p = await managedPay({ company_id: info.company_id, company: co.name, email: info.email, total_pence: planRow.managed_total, sites: ps.map((x) => ({ name: x.name, pence: (x.managed === false ? 0 : x.managed_pence || 0) + (x.passport_pence || 0) })) }, proto + '://' + req.headers.host, false);
+      return out(p.status, p.body);
+    }
     const catalog = await getPrices();
     const pkg = planRow && planRow.package_code ? (catalog.packages || []).find((p) => p.code === planRow.package_code) : null;
     if (planRow && planRow.package_code && !pkg) return out(409, { error: 'The package you chose is no longer on offer. Please contact Tremcore and we will sort it out.' });
     const chosen = planRow && planRow.has_passport === false && Array.isArray(planRow.signup_extras) ? planRow.signup_extras.map((c) => (catalog.extras || []).find((e) => e.code === c)).filter(Boolean) : [];
     if (planRow && planRow.has_passport === false && !chosen.length) return out(409, { error: 'The add-ons you chose are no longer on offer. Please contact Tremcore and we will sort it out.' });
+    if (!STRIPE_SECRET_KEY) return out(503, { error: 'Online payment is not switched on yet.' });
     const params = mprice ? billing.managedCheckoutParams({ companyId: info.company_id, sites: info.sites, perSitePence: mprice, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS })
       : pkg ? billing.packageCheckoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, pkg })
       : chosen.length ? billing.addonsCheckoutParams({ companyId: info.company_id, sites: info.sites, interval: info.billing_interval, email: info.email, origin: proto + '://' + req.headers.host, methods: STRIPE_METHODS, extras: chosen })
@@ -1079,6 +1088,129 @@ async function handleSendVoucher(req, res) {
     return out(200, { ok: true, sent: true, link });
   } catch (e) { console.error('send voucher error', e.message); return out(502, { error: 'Sorry, that did not work. Please try again.' }); }
 }
+// ---- Tremcore Managed: the invitation (hub, box 6), the page its button opens, and prices once they have signed up (migration 0055).
+const MANAGED_OLD_DB = 'The database update for Tremcore Managed (0055) has not been run yet.';
+const svcHead = () => ({ apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' });
+const svcRpc = (name, body) => fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: svcHead(), body: JSON.stringify(body || {}), signal: AbortSignal.timeout(8000) });
+const managedGate = (req) => String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
+async function handleSendManaged(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return out(503, { error: 'Not switched on yet.' });
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return out(401, { error: 'Please sign in again.' });
+  let d; try { d = JSON.parse(await readBody(req, 12000)); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
+  const cid = String((d && d.company) || ''), preview = !!(d && d.preview), to = clip(d && d.to, 200).toLowerCase(), subject = clip(d && d.subject, 150);
+  const text = String((d && d.text) || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 5000);
+  if (!/^[0-9a-f-]{36}$/i.test(cid)) return out(422, { error: 'That client was not found.' });
+  if (!preview && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || !subject || !text)) return out(422, { error: 'The email needs an address, a subject and a message.' });
+  if (!preview && offerLimited(managedGate(req))) return out(429, { error: 'Too many emails in a short time. Please wait a few minutes.' });
+  const mine = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' };
+  const get = async (p) => { const r = await fetch(SUPABASE_URL + '/rest/v1/' + p, { headers: mine, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('read ' + p.split('?')[0] + ' ' + r.status); return r.json(); };
+  try {
+    const rs = await fetch(SUPABASE_URL + '/rest/v1/rpc/is_tremcore', { method: 'POST', headers: mine, body: '{}', signal: AbortSignal.timeout(8000) });
+    if (rs.status === 401) return out(401, { error: 'Please sign in again.' });
+    if (!rs.ok || (await rs.json().catch(() => false)) !== true) return out(403, { error: 'Only signed-in Tremcore staff can send invitations.' });
+    const co = (await get('companies?id=eq.' + cid + '&select=id,name,level,subscription,contact_name,contact_email'))[0], setup = co ? (await get('managed_setups?company_id=eq.' + cid + '&select=*'))[0] : null;
+    if (!co || co.level < 2 || !setup) return out(404, { error: 'That client was not found.' });
+    if (co.subscription !== 'trial') return out(409, { error: 'They have already signed up, so there is nothing to send.' });
+    const props = await get('properties?company_id=eq.' + cid + '&select=id,name,address,postcode,managed,managed_pence,passport_pence&order=created_at,id'), ids = props.map((p) => p.id).join(',');
+    if (!props.length) return out(409, { error: 'Add their building in box 1 first.' });
+    const count = (t, keep) => get(t + '?property_id=in.(' + ids + ')&select=*').then((l) => l.filter(keep || (() => true)).length).catch(() => 0);
+    const siteUrl = (req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host, link = siteUrl + '/app/?managed=' + setup.token;
+    if (preview) {
+      const info = { checks: await count('compliance_items', (i) => i.is_core !== false), documents: await count('documents'), tasks: await count('tasks', (t) => t.status === 'pending'), staff: await count('staff_members'), plans: await count('floor_plans', (f) => (Array.isArray(f.data) ? f.data : []).some((x) => x && x.published)) };
+      const mail = managedMail(co, props, info); return out(200, { ok: true, subject: mail.subject, text: mail.text, link });
+    }
+    const missing = ['customer', 'pricing', 'floor', 'core', 'app'].filter((k) => !(setup.done || []).includes(k));
+    if (missing.length) return out(409, { error: 'Finish boxes 1 to 5 first.' });
+    const total = props.reduce((t, p) => t + (p.managed === false ? 0 : p.managed_pence || 0) + (p.passport_pence || 0), 0);
+    if (total > 0 && total < 100) return out(409, { error: 'The total in box 2 needs to be £1.00 a month or more, or nothing at all.' });
+    if (!EMAIL_API_KEY || !EMAIL_FROM) return out(200, { ok: true, sent: false, link, note: 'The email service is not set up yet, so nothing was sent.' });
+    const mark = (row) => fetch(SUPABASE_URL + '/rest/v1/managed_setups?company_id=eq.' + cid, { method: 'PATCH', headers: mine, body: JSON.stringify(row), signal: AbortSignal.timeout(8000) });
+    const mr = await mark({ invited_at: new Date().toISOString(), invited_to: to }); if (!mr.ok) throw new Error('mark invited ' + mr.status);   // first, so the button works the moment it lands
+    const lines = text.split('\n'); let at = lines.findIndex((l) => /button below/i.test(l)); if (at < 0) { const k = lines.lastIndexOf('Kind regards,'); at = (k < 0 ? lines.length : k) - 1; }
+    lines.splice(at + 1, 0, '', link);   // the gold button goes here
+    const html = fromLines(lines, { link, label: 'Open my passport', title: 'Your Tremcore passport is ready', subject, siteUrl, why: 'You are receiving this email because you agreed for Tremcore to set up your Compliance Passport.' });
+    const er = await fetch(EMAIL_API + '/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + EMAIL_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: EMAIL_FROM, reply_to: COMPANY.email, to: [to], subject, text: lines.join('\n'), html }), signal: AbortSignal.timeout(10000) }).catch(() => ({ ok: false, status: 0 }));
+    if (!er.ok) { console.error('managed invitation failed', er.status); await mark({ invited_at: setup.invited_at, invited_to: setup.invited_to }).catch(() => null); return out(200, { ok: true, sent: false, note: 'The email could not be sent (' + er.status + '). Please check the address and try again.' }); }
+    return out(200, { ok: true, sent: true });
+  } catch (e) { console.error('send managed error', e.message); return out(502, { error: /managed_setups 404/.test(e.message) ? MANAGED_OLD_DB : 'Sorry, that did not work. Please try again.' }); }
+}
+const MTOKEN = /^[0-9a-f]{64}$/;
+async function handleManagedInvite(req, res, query) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'Not switched on yet.' });
+  if (ticketLimited(managedGate(req))) return out(429, { error: 'Too many tries. Please wait a few minutes.' });
+  const t = String(query.get('t') || ''); if (!MTOKEN.test(t)) return out(404, { error: 'This invitation has ended.' });
+  try {
+    const r = await svcRpc('managed_invite_info', { p_token: t }), d = r.ok ? await r.json() : null;
+    if (!d) return out(404, { error: 'This invitation has ended.' });
+    return out(200, { company: d.company, contact: d.contact, email: d.email, total_pence: d.total_pence, sites: d.sites, pending: !!d.pending });
+  } catch (e) { console.error('managed invite error', e.message); return out(502, { error: 'Sorry, that did not work. Please try again.' }); }
+}
+const MACCEPT = { invite_ended: [410, 'This invitation has ended. Please email info@tremcore.co.uk and we will send you a new one.'], payment_pending: [409, 'Your Direct Debit is already on its way. Your passport opens when it clears.'],
+  no_login: [409, 'We could not create your login. Please try again.'], email_in_use: [409, 'That email already has a Tremcore account. Please email info@tremcore.co.uk and we will sort it out.'] };
+async function handleManagedAccept(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'Not switched on yet.' });
+  if (checkoutLimited(managedGate(req))) return out(429, { error: 'Too many attempts. Please wait a few minutes.' });
+  let d; try { d = JSON.parse(await readBody(req, 2000)); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
+  const t = String((d && d.token) || ''); if (!MTOKEN.test(t)) return out(410, { error: MACCEPT.invite_ended[1] });
+  try {
+    if (d.preview) { const pr = await svcRpc('managed_invite_info', { p_token: t }), info = pr.ok ? await pr.json() : null; return info ? out(200, { ok: true, next: '?setup=' + info.company_id + '&mode=customer' }) : out(410, { error: MACCEPT.invite_ended[1] }); }
+    const r = await svcRpc('managed_accept', { p_token: t });
+    if (!r.ok) { const j = await r.json().catch(() => ({})), hit = MACCEPT[String(j.message || '')]; if (!hit) console.error('managed_accept refused', r.status, String(j.message || '').slice(0, 120)); return hit ? out(hit[0], { error: hit[1] }) : out(502, { error: 'Sorry, that did not work. Please try again.' }); }
+    const info = await r.json(), origin = (req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host;
+    const p = await managedPay(info, origin, true); return out(p.status, p.body);
+  } catch (e) { console.error('managed accept error', e.message); return out(502, { error: 'Sorry, we could not open the payment page. Nothing has been charged. Please try again.' }); }
+}
+// Opens it if there is nothing to pay, otherwise the Stripe page for exactly what was agreed.
+async function managedPay(info, origin, welcome) {
+  if (!info.total_pence) { const f = await svcRpc('managed_open_free', { p_company: info.company_id }); if (!f.ok || (await f.json()) !== true) return { status: 502, body: { error: 'Sorry, we could not open your passport. Please email info@tremcore.co.uk.' } }; return { status: 200, body: { url: origin + (welcome ? '/app/?welcome=1&free=1' : '/app/?paid=1'), free: true } }; }
+  if (!STRIPE_SECRET_KEY) return { status: 503, body: { error: 'Online payment is not switched on yet.' } };
+  const params = billing.managedSetupCheckoutParams({ companyId: info.company_id, company: info.company, sites: info.sites, totalPence: info.total_pence, email: info.email, origin, methods: STRIPE_METHODS, welcome });
+  const sr = await fetch(STRIPE_API + '/v1/checkout/sessions', { method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
+  const sj = await sr.json().catch(() => ({}));
+  if (!sr.ok || !sj.url) { console.error('stripe managed checkout failed', sr.status, sj && sj.error && sj.error.message); return { status: 502, body: { error: 'Sorry, we could not open the payment page. Nothing has been charged. Please try again.' } }; }
+  return { status: 200, body: { url: sj.url } };
+}
+// A signed-up client's price, or a new building. The database first, then Stripe; if Stripe refuses, the database is put back.
+const MPRICE = { not_allowed: [403, 'Only a Tremcore administrator signed in with 2FA can change what a client pays.'], not_signed_up: [409, 'They have not signed up yet.'], total_too_small: [422, 'The total needs to be £1.00 a month or more, or nothing at all.'],
+  no_payment_method: [409, 'This client opened with nothing to pay, so there is no card or Direct Debit to charge. Their price was not changed.'], price_missing: [422, 'Every building needs a price. Fill them all in on box 2.'], invalid_price: [422, 'Enter each price as pounds, up to £10,000.'] };
+async function handleManagedPrice(req, res) {
+  const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  if (!originAllowed(req)) return out(403, { error: 'Not allowed.' });
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'Not switched on yet.' });
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return out(401, { error: 'Please sign in again.' });
+  let d; try { d = JSON.parse(await readBody(req, 60000)); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
+  if (!/^[0-9a-f-]{36}$/i.test(String((d && d.company) || '')) || !Array.isArray(d.sites) || !d.sites.length) return out(400, { error: 'Sorry, that could not be read.' });
+  let plan;
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/set_managed_prices', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' }, body: JSON.stringify({ p_company: d.company, p_sites: d.sites }), signal: AbortSignal.timeout(8000) });
+    if (r.status === 401) return out(401, { error: 'Please sign in again.' });
+    if (!r.ok) { const j = await r.json().catch(() => ({})), hit = MPRICE[String(j.message || '')]; return hit ? out(hit[0], { error: hit[1] }) : out(r.status === 404 ? 503 : 422, { error: r.status === 404 ? MANAGED_OLD_DB : 'Sorry, those prices could not be saved.' }); }
+    plan = await r.json();
+  } catch (e) { console.error('managed price error', e.message); return out(502, { error: 'Sorry, that could not be saved. Please try again.' }); }
+  if (!plan.subscription || plan.total === plan.was) return out(200, { ok: true, total: plan.total, added: plan.added });
+  try {
+    if (!STRIPE_SECRET_KEY) throw new Error('no stripe key');
+    const sk = { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64') }, url = STRIPE_API + '/v1/subscriptions/' + encodeURIComponent(plan.subscription);
+    const gr = await fetch(url + '?expand[]=items.data.price.product', { headers: sk, signal: AbortSignal.timeout(10000) }); if (!gr.ok) throw new Error('stripe read ' + gr.status);
+    const items = ((await gr.json()).items || {}).data || []; if (items.length !== 1 || items[0].price.recurring.interval !== 'month') throw new Error('unexpected subscription lines ' + items.length);
+    const sr = await fetch(url, { method: 'POST', headers: { ...sk, 'Content-Type': 'application/x-www-form-urlencoded' }, body: billing.managedTotalParams({ itemId: items[0].id, productId: items[0].price.product.id, unitPence: plan.total }).toString(), signal: AbortSignal.timeout(10000) });
+    if (!sr.ok) { const j = await sr.json().catch(() => ({})); throw new Error('stripe update ' + sr.status + ' ' + (j.error && j.error.message)); }
+  } catch (e) {
+    console.error('managed price stripe error', e.message);
+    const u = await svcRpc('undo_managed_prices', { p_company: d.company, p_was: plan.was, p_previous: plan.previous, p_added: plan.added }).catch(() => null);
+    if (!u || !u.ok) console.error('could not put managed prices back', d.company);
+    return out(502, { error: 'we could not update their payment, so nothing has been changed. Please try again.' });
+  }
+  return out(200, { ok: true, total: plan.total, added: plan.added });
+}
+
 async function handleSendOffer(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   const origin = req.headers.origin;
@@ -1126,16 +1258,16 @@ async function handleSendOffer(req, res) {
 // Stripe tells us a payment happened. We only believe a message that carries Stripe's signature.
 // Welcome/receipt after the FIRST payment, and a failed-payment alert. Only for events we have just applied (never duplicates), and never blocks the webhook.
 async function webhookEmails(act, ev, req) {
-  const first = ev.type === 'checkout.session.completed' && act.action === 'paid';
+  const first = (ev.type === 'checkout.session.completed' || ev.type === 'checkout.session.async_payment_succeeded') && act.action === 'paid';   // card, or a Direct Debit that has cleared
   if (!(first || act.action === 'failed') || !EMAIL_API_KEY || !EMAIL_FROM) return;
   const svc = { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY };
   const filter = act.company ? 'id=eq.' + encodeURIComponent(act.company) : act.customer ? 'stripe_customer_id=eq.' + encodeURIComponent(act.customer) : null;
   if (!filter) return;
-  const r = await fetch(SUPABASE_URL + '/rest/v1/companies?' + filter + '&select=name,contact_name,contact_email&limit=1', { headers: svc, signal: AbortSignal.timeout(8000) });
+  const r = await fetch(SUPABASE_URL + '/rest/v1/companies?' + filter + '&select=name,contact_name,contact_email,source&limit=1', { headers: svc, signal: AbortSignal.timeout(8000) });
   const c = r.ok ? (await r.json())[0] : null;
   if (!c) return;
   const proto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0], site = proto + '://' + req.headers.host;
-  const person = { name: c.contact_name, company: c.name, email: c.contact_email };
+  const person = { name: c.contact_name, company: c.name, email: c.contact_email, managed: c.source === 'managed_setup' };
   const send1 = async (to, mail) => {
     const er = await fetch(EMAIL_API + '/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + EMAIL_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: EMAIL_FROM, to: [to], reply_to: COMPANY.email, subject: mail.subject, text: mail.text, html: mail.html }), signal: AbortSignal.timeout(8000) });
@@ -1153,6 +1285,11 @@ async function handleWebhook(req, res) {
   if (!billing.verifySignature(raw, req.headers['stripe-signature'], STRIPE_WEBHOOK_SECRET)) return out(400, { error: 'bad signature' });
   let ev; try { ev = JSON.parse(raw); } catch { return out(400, { error: 'bad json' }); }
   const act = billing.eventToAction(ev);
+  {   // A managed client's first Direct Debit: on its way, or it bounced. (Cleared is an ordinary payment, below.)
+    const o = ev && ev.data && ev.data.object, kind = o && o.metadata && o.metadata.kind === 'managed_setup' && (o.client_reference_id || o.metadata.company_id);
+    const on = kind && ev.type === 'checkout.session.completed' && o.payment_status === 'unpaid' ? true : kind && ev.type === 'checkout.session.async_payment_failed' ? false : null;
+    if (on !== null) { const r = await svcRpc('managed_pending', { p_company: kind, p_on: on }).catch(() => null); return r && r.ok ? out(200, { result: on ? 'pending' : 'not_paid' }) : out(500, { error: 'try again' }); }
+  }
   if (!act) return out(200, { ignored: true });
   try {
     const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/apply_stripe_event', { method: 'POST',
@@ -1233,6 +1370,10 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && pathname === '/api/interest') return handleInterest(req, res);
   if (req.method === 'POST' && pathname === '/api/send-launch') return handleSendLaunch(req, res);
   if (req.method === 'POST' && pathname === '/api/send-offer') return handleSendOffer(req, res);
+  if (req.method === 'POST' && pathname === '/api/send-managed') return handleSendManaged(req, res);
+  if (req.method === 'GET' && pathname === '/api/managed-invite') return handleManagedInvite(req, res, new URL(req.url, 'http://x').searchParams);
+  if (req.method === 'POST' && pathname === '/api/managed-accept') return handleManagedAccept(req, res);
+  if (req.method === 'POST' && pathname === '/api/managed-price') return handleManagedPrice(req, res);
   if (req.method === 'POST' && pathname === '/api/send-voucher') return handleSendVoucher(req, res);
   if (req.method === 'POST' && pathname === '/api/read-document') return handleReadDocument(req, res);
   if (req.method === 'POST' && pathname === '/api/stripe-webhook') return handleWebhook(req, res);

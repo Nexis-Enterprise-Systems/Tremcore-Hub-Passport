@@ -66,6 +66,33 @@ function managedCheckoutParams({ companyId, sites, perSitePence, email, origin, 
   return q;
 }
 
+// A managed client set up in the hub: one monthly line for everything agreed, building by building. Nothing else is charged.
+function managedSetupCheckoutParams({ companyId, company, sites, totalPence, email, origin, methods, welcome }) {
+  if (!companyId || !Array.isArray(sites) || !sites.length || !(Number.isInteger(totalPence) && totalPence >= 100 && totalPence <= 10000000)) throw new Error('bad checkout details');
+  const q = new URLSearchParams(), each = sites.map((s) => s.name + ' \u00a3' + (s.pence / 100).toFixed(2)).join(', ');
+  q.set('mode', 'subscription');
+  q.set('client_reference_id', companyId);
+  if (email) q.set('customer_email', email);
+  q.set('metadata[company_id]', companyId); q.set('metadata[kind]', 'managed_setup');
+  q.set('subscription_data[metadata][company_id]', companyId);
+  q.set('line_items[0][quantity]', '1');
+  q.set('line_items[0][price_data][currency]', 'gbp');
+  q.set('line_items[0][price_data][unit_amount]', String(totalPence));
+  q.set('line_items[0][price_data][recurring][interval]', 'month');
+  q.set('line_items[0][price_data][product_data][name]', 'Tremcore passport for ' + String(company || 'your business').slice(0, 160));
+  q.set('line_items[0][price_data][product_data][description]', each.length > 480 ? each.slice(0, 477) + '...' : each);
+  (methods || []).forEach((m, i) => q.set(`payment_method_types[${i}]`, m));
+  q.set('success_url', origin + (welcome ? '/app/?welcome=1' : '/app/?paid=1'));
+  q.set('cancel_url', origin + (welcome ? '/app/?welcome=0' : '/app/?paid=0'));
+  return q;
+}
+// Their new monthly total, from the next payment on. An older client's line may be priced per site, so the quantity goes to one.
+function managedTotalParams({ itemId, productId, unitPence }) {
+  const q = itemPriceParams({ itemId, productId, interval: 'month', unitPence });
+  q.set('items[0][quantity]', '1');
+  return q;
+}
+
 // A package (built in the hub): the package's own price for the first site and each extra site, monthly or yearly. The add-ons it includes are opened by the database when it is paid.
 function packageCheckoutParams({ companyId, sites, interval, email, origin, methods, welcome, pkg }) {
   if (!pkg || !pkg.code || !Array.isArray(pkg.monthly) || !Array.isArray(pkg.annual) || !companyId || !(sites >= 1 && sites <= 100)) throw new Error('bad checkout details');
@@ -181,7 +208,7 @@ function addSiteItemParams({ existingItemId, existingQuantity, unitPence, interv
 
 // Change what ONE existing subscription line costs from the next invoice on (no refund or extra charge for the current period).
 function itemPriceParams({ itemId, productId, interval, unitPence }) {
-  if (!itemId || !productId || !(unitPence >= 0 && unitPence <= 1000000) || !['month', 'year'].includes(interval)) throw new Error('bad price details');
+  if (!itemId || !productId || !(unitPence >= 0 && unitPence <= 10000000) || !['month', 'year'].includes(interval)) throw new Error('bad price details');
   const q = new URLSearchParams();
   q.set('proration_behavior', 'none');
   q.set('items[0][id]', itemId);
@@ -235,4 +262,4 @@ function eventToAction(ev) {
   }
 }
 
-module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, bothCheckoutParams, addonLine, itemPriceParams, addSiteItemParams, yearlyAddon, verifySignature, eventToAction };
+module.exports = { managedSetupCheckoutParams, managedTotalParams, PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, bothCheckoutParams, addonLine, itemPriceParams, addSiteItemParams, yearlyAddon, verifySignature, eventToAction };

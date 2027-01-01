@@ -260,7 +260,8 @@
       await busy(btn, async () => {
         if (preview) { const r = await fetch(TCN().api('/api/managed-accept'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, preview: true }) }).catch(() => null); const j = r && r.ok ? await r.json() : {}; if (j.next) location.search = j.next; return null; }
         const made = await sb.auth.signUp({ email: d.email, password: pass.value, options: { emailRedirectTo: TCN().origin() + '/app/', data: { signup_managed: token, signup_full_name: d.contact, terms_accepted_at: new Date().toISOString() } } });
-        if (made.error || (made.data && made.data.user && Array.isArray(made.data.user.identities) && !made.data.user.identities.length)) return message(box, 'err', !made.error || /already/i.test(made.error.message || '') ? 'That email already has an account. Please sign in, or email info@tremcore.co.uk.' : 'Sorry, we could not create your login: ' + made.error.message);
+        try { sessionStorage.setItem('tc_signup_email', d.email); } catch (e2) { /* ignore */ }
+        if (made.error || (made.data && made.data.user && Array.isArray(made.data.user.identities) && !made.data.user.identities.length)) return message(box, 'err', !made.error || /already/i.test(made.error.message || '') ? 'That email already has a login. Press Sign in, use your usual password, and your passport will be waiting.' : 'Sorry, we could not create your login: ' + made.error.message);
         const r = await fetch(TCN().api('/api/managed-accept'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
         if (r && r.ok && j.url) { location.href = j.url; return null; }
         return message(box, 'err', j.error || 'We could not open the payment page. Nothing has been charged. Please try again.');
@@ -268,9 +269,11 @@
       return null;
     } }, h('label', { for: 'mi-email' }, 'Your email address'), h('input', { id: 'mi-email', type: 'email', value: d.email, readonly: true, autocomplete: 'username' }), h('label', { for: 'mi-pass' }, 'Choose a password'), pass,
       h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms and conditions'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
+    if (d.pending) return show(h('div', { class: 'card', id: 'managed-invite' }, h('h1', {}, 'Your Direct Debit is on its way'), h('p', {}, 'Your passport for ', h('strong', {}, d.company), ' opens as soon as the first payment clears, usually within a few working days. We will email you when it is open.')));
     show(h('div', { class: 'card', id: 'managed-invite' }, h('h1', {}, 'Welcome, ' + (d.contact || '').split(' ')[0]), h('p', {}, 'Your passport for ', h('strong', {}, d.company), ' is set up and ready to open.'),
       h('div', { class: 'mi-list' }, ...d.sites.map((s) => h('div', { class: 'kv' }, h('span', {}, s.name), h('span', {}, s.pence ? price(s.pence) : 'Free'))), h('div', { class: 'kv mi-total' }, h('strong', {}, 'Total a month'), h('strong', {}, free ? 'Nothing to pay' : price(d.total_pence)))),
-      h('p', { class: 'muted small' }, 'Toolbox Talks and Clock In / Out are included.' + (free ? '' : ' No VAT is added. You choose card or Direct Debit on the next page, then it is taken monthly. Card opens your passport straight away. Direct Debit opens it once the first payment clears, in a few days.')), form));
+      h('p', { class: 'muted small' }, 'Toolbox Talks and Clock In / Out are included.' + (free ? '' : ' No VAT is added. You choose card or Direct Debit on the next page, then it is taken monthly. Card opens your passport straight away. Direct Debit opens it once the first payment clears, in a few days.')), form,
+      h('button', { class: 'linkbtn', type: 'button', id: 'mi-signin', onclick: () => { history.replaceState(null, '', '/app/'); viewLogin(); } }, 'I already have a login: sign in')));
   }
 
   async function viewHome(req, hasFactor) {
@@ -329,7 +332,10 @@
     auto = auto && a.is_head && !confirming && q !== '0';
     if (offerBad && !box.textContent) box.append(h('div', { class: 'msg err', role: 'alert', id: 'offer-bad' }, 'Your discount code was not valid, has already been used, or has expired, so it has not been applied. The normal price will be charged. If you think this is wrong, contact Tremcore before you pay.'));
     if (confirming) { payChecks += 1; setTimeout(route, 3000); }
-    if (TCN().native) return viewSubscribeInApp(a, confirming);
+    // Tremcore Managed: say what they pay, or that their Direct Debit is already on its way.
+    let mp = null; try { const bp = await sb.rpc('billing_plan'); if (bp && bp.data && bp.data.managed) mp = bp.data; } catch (e) { mp = null; }
+    if (TCN().native && !mp) return viewSubscribeInApp(a, confirming);
+    if (mp && mp.pending) return showIn(h('div', { class: 'card' }, h('h1', {}, 'Your Direct Debit is on its way'), h('p', {}, 'Your passport opens as soon as the first payment clears, usually within a few working days. There is nothing else to do. We will email you when it is open.'), h('button', { class: 'btn ghost', onclick: signOut }, 'Sign out')));
     const btn = h('button', { class: 'btn', id: 'pay-now', onclick: async (e) => {
       await busy(e.target, async () => {
         try {
@@ -340,7 +346,7 @@
           message(box, 'err', j.error || 'Sorry, we could not start the payment. Please try again, or contact Tremcore.');
         } catch { message(box, 'err', 'Sorry, we could not start the payment. Please try again, or contact Tremcore.'); }
       });
-    } }, 'Pay now');
+    } }, mp ? (mp.managed_total ? 'Pay ' + pounds(mp.managed_total) + ' a month' : 'Open my passport') : 'Pay now');
     showIn(h('div', { class: 'card' }, h('h1', {}, confirming ? 'Confirming your payment' : 'One step left: payment'),
       confirming ? h('p', {}, 'Thank you. We are waiting for your payment to be confirmed. This page updates by itself, usually within a few seconds.')
         : h('p', {}, auto ? 'Taking you to our secure payment page…' : a.is_head ? 'Your account has been created. It opens as soon as your payment is confirmed.' : 'This account is waiting for its first payment. Please ask your head-office user.'),
@@ -790,6 +796,8 @@
         if (got.data) { ({ data: rows, error } = await sb.rpc('auth_requirements')); req = rows && rows[0]; }
       } finally { finishingSignup = false; }
     }
+    // Invited to Tremcore Managed, but the login was already there or the page closed half way: pick the invitation up again.
+    if (!error && !req) { try { const mj = await sb.rpc('join_managed_invite'); if (mj && mj.data === true) { ({ data: rows, error } = await sb.rpc('auth_requirements')); req = rows && rows[0]; } } catch (e) { /* no invitation */ } }
     if (error || !req) return viewNoAccount();
     contactLevel = Number(req.level) || 1;
     // A client may have their own prices (set by Tremcore); show them what they really pay.

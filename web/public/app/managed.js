@@ -7,7 +7,7 @@
   const TOP = [['', 'New client'], ['clients', 'Clients'], ['money', 'Financial']];
   const STEPS = ['customer', 'pricing', 'floor', 'core', 'app', 'invite'];
   const DRAFT = 'tc_managed_draft';
-  let fresh = false;   // true while "Start a new one" is taking them to an empty box 1
+  let ready = false, fresh = false;   // true while "Start a new one" is taking them to an empty box 1
   const h = (...a) => K.h(...a), q = (p) => K.q(p), sb = () => K.ctx().sb;
   const gbp = (p) => '\u00a3' + (p / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const toP = (v) => { const s = String(v).replace(/[\u00a3,\s]/g, ''); if (!/^\d+(\.\d{1,2})?$/.test(s)) return null; const n = Math.round(parseFloat(s) * 100); return n <= 1000000 ? n : null; };
@@ -24,6 +24,11 @@
 
   async function page(kit, parts, stillLive) {
     K = kit; live = stillLive; closeFloor();
+    if (!ready) {   // needs database update 0055
+      const r = await sb().from('managed_setups').select('company_id').limit(1); if (!live()) return null;
+      if (r.error && (/PGRST205|42P01/.test(r.error.code || '') || /managed_setups/.test(r.error.message || ''))) return shell('', h('div', { class: 'card', id: 'm-wait' }, h('h2', {}, 'Nearly ready'), h('p', {}, 'This page is waiting for one database update (0055). It switches on by itself as soon as that has been run.')));
+      ready = !r.error;
+    }
     const [, a, b] = parts;
     if (a === 'clients' && b) return pageCore(b);
     if (a === 'clients') return pageClients();
@@ -31,13 +36,24 @@
     return pageSetup(a === 'setup' ? b : null);
   }
 
+  // Ask our own server to do something (prices that must match the payment provider, and the invitation).
+  async function api(path, body) {
+    const { data } = await sb().auth.getSession();
+    const r = await fetch(TCN().api(path), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'that did not work'); return j;
+  }
+  // Certificates are files, kept apart from the database: clear them out before the client or building they belong to goes.
+  async function dropFiles(ids) {
+    if (!ids.length) return; const docs = await q(sb().from('documents').select('storage_path,property_id').in('property_id', ids));
+    for (let i = 0; i < docs.length; i += 100) await q(sb().storage.from('documents').remove(docs.slice(i, i + 100).map((d) => d.storage_path)));
+  }
   // Started by mistake, or they changed their mind: a client who has not signed up can be deleted. The database refuses it once they have.
   function delButton(c, s) {
     const spot = h('div', { class: 'delspot' }), out = h('div', {});
     const rest = () => spot.replaceChildren(h('button', { type: 'button', class: 'dellink', 'data-del': c.id, 'aria-label': 'Delete ' + c.name, onclick: ask }, 'Delete'));
     function ask() {
       const yes = h('button', { type: 'button', class: 'btn danger small', 'data-del-yes': c.id, onclick: () => K.busy(yes, async () => {
-        try { await q(sb().rpc('delete_managed_setup', { p_company: c.id })); } catch (e) { K.note(out, 'err', 'Not deleted: ' + e.message); return; }
+        try { await dropFiles((await q(sb().from('properties').select('id').eq('company_id', c.id))).map((p) => p.id)); await q(sb().rpc('delete_managed_setup', { p_company: c.id })); } catch (e) { K.note(out, 'err', 'Not deleted: ' + e.message); return; }
         openBar = 0; K.queueCounts(true);
         if (location.hash === '#/managed') await pageSetup(null); else location.hash = '#/managed';
       }) }, 'Yes, delete');
@@ -90,7 +106,7 @@
         } }, h('b', { class: 'gno' }, String(i + 1)), h('span', { class: 'gtxt' }, h('strong', {}, title), h('small', {}, sub())), done ? tick() : null, h('i', { class: 'garrow' + (open ? ' up' : '') }));
         const wrap = h('section', { class: 'gsec' + (open ? ' open' : '') + (done ? ' done' : ''), 'data-step': k }, head, body);
         if (open) {
-          const need = k === 'customer' ? null : !co ? 'Fill in box 1 first. Everything else is saved under that client.' : k === 'invite' && !setup.missing && ['customer', 'pricing', 'floor', 'core', 'app'].some((x) => !isDone(x)) ? 'Finish boxes 1 to 5 first, so nothing is missing when they open it.' : null;
+          const need = k === 'customer' ? null : !co ? 'Fill in box 1 first. Everything else is saved under that client.' : k === 'invite' && !paying && !setup.missing && ['customer', 'pricing', 'floor', 'core', 'app'].some((x) => !isDone(x)) ? 'Finish boxes 1 to 5 first, so nothing is missing when they open it.' : null;
           if (need) body.append(h('p', { class: 'gneed' }, need)); else build(body, Object.assign(S, { props, plans, setup, complete }));
         }
         return wrap;
@@ -163,10 +179,16 @@
           id = made[0].id;
           await q(sb().from('managed_setups').insert({ company_id: id, done: ['customer'], created_at: new Date().toISOString() }));
           const ex = await q(sb().from('extras').select('code').in('code', ['toolbox_talks', 'staff_signin']));
-          await q(sb().from('company_extras').insert(ex.map((e) => ({ company_id: id, extra_code: e.code, status: 'active', price_pence: 0, quantity: clean.length, billing_interval: 'month' }))));
+          await q(sb().from('company_extras').insert(ex.map((e) => ({ company_id: id, extra_code: e.code, status: 'active', price_pence: 0, quantity: clean.length, billing_interval: 'month', source: 'tremcore' }))));
         } else { await q(sb().from('companies').update(coRow).eq('id', id)); Object.assign(co, coRow); }
-        for (const x of gone.splice(0)) await q(sb().rpc('delete_managed_building', { p_property: x }));
+        for (const x of gone.splice(0)) { await dropFiles([x]); await q(sb().rpc('delete_managed_building', { p_property: x })); }
         let added = false;
+        if (S.paying) {   // they already pay, so a new building, or one switched to or from managed, goes through our server: their payment changes with it
+          const price = (c) => { const w = c.r.was, same = w && (w.managed !== false) === c.row.managed; return { managed: c.row.managed, managed_pence: !c.row.managed ? 0 : same && w.managed_pence != null ? w.managed_pence : std.managed, passport_pence: w && w.passport_pence != null ? w.passport_pence : w && S.props[0] && S.props[0].id === w.id ? std.first : std.extra }; };
+          if (clean.some((c) => !c.r.id || (c.r.was.managed !== false) !== c.row.managed)) { await api('/api/managed-price', { company: id, sites: clean.map((c) => Object.assign(c.r.id ? { id: c.r.id } : { name: c.row.name, address: c.row.address, postcode: c.row.postcode }, price(c))) }); added = clean.some((c) => !c.r.id); }
+          for (const c of clean) if (c.r.id) { const row = Object.assign({}, c.row); delete row.managed; await q(sb().from('properties').update(row).eq('id', c.r.id)); }
+          clean.length = 0;
+        }
         for (const [i, c] of clean.entries()) {
           if (c.r.id) {   // an existing building: its price only changes when managed is switched on or off
             const was = c.r.was; if ((was.managed !== false) !== c.row.managed) c.row.managed_pence = c.row.managed ? std.managed : 0;
@@ -201,11 +223,12 @@
       h('ul', { class: 'incl' }, ['Toolbox Talks', 'Clock In / Out'].map((t) => h('li', {}, h('strong', {}, t), h('span', { class: 'muted' }, 'Included')))),
       h('div', { class: 'mtotal' }, h('span', {}, 'Total'), sum), free, S.paying ? h('p', { class: 'hint' }, 'This client already pays. A new price starts with their next monthly payment.') : null,
       h('div', { class: 'gfoot' }, doneBtn('m2-done', async () => {
-        const v = read(), i = v.findIndex((x) => x[0] == null || x[1] == null);
+        const v = read(), i = v.findIndex((x) => x[0] == null || x[1] == null), sum2 = v.reduce((a, x) => a + (x[0] || 0) + (x[1] || 0), 0);
         if (i >= 0) return K.note(out, 'err', 'Enter each price as pounds, for example 49.99. It can be 0.');
+        if (sum2 > 0 && sum2 < 100) return K.note(out, 'err', 'The total needs to be \u00a31.00 a month or more, or nothing at all.');
         try {
-          for (const [n, r] of rows.entries()) { const u = { managed_pence: v[n][0], passport_pence: v[n][1] }; await q(sb().from('properties').update(u).eq('id', r.p.id)); Object.assign(r.p, u); }
-          if (S.paying) await q(sb().from('companies').update({ monthly_value_pence: total(S.props) }).eq('id', S.co.id));
+          if (S.paying) await api('/api/managed-price', { company: S.co.id, sites: rows.map((r, n) => ({ id: r.p.id, managed: r.p.managed !== false, managed_pence: v[n][0], passport_pence: v[n][1] })) });
+          for (const [n, r] of rows.entries()) { const u = { managed_pence: v[n][0], passport_pence: v[n][1] }; if (!S.paying) await q(sb().from('properties').update(u).eq('id', r.p.id)); Object.assign(r.p, u); }
           await S.complete('pricing');
         } catch (err) { K.note(out, 'err', 'Not saved: ' + err.message); }
         return null;
@@ -307,12 +330,9 @@
 
   // Box 6: the invitation
   async function boxInvite(el, S) {
+    if (S.paying) return el.append(h('div', { class: 'msg ok' }, S.co.name + ' has already signed up, so there is nothing to send.'));
     el.append(K.loading());
-    const post = async (body) => {
-      const { data } = await sb().auth.getSession();
-      const r = await fetch(TCN().api('/api/send-managed'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(Object.assign({ company: S.co.id }, body)) });
-      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'that did not work'); return j;
-    };
+    const post = (body) => api('/api/send-managed', Object.assign({ company: S.co.id }, body));
     let mail; try { mail = await post({ preview: true }); } catch (err) { return el.replaceChildren(h('div', { class: 'msg err' }, 'The email could not be written: ' + err.message)); }
     const out = h('div', { id: 'm5-out' }), to = input('m-to', S.co.contact_email, { type: 'email', inputmode: 'email' }), subj = input('m-subject', mail.subject, { maxlength: '150' });
     const body = h('textarea', { id: 'm-body', rows: '16', maxlength: '5000' }); body.value = mail.text;

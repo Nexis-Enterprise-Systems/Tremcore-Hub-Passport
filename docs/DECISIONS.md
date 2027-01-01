@@ -619,3 +619,14 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 - **Migrations to run in Supabase with this release: 0053, then 0054.**
 
 **1 Jan 2027: "How to use the app" film on the How it works page (setup only, not live).** Lee asked for his 10½ minute guide to be cut down and remade to match the other website films. New film: 2 min 5 s, 11 numbered chapters, gold 3D phone, the same voice (bm_lewis), and screens taken from the current app. Left out: reviews, posters, the four-add-on offer and scanning. It sits under the three steps on `/how-it-works/` (`/media/guide-film.mp4`, poster `/media/img/guide-poster.webp`), and the "Can I see it before I decide?" answer now points to it. The app's help search box no longer suggests "poster" as an example (`sw.js` v139). No database change.
+
+## 1 January 2027 (evening): the Managed back end (migration 0055)
+- Lee: "build the back end", then "do everything to get this in the live hub, don't wait for me to say push live".
+- **Run 0053, 0054, then 0055 in Supabase.** Until 0055 is run, the hub's Tremcore Managed page says "Nearly ready" and switches itself on afterwards.
+- Buildings now carry `managed`, `managed_pence`, `passport_pence`. `managed_setups` holds the ticked boxes and the private invitation code (64 characters, works for 60 days after it was last sent, ends when they sign up). Staff can read the code but not choose or change it.
+- **Sign-up**: the emailed button opens `/app/?managed=<code>`; they choose a password and pay by card or Direct Debit through Stripe, one monthly line for the whole agreed total with each building listed. The account opens only when Stripe confirms. A Direct Debit on its way is noted, so they cannot pay twice and the client cannot be deleted meanwhile. Nothing to pay opens straight away. If they already have a login, signing in picks the invitation up.
+- **Prices after sign-up**: only through `/api/managed-price`, administrators with 2FA only. Database first, then Stripe from the next payment; if Stripe refuses, everything is put back. The database refuses any other way of changing them.
+- **Buildings they look after themselves** (not managed): the client edits that building's records and gets the normal reminders; Tremcore's buildings stay view-only.
+- Deleting: `delete_managed_setup` / `delete_managed_building`, only before sign-up. Their certificate files go too.
+- Fixed on the way: a managed client's monthly value was reset to the website price by each later Stripe payment (records only, not what they were charged).
+- Checks: 585 database, 26 server (`web/tests/managed-server.js`), 947 screens.
