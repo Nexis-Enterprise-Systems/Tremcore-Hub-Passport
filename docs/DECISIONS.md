@@ -578,3 +578,5 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 - Clearing a client's own add-on price in the hub does not lift someone on £7.99 back to the single price.
 - **Migration 0054 must be run with this release** (0053 first). Until it is run, the app simply shows no offer. The Managed back end is now migration 0055.
 
+
+- Lee agreed: the website now says add-on prices, and the £7.99 for both, are **per site**.
