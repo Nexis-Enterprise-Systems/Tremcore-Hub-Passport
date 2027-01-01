@@ -844,7 +844,7 @@ const USERS = {
       check('hub menu: the number of new enquiries shows beside Enquiries', (await p.locator('.navcount[data-count=enquiries]').innerText()) === String(nEnq) && nEnq > 0);
     }
     check('dashboard compliance figure counts the missing date against the site (2 of 4 in date = 50%)', (await p.locator('.overall').first().innerText()).includes('50% of 4'));
-    check('private: a Self-Managed site is never listed as needing attention, only managed ones', !(await p.locator('#needy').innerText()).includes('Harbour') && !(await p.locator('#todo').textContent()).includes('Overdue item'));
+    check('private: a Self-Managed site is never listed as needing attention, only managed ones', (await p.locator('#needy').evaluate((d) => !d.open)) && (await p.locator('#needy > summary').innerText()).startsWith('Managed tasks') && !(await p.locator('#needy').textContent()).includes('Harbour') && !(await p.locator('#todo').textContent()).includes('Overdue item'));
     await p.fill('#hub-search', 'eicr'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Nothing found');
     check('private: searching for a check never finds a Self-Managed customer\'s record', (await p.locator('.searchrow').count()) === 0);
     await p.fill('#hub-search', 'harbour'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Sites (');
