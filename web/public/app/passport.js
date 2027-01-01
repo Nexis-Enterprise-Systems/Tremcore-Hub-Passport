@@ -1069,7 +1069,7 @@
       // Help & Support: a searchable list of short answers, then a way to tell Tremcore if still stuck (opens an email to Tremcore).
       const help = (() => {
         const list = h('div', { id: 'faqwrap', class: 'faqwrap' }), box = h('div', {});
-        const search = h('input', { id: 'hq', type: 'search', placeholder: 'Search help, e.g. photo, poster, score', autocomplete: 'off', 'aria-label': 'Search help' });
+        const search = h('input', { id: 'hq', type: 'search', placeholder: 'Search help, e.g. photo, reminder, score', autocomplete: 'off', 'aria-label': 'Search help' });
         const draw = () => {
           const q = search.value.trim().toLowerCase(); list.replaceChildren();
           const groups = [...new Set(FAQ.map((f) => f.g))].filter((g) => g !== 'Poster Generator' || (extraOf('posters') || {}).owned); let n = 0;

@@ -2215,9 +2215,9 @@ const USERS = {
     check('every page shares the logo banner, centred menu and footer: home, passport, contact', await (async () => { for (const u of ['/', '/passport/', '/contact/']) { await pg.goto(base + u); if ((await pg.locator('.masthead .mast-logo').count()) !== 1 || (await pg.locator('header.top nav.main a').count()) !== 5 || (await pg.locator('footer .f-nav').count()) !== 1) return false; } return true; })());
     await pg.goto(base + '/');
     // Self-Managed showcase video: home (under the phone), passport page and what-you-get; the old 20-second walkthrough is gone
-    for (const u of ['/', '/passport/', '/what-you-get/']) {
+    for (const u of ['/', '/passport/', '/what-you-get/', '/how-it-works/']) {
       await pg.goto(base + u);
-      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="' + ({ '/passport/': '/media/passport-film.mp4', '/what-you-get/': '/media/unboxing-film.mp4' }[u] || '/media/red-lion-film.mp4') + '"]').count()) === 1);
+      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="' + ({ '/passport/': '/media/passport-film.mp4', '/what-you-get/': '/media/unboxing-film.mp4', '/how-it-works/': '/media/guide-film.mp4' }[u] || '/media/red-lion-film.mp4') + '"]').count()) === 1);
       check('Ask us a question drop-down lists the subjects on ' + u, (await pg.locator('details.askdd:visible .askmenu a, details.askdd .askmenu a').count()) >= 2);
       check('big play button is centred on the video on ' + u, (await pg.locator('.vidwrap .vplay').count()) >= 1);
       check('the old 20-second walkthrough is gone from ' + u, (await pg.locator('#demo-player').count()) === 0 && !(await pg.content()).includes('20-second'));
