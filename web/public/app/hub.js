@@ -233,7 +233,7 @@
       row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Client who has not paid yet', 'Clients who have not paid yet'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
       row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest')
     ].filter(Boolean);
-    return h('section', { class: 'card', id: 'todo' }, h('h2', {}, 'To do today'), rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
+    return h('details', { class: 'todobar', id: 'todo' }, h('summary', {}, h('strong', {}, 'Today\u2019s tasks'), rows.length ? h('span', { class: 'todobar-n', 'aria-label': rows.length + (rows.length === 1 ? ' task' : ' tasks') }, String(rows.length)) : null, h('i', { class: 'todobar-go', 'aria-hidden': 'true' })), rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
   }
 
   async function pageDashboard(my) {
