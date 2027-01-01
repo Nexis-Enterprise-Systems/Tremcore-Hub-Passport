@@ -33,6 +33,8 @@
     }
     // A file (a script or stylesheet) that failed to load is fatal; a missing image is just noted, not shown straight away.
     window.addEventListener('error', function (e) {
+      // Browsers report this when something is resized while it is being drawn. It harms nothing, so it is never a reason to stop.
+      if (e && /ResizeObserver loop/.test(String(e.message || ''))) return;
       if (e && e.target && e.target !== window && e.target.tagName) {
         var tag = e.target.tagName.toUpperCase();
         record('Could not load the ' + tag.toLowerCase() + ': ' + (e.target.src || e.target.href || ''));

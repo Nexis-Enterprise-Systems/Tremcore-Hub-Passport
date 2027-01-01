@@ -277,6 +277,7 @@
         free ? tile('Free accounts', String(free), '#/clients/free') : null,
         tile('Monthly recurring revenue', money(mrr), '#/revenue'),
         tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients'))),
+      window.TCTally.card(h, companies),
       // Clive and Relay open from here, not from the menu (Lee, 1 Jan 2027)
       h('section', { id: 'tools' }, h('h2', {}, 'Tools'), h('nav', { class: 'golinks', 'aria-label': 'Tools' }, [['clive', 'Clive', 'Sales assistant'], ['relay', 'Relay', 'Contractor referrals']].map(([k, t, sub]) => h('a', { class: 'golink', href: '#/' + k, id: 'go-' + k }, h('span', {}, h('strong', {}, t), h('small', {}, sub)), h('i', { class: 'todobar-go', 'aria-hidden': 'true' }))))));
   }
