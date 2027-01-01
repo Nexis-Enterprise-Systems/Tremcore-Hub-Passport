@@ -1205,3 +1205,4 @@ a.gbar{text-decoration:none}.garrow.right{transform:rotate(-45deg)}
 .landlord .kv>:first-child{flex:none}.landlord .kv>:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
 .landlord a.btn{display:inline-flex;align-items:center;justify-content:center;text-align:center}.landlord .actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.landlord .actions .btn{margin:0}
 .landlord>.msg+h1,.landlord>.msg+.titlerow{margin-top:20px}
+.mi-list .kv>:first-child{flex:none}.mi-list .kv>:last-child{text-align:right;min-width:0}
