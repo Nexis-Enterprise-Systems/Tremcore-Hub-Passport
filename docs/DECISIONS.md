@@ -558,4 +558,14 @@ Asked for by Lee. Screens are built; the server and database half is not, so thi
 - Clients shows only the core doughnut and the name; opening one shows its core checks only, with "Edit set-up" to reopen the five boxes.
 - Landlord sub-hubs is its own menu item. Managed offer codes and "make managed" are no longer in the hub: managed clients are only set up through the five boxes, on site.
 - The app pages may now be framed by our own site only (the hub shows the client's app inside itself); the website itself still cannot be framed.
-- Still to build before release: migration 0053 (managed_setups, prices per building, rights for buildings that are not managed), the invitation email and sign-up link, Stripe payment per building, and £0 accounts.
+- Still to build before release: migration 0054 (managed_setups, prices per building, rights for buildings that are not managed), the invitation email and sign-up link, Stripe payment per building, and £0 accounts.
+
+## 1 Jan 2027 - Self-Managed records are private from Tremcore (migration 0053)
+Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
+- For a Self-Managed (Level 1) customer the hub shows each building's doughnut, name and address, plus the account itself (business name, contact, package, payment). Nothing else: no checks, certificates, dates, notes, tasks, emergency details, staff names, clock records, toolbox talks or change history. Only how many logins there are, not whose.
+- Full detail is only for customers Tremcore manages.
+- Enforced by the database, not just hidden: `can_access_property()` refuses Tremcore staff for Level 1. The doughnut comes from `site_scores()`, which gives numbers only. Nobody can unlock the records by switching the customer to managed or moving the building (a trigger refuses it), and `make_managed` is gone: managed clients are always set up as new.
+- Reminder emails and customers themselves are not affected. Search, Activity and "sites that need attention" now cover managed clients only.
+- Known gap: staff can technically still read a building's private clock-in page address (`properties.clock_token`). The hub does not show it. Close it when the phone apps can be updated at the same time.
+- Anyone holding the Supabase project login or service key can still technically reach the data, as with any hosted system.
+- ORDER: Aaron runs 0053 in Supabase; the hub works before and after, but the lock only exists once it has been run.

@@ -842,9 +842,11 @@ const USERS = {
       check('hub menu: the number of new enquiries shows beside Enquiries', (await p.locator('.navcount[data-count=enquiries]').innerText()) === String(nEnq) && nEnq > 0);
     }
     check('dashboard compliance figure counts the missing date against the site (2 of 4 in date = 50%)', (await p.locator('.overall').first().innerText()).includes('50% of 4'));
-    check('dashboard lists the site that needs attention', (await p.locator('.list').innerText()).includes('Harbour Cafe Ipswich'));
-    await p.fill('#hub-search', 'eicr'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Compliance records');
-    check('hub search: typing EICR lists every client\'s EICR record, linked to its site', (await p.locator('.searchrow').count()) >= 1 && (await p.locator('.searchrow').first().innerText()).includes('EICR') && (await p.locator('.searchrow a').first().getAttribute('href')).startsWith('#/sites/'));
+    check('private: a Self-Managed site is never listed as needing attention, only managed ones', !(await p.locator('#needy').innerText()).includes('Harbour') && !(await p.locator('#todo').innerText()).includes('Overdue item'));
+    await p.fill('#hub-search', 'eicr'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Nothing found');
+    check('private: searching for a check never finds a Self-Managed customer\'s record', (await p.locator('.searchrow').count()) === 0);
+    await p.fill('#hub-search', 'harbour'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Sites (');
+    check('hub search: the business and its sites are still found by name', (await p.locator('.searchrow').count()) === 0 && (await p.locator('.hubmain').innerText()).includes('Harbour Cafe Ipswich'));
     await p.fill('#hub-search', 'zzzznothing'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Nothing found');
     check('hub search: no match says so', true);
     await p.click('.hubnav >> text=Dashboard');
@@ -1006,8 +1008,10 @@ const USERS = {
     // client with sites + people
     await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('text=People with a login');
     check('client page says which plan the client is on', (await p.locator('#client-plan').innerText()).includes('Plan: Self-Managed'));
-    check('client page lists its sites with their compliance percentages', (await p.locator('section:has(h2:text("Sites"))').innerText()).includes('Harbour Cafe Ipswich') && (await p.locator('section:has(h2:text("Sites")) .rowlink > svg').count()) === 2);
-    check('client page lists people and keeps invites for the next stage', (await p.locator('section:has(h2:text("People with a login"))').innerText()).includes('Leah Dunn') && (await p.locator('.hint:has-text("next stage")').count()) === 1);
+    { const st = p.locator('section:has(h2:text("Sites"))'), tx = await st.innerText();
+      check('private: a Self-Managed client page shows a doughnut and the address for each building, and nothing to open', tx.includes('Harbour Cafe Ipswich') && (await st.locator('[data-private-site] > svg').count()) === 2 && (await st.locator('a.rowlink').count()) === 0 && !/overdue|no date|due soon|EICR/i.test(tx) && (await p.locator('#private-note').count()) === 1);
+      check('private: a Self-Managed client cannot be switched to managed', (await p.locator('#c-level option').allTextContents()).join() === 'Self-Managed'); }
+    check('private: a Self-Managed client page says how many logins there are, not who they are', /\d (person has|people have) a login/.test(await p.locator('section:has(h2:text("People with a login"))').innerText()) && !(await p.locator('section:has(h2:text("People with a login"))').innerText()).includes('Leah Dunn') && (await p.locator('.hint:has-text("next stage")').count()) === 1);
     {   // prices for this client (administrators, Level 1 only)
       let cpBody = null, cpFail = false; await p.route('**/api/client-price', (rt) => { cpBody = JSON.parse(rt.request().postData() || '{}'); rt.fulfill({ status: cpFail ? 502 : 200, contentType: 'application/json', body: JSON.stringify(cpFail ? { error: 'Sorry, we could not update the payment provider, so nothing has been changed. Please try again.' } : { ok: true, stripe_lines_changed: 2 }) }); });
       await p.waitForSelector('#client-prices'); if (!(await p.evaluate(() => document.getElementById('client-prices').open))) await p.click('#client-prices > summary');
@@ -1021,11 +1025,14 @@ const USERS = {
       await p.goto(base + '/app/#/clients/' + C2); await p.waitForSelector('text=People with a login'); check('client prices (hub): a managed (Level 2) client has no such box', (await p.locator('#client-prices').count()) === 0);
       await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('text=People with a login');
     }
-    await p.fill('input[aria-label="New site name"]', 'Harbour Cafe Norwich'); await p.click('button:has-text("Add site")'); await p.waitForSelector('text=No compliance items yet');
+    await p.fill('input[aria-label="New site name"]', 'Harbour Cafe Norwich'); await p.click('button:has-text("Add site")'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'db' && c[1].table === 'properties' && c[1].op === 'insert')); await p.waitForTimeout(300);
     check('adding a site creates it under the right client', (await dbCalls(p, "x.table==='properties'&&x.op==='insert'"))[0].payload.company_id === C1);
 
     // site page
-    await p.goto(base + '/app/#/sites/' + P1); await p.waitForSelector('.items');
+    await p.goto(base + '/app/#/sites/' + P1); await p.waitForSelector('#private-site');
+    check('private: opening a Self-Managed site by its address shows only the doughnut and the building address', (await p.locator('#private-site svg').count()) >= 1 && !/EICR|Legionella|Overdue/.test(await p.locator('.hubmain').innerText()) && (await p.locator('.item, .items, button:has-text("Add item")').count()) === 0);
+    await p.evaluate((id) => { window.__mock.tables.companies.find((c) => c.id === id).level = 2; }, C1);   // from here the same client is a managed one, whose records Tremcore does look after
+    await p.evaluate(() => { location.hash = '#/clients'; }); await p.waitForSelector('tbody'); await p.evaluate((id) => { location.hash = '#/sites/' + id; }, P1); await p.waitForSelector('.items');
     const first = await p.locator('.item').first().innerText();
     check('site items are ordered with overdue first', first.includes('EICR') && first.includes('Overdue') && first.includes('days overdue'));
     check('missing date shows Not entered and is never In date', await p.locator('.item.missing:has-text("Legionella"):has-text("Not entered")').count() === 1 && await p.locator('.item.missing .badge.green').count() === 0);
