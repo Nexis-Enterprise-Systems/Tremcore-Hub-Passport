@@ -548,3 +548,13 @@ Aaron asked for three changes on 1 Dec 2026. All three are enforced by the datab
   - **Sign-up page**: the voucher link shows only that voucher, monthly already picked; a voucher code typed by hand works too.
   - Codes made before this (including the flyer code TREM2428) keep working and are listed under "Older codes". The hub no longer makes the old 12-month introductory codes or free-access codes; Managed codes are still under Tremcore Managed.
 - **31 Dec 2026 (later): the page above is split in two** at Lee's request so they cannot be mixed up: menu items **Vouchers** (`#/offers`; the old Packages address opens it) and **Website price** (`#/prices`, administrators only). Nothing else about either changed.
+
+## 1 Jan 2027 - Self-Managed records are private from Tremcore (migration 0053)
+Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
+- For a Self-Managed (Level 1) customer the hub shows each building's doughnut, name and address, plus the account itself (business name, contact, package, payment). Nothing else: no checks, certificates, dates, notes, tasks, emergency details, staff names, clock records, toolbox talks or change history. Only how many logins there are, not whose.
+- Full detail is only for customers Tremcore manages.
+- Enforced by the database, not just hidden: `can_access_property()` refuses Tremcore staff for Level 1. The doughnut comes from `site_scores()`, which gives numbers only. Nobody can unlock the records by switching the customer to managed or moving the building (a trigger refuses it), and `make_managed` is gone: managed clients are always set up as new.
+- Reminder emails and customers themselves are not affected. Search, Activity and "sites that need attention" now cover managed clients only.
+- Known gap: staff can technically still read a building's private clock-in page address (`properties.clock_token`). The hub does not show it. Close it when the phone apps can be updated at the same time.
+- Anyone holding the Supabase project login or service key can still technically reach the data, as with any hosted system.
+- ORDER: Aaron runs 0053 in Supabase; the hub works before and after, but the lock only exists once it has been run.

@@ -144,12 +144,28 @@ select * from chk('auth_requirements: client super must use 2FA', :'superA', 'aa
 select * from chk('auth_requirements: site user 2FA optional by default', :'siteAu', 'aal1', $$select count(*)=1 and not bool_or(mfa_required) and bool_and(level=1) from auth_requirements()$$);
 select * from chk('auth_requirements returns nothing for an anonymous caller', '00000000-0000-0000-0000-0000000000ff', 'aal1', $$select count(*)=0 from auth_requirements()$$);
 -- Traffic light + summary
-select * from chk('status: missing date is never green', :'staff', 'aal2', $$select status='missing' from compliance_status where id='30000000-0000-0000-0000-000000000001'$$);
-select * from chk('status: past due is red', :'staff', 'aal2', $$select status='red' from compliance_status where id='30000000-0000-0000-0000-000000000002'$$);
-select * from chk('status: due in 10 days is amber', :'staff', 'aal2', $$select status='amber' from compliance_status where id='30000000-0000-0000-0000-000000000003'$$);
-select * from chk('status: due in 45 days is green', :'staff', 'aal2', $$select status='green' from compliance_status where id='30000000-0000-0000-0000-000000000004'$$);
-select * from chk('summary counts every item incl. missing in the total', :'staff', 'aal2',
+select * from chk('status: missing date is never green', :'superA', 'aal2', $$select status='missing' from compliance_status where id='30000000-0000-0000-0000-000000000001'$$);
+select * from chk('status: past due is red', :'superA', 'aal2', $$select status='red' from compliance_status where id='30000000-0000-0000-0000-000000000002'$$);
+select * from chk('status: due in 10 days is amber', :'superA', 'aal2', $$select status='amber' from compliance_status where id='30000000-0000-0000-0000-000000000003'$$);
+select * from chk('status: due in 45 days is green', :'superA', 'aal2', $$select status='green' from compliance_status where id='30000000-0000-0000-0000-000000000004'$$);
+select * from chk('summary counts every item incl. missing in the total', :'superA', 'aal2',
   $$select green=1 and amber=1 and red=1 and missing=1 and total>=4 from property_summary where property_id='20000000-0000-0000-0000-0000000000a1'$$);
+
+-- Self-Managed records are private from Tremcore (0053) ----------------------------------------------------
+select * from chk('private: staff still see a Self-Managed building and its address', :'staff', 'aal2', $$select count(*)=2 from properties where company_id='10000000-0000-0000-0000-00000000000a'$$);
+select * from chk('private: staff cannot read a Self-Managed check', :'staff', 'aal2', $$select (select count(*)=0 from compliance_items where property_id in ('20000000-0000-0000-0000-0000000000a1','20000000-0000-0000-0000-0000000000a2')) and (select count(*)=0 from compliance_status where property_id='20000000-0000-0000-0000-0000000000a1')$$);
+select * from chk('private: staff cannot change or delete a Self-Managed check', :'staff', 'aal2', $$with u as (update compliance_items set notes='x' where property_id='20000000-0000-0000-0000-0000000000a1' returning 1) select count(*)=0 from u$$);
+select * from deny('private: staff cannot add a check for a Self-Managed customer', :'staff', 'aal2', $$insert into compliance_items(property_id,title) values ('20000000-0000-0000-0000-0000000000a1','x')$$);
+select * from deny('private: staff cannot open a floor plan for a Self-Managed customer', :'staff', 'aal2', $$insert into floor_plans(property_id) values ('20000000-0000-0000-0000-0000000000a1')$$);
+select * from chk('private: the change history of a Self-Managed customer is hidden too', :'staff', 'aal2', $$select count(*)=0 from audit_log where property_id in (select id from properties where company_id='10000000-0000-0000-0000-00000000000a')$$);
+select * from chk('private: staff still get the doughnut numbers', :'staff', 'aal2', $$select green=1 and amber=1 and red=1 and missing=1 from site_scores() where property_id='20000000-0000-0000-0000-0000000000a1'$$);
+select * from deny('private: a customer cannot use the doughnut list', :'superA', 'aal2', 'select * from site_scores()');
+select * from deny('private: staff without 2FA cannot use it either', :'staff', 'aal1', 'select * from site_scores()');
+select * from deny('private: staff cannot unlock the records by making the customer managed', :'staff', 'aal2', $$update companies set level=2 where id='10000000-0000-0000-0000-00000000000a'$$);
+select * from deny('private: nor by moving the building to a managed customer', :'staff', 'aal2', $$update properties set company_id='10000000-0000-0000-0000-00000000000b' where id='20000000-0000-0000-0000-0000000000a1'$$);
+select * from chk('private: staff can still change a Self-Managed customer''s contact details', :'staff', 'aal2', $$with u as (update companies set contact_phone='01634 000000' where id='10000000-0000-0000-0000-00000000000a' returning 1) select count(*)=1 from u$$);
+select * from chk('private: staff still see and change a managed customer''s checks', :'staff', 'aal2', $$with u as (update compliance_items set notes='ok' where property_id='20000000-0000-0000-0000-0000000000b1' returning 1) select count(*)=1 from u$$);
+select * from chk('private: the customer still sees their own checks', :'superA', 'aal2', $$select count(*)>=5 from compliance_items$$);
 
 commit;
 
@@ -1461,7 +1477,7 @@ select 'managed code: every add-on is open' as test,
 select 'managed code: the code is used up' as test, (select status = 'used' from offer_codes where code = (select code from mc)) as ok;
 
 -- ---- Floor plans (0043) ----
-insert into floor_plans(property_id, data) select id, '[{"id":"p1","floor":0,"name":"Ground","walls":[1],"published":{"name":"Ground","walls":[1]}},{"id":"p2","floor":1,"name":"First","walls":[2]}]'::jsonb from properties limit 1;
+insert into floor_plans(property_id, data) select id, '[{"id":"p1","floor":0,"name":"Ground","walls":[1],"published":{"name":"Ground","walls":[1]}},{"id":"p2","floor":1,"name":"First","walls":[2]}]'::jsonb from properties where id = '20000000-0000-0000-0000-0000000000b1';
 create temp table fpk as select property_id, public_key from floor_plans limit 1;
 grant select on fpk to public;
 select 'floor plan: a public key is made for each site' as test, (select char_length(public_key) = 32 from fpk) as ok;

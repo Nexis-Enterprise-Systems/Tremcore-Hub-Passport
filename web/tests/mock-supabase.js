@@ -66,13 +66,13 @@
       return Object.assign({}, i, { status, days_left: days });
     });
   }
-  function viewRows(name) {
+  function viewRows(name, raw) {
     if (name === 'compliance_status') return statusRows();
     if (name === 'clive_leads_scored') return (db().clive_leads || []).map((l) => Object.assign({}, l, { score: cliveLeadScore(l), stars: cliveLeadStars(l) }));
     if (name === 'property_summary') {
       const st = statusRows();
       return (db().properties || []).map((p) => {
-        const mine = st.filter((x) => x.property_id === p.id), n = (k) => mine.filter((x) => x.status === k).length;
+        const mine = st.filter((x) => x.property_id === p.id && !(raw !== true && staffBlocked('compliance_status', x))), n = (k) => mine.filter((x) => x.status === k).length;
         const g = n('green'), a = n('amber');
         return { property_id: p.id, company_id: p.company_id, name: p.name, green: g, amber: a, red: n('red'), missing: n('missing'), total: mine.length,
           pct_in_date: mine.length ? Math.round(100 * (g + a) / mine.length) : null };
@@ -80,14 +80,23 @@
     }
     return db()[name] || [];
   }
+  // Like the real database (migration 0053): Tremcore staff cannot read or change a Self-Managed customer's records, only the property itself.
+  const PRIVATE = ['compliance_items', 'compliance_status', 'documents', 'renewal_tasks', 'tasks', 'task_events', 'site_emergency', 'emergency_contacts', 'staff_members', 'staff_shifts', 'staff_attendance', 'talk_sessions', 'audit_log', 'floor_plans'];
+  const staffBlocked = (table, r) => {
+    const u = userRow(), role = u && u.profile && u.profile.role_name;
+    if (!/^tremcore/.test(role || '') || !(PRIVATE.includes(table) || table === 'property_summary')) return false;
+    const p = (db().properties || []).find((x) => x.id === r.property_id), c = p && (db().companies || []).find((x) => x.id === p.company_id);
+    return !!c && (c.level || 1) < 2;
+  };
   function from(table) {
     const st = { op: 'select', filters: [], order: null, lim: null, payload: null, single: null, returning: false };
     const run = () => {
       calls.push(['db', { table, op: st.op, payload: st.payload, filters: st.filters.map((f) => f[1] + '=' + f[2]) }]);
+      if (st.op === 'insert' && [].concat(st.payload).some((r) => staffBlocked(table, r))) return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
       const errs = M().dbError || {};
       const err = errs[table + ':' + st.op] || errs[table];
       if (err) return { data: null, error: { message: err } };
-      const match = (r) => st.filters.every(([k, col, v]) => (k === 'eq' ? r[col] === v : k === 'gte' ? r[col] >= v : k === 'lt' ? r[col] < v : k === 'notnull' ? r[col] != null : v.includes(r[col])));
+      const match = (r) => (table === 'property_summary' || table === 'properties' || !staffBlocked(table, r)) && st.filters.every(([k, col, v]) => (k === 'eq' ? r[col] === v : k === 'gte' ? r[col] >= v : k === 'lt' ? r[col] < v : k === 'notnull' ? r[col] != null : v.includes(r[col])));
       let out;
       if (st.op === 'insert') {
         const list = db()[table] = db()[table] || [];
@@ -185,6 +194,7 @@
     },
     async rpc(name, args) {
       rec('rpc:' + name, args || null);
+      if (name === 'site_scores') return { data: viewRows('property_summary', true) };
       if (name === 'clive_contact_key') return { data: cliveContactKey(args.p_email, args.p_name, args.p_town) };
       if (name === 'clive_is_duplicate') {
         const e1 = cliveFirstEmail(args.p_email), domain = e1.split('@')[1] || '', norm = cliveNormalise(args.p_name) + cliveNormalise(args.p_town), exclude = args.p_exclude_lead_id;
@@ -232,7 +242,6 @@
       if (name === 'create_landlord') { (db().landlords = db().landlords || []).push({ id: 'ld' + (db().landlords.length + 1), name: args.p_name, contact_name: args.p_contact_name, contact_email: args.p_email, price_per_site_pence: args.p_price_pence, active: true, created_at: new Date().toISOString() }); return { data: 'ld', error: null }; }
       if (name === 'add_landlord_login') return { data: args.p_email === 'known@land.example', error: null };
       if (name === 'create_managed_code') { const r = { id: 'mc1', code: 'TC-MANAGE', kind: 'free', managed: true, managed_price_pence: args.p_price_pence, prospect_email: args.p_email, prospect_name: args.p_name, status: 'active', expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), created_at: new Date().toISOString() }; (db().offer_codes = db().offer_codes || []).push(r); return { data: r }; }
-      if (name === 'make_managed') return { data: null };
       if (name === 'skip_task') {
         const t = (db().tasks || []).find((x) => x.id === args.p_id); if (!t || t.status !== 'pending' || !t.repeat_freq || t.repeat_freq === 'none') return { data: null, error: { message: 'task_not_found' } };
         t.due_date = '2027-03-08'; return { data: '2027-03-08' };

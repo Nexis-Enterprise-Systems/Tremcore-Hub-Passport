@@ -113,9 +113,13 @@
     const started = new Set((tasks || []).filter((t) => t.stage !== 'completed').map((t) => t.item_id));
     return { companies, props, enquiries: enqs.filter((e) => e.status === 'new'), waiting: (interest || []).filter((r) => r.status === 'registered'), signupOpen: !!(open && open[0] && open[0].value === true),
       late: companies.filter(isLate), unpaid: companies.filter(isUnpaid),
-      renewals: (hot || []).filter((i) => { const c = owner(i); return c && c.level >= 2 && !started.has(i.id); }),
-      overdue: (hot || []).filter((i) => { const c = owner(i); return i.status === 'red' && c && c.level < 2; }) };
+      renewals: (hot || []).filter((i) => { const c = owner(i); return c && c.level >= 2 && !started.has(i.id); }) };
   }
+  // Doughnut figures for every building: numbers only. Self-Managed customers' records themselves are private from Tremcore (migration 0053);
+  // before that update has been run the old summary is used, which gives the same numbers.
+  const scores = async (cid) => { let r; try { r = await q(ctx.sb.rpc('site_scores')); } catch (e) { r = await q(ctx.sb.from('property_summary').select('*')); } return cid ? r.filter((x) => x.company_id === cid) : r; };
+  const isPrivate = (c) => !c || (c.level || 1) < 2;
+  const PRIVATE_NOTE = 'Self-Managed records are private to the customer. Tremcore can only see the score and the address.';
   let counts4 = {}, countsAt = 0, countsTimer = null;
   function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length }; countsAt = Date.now(); paintCounts(); }
   function paintCounts() {
@@ -227,15 +231,14 @@
       row(w.enquiries.length, 'gold', s1(w.enquiries.length, 'New enquiry to answer', 'New enquiries to answer'), some(w.enquiries.map((e) => e.company || e.name)), '#/enquiries'),
       row(w.renewals.length, 'amber', s1(w.renewals.length, 'Renewal to start for a managed client', 'Renewals to start for managed clients'), some(names(w.renewals)), '#/renewals'),
       row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Client who has not paid yet', 'Clients who have not paid yet'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
-      row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest'),
-      row(w.overdue.length, 'red', s1(w.overdue.length, 'Overdue item at a Self-Managed client', 'Overdue items at Self-Managed clients'), some(names(w.overdue)) + '. They arrange these themselves, but it is a good reason to call.', () => { const el = document.getElementById('needy'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); })
+      row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest')
     ].filter(Boolean);
     return h('section', { class: 'card', id: 'todo' }, h('h2', {}, 'To do today'), rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
   }
 
   async function pageDashboard(my) {
     chrome('dashboard', h('h1', {}, 'Dashboard'), loading());
-    const [work, sums] = await Promise.all([loadWork(), q(ctx.sb.from('property_summary').select('*'))]);
+    const [work, sums] = await Promise.all([loadWork(), scores()]);
     if (my !== token) return;
     const companies = work.companies, live = companies.filter(isLive), liveIds = new Set(live.map((c) => c.id));
     const mrr = companies.filter(isPaying).reduce((t, c) => t + (c.monthly_value_pence || 0), 0), free = companies.filter((c) => c.subscription === 'active' && c.free_access).length;
@@ -245,7 +248,8 @@
     tot.pct_in_date = tot.total ? Math.round(100 * (tot.green + tot.amber) / tot.total) : null;
     const byLevel = (l) => live.filter((c) => c.level === l).length;
     const nameOf = Object.fromEntries(companies.map((c) => [c.id, c.name]));
-    const needy = mine.filter((r) => Number(r.total) > 0 && (Number(r.red) + Number(r.amber) + Number(r.missing)) > 0)
+    const managedIds = new Set(live.filter((c) => !isPrivate(c)).map((c) => c.id));
+    const needy = mine.filter((r) => managedIds.has(r.company_id) && Number(r.total) > 0 && (Number(r.red) + Number(r.amber) + Number(r.missing)) > 0)
       .sort((a, b) => (Number(b.red) - Number(a.red)) || (Number(a.pct_in_date) - Number(b.pct_in_date)) || String(a.name).localeCompare(b.name)).slice(0, 12);
     setCounts(work);
     chrome('dashboard',
@@ -267,7 +271,7 @@
                 h('p', { class: 'hint' }, 'Clients: ' + byLevel(1) + ' Self-Managed · ' + byLevel(2) + ' Managed Service' + (byLevel(3) ? ' · ' + byLevel(3) + ' Property & Compliance Managed' : '') + '. Cancelled clients are not counted.')))
           : h('p', { class: 'muted' }, 'No compliance items have been added yet. Open a client, then a site, to add some.')),
       h('section', { class: 'card', id: 'needy' },
-        h('h2', {}, 'Sites that need attention'),
+        h('h2', {}, 'Managed sites that need attention'),
         needy.length
           ? h('ul', { class: 'list' }, needy.map((r) => h('li', {},
               h('a', { class: 'rowlink', href: '#/sites/' + r.property_id }, donut(r, 44),
@@ -293,6 +297,7 @@
       mfa: h('input', { type: 'checkbox', checked: !!c.require_mfa })
     };
     if (who) [f.subscription, f.billing, f.value].forEach((el) => { el.disabled = true; });
+    if (c.id && isPrivate(c)) f.level = select({ 1: LEVELS[1] }, 1);   // never switched to managed: that would open their private records
     if (c.level === 3) f.level = select(LEVELS, 3);   // keep an existing Level 3 client editable
     const btn = h('button', { class: 'btn', type: 'submit' }, c.id ? 'Save client' : 'Add client');
     const form = h('form', { novalidate: true, onsubmit: async (e) => {
@@ -425,7 +430,7 @@
     const [c, props, sums, users] = await Promise.all([
       q(ctx.sb.from('companies').select('*').eq('id', id).maybeSingle()),
       q(ctx.sb.from('properties').select('*').eq('company_id', id).order('name', { ascending: true })),
-      q(ctx.sb.from('property_summary').select('*').eq('company_id', id)),
+      scores(id),
       q(ctx.sb.from('profiles').select('id,full_name,role,perm,active').eq('company_id', id))]);
     if (my !== token) return;
     if (!c) return chrome('clients', h('p', {}, h('a', { href: '#/clients' }, '← All clients')), h('div', { class: 'msg err' }, 'That client could not be found.'));
@@ -454,12 +459,14 @@
       h('p', { class: 'contactline' }, c.contact_name ? h('strong', {}, c.contact_name) : null, c.contact_phone ? h('a', { class: 'btn ghost small', href: 'tel:' + c.contact_phone.replace(/[^\d+]/g, '') }, 'Call ' + c.contact_phone) : null, c.contact_email ? h('a', { class: 'btn ghost small', href: 'mailto:' + c.contact_email }, 'Email ' + c.contact_email) : null),
       h('div', { class: 'standing ' + standing(c)[0], id: 'client-standing' }, standing(c)[1]),
       h('section', { class: 'card' }, h('h2', {}, 'Sites'),
-        props.length ? h('ul', { class: 'list' }, props.map((p) => h('li', {}, h('a', { class: 'rowlink', href: '#/sites/' + p.id },
-          donut(sumOf[p.id] || {}, 64), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'muted block' }, p.address || '')), counts(sumOf[p.id] || {})))))
+        props.length ? h('ul', { class: 'list' }, props.map((p) => h('li', {}, isPrivate(c)
+          ? h('div', { class: 'rowlink private', 'data-private-site': p.id }, donut(sumOf[p.id] || {}, 64), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'muted block' }, addressOf(p))))
+          : h('a', { class: 'rowlink', href: '#/sites/' + p.id }, donut(sumOf[p.id] || {}, 64), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'muted block' }, p.address || '')), counts(sumOf[p.id] || {})))))
           : h('p', { class: 'muted' }, 'No sites yet. Add the first one below.'),
+        isPrivate(c) && props.length ? h('p', { class: 'hint', id: 'private-note' }, PRIVATE_NOTE) : null,
         addSite, siteBox, saved),
       h('section', { class: 'card' }, h('h2', {}, 'People with a login'),
-        users.length ? h('ul', { class: 'list' }, users.map((u) => h('li', { class: 'person' },
+        isPrivate(c) ? h('p', { class: 'muted' }, users.length === 1 ? '1 person has a login.' : users.length ? users.length + ' people have a login.' : 'No one has a login for this client yet.') : users.length ? h('ul', { class: 'list' }, users.map((u) => h('li', { class: 'person' },
           h('strong', {}, u.full_name || 'Unnamed'), h('span', { class: 'muted' }, ROLE[u.role] + (u.role === 'client_site' && c.level === 1 ? ' · ' + u.perm : '')), u.active ? null : badge('missing', 'Switched off'))))
           : h('p', { class: 'muted' }, 'No one has a login for this client yet.'),
         h('p', { class: 'hint' }, 'Inviting people and resetting their 2FA needs Tremcore’s secret server key, so it comes in the next stage.')),
@@ -513,6 +520,7 @@
     return form;
   }
 
+  const addressOf = (p) => [p.address, p.postcode && !String(p.address || '').includes(p.postcode) ? p.postcode : null].filter(Boolean).join(', ');
   async function pageSite(my, id) {
     chrome('clients', loading());
     const [p, rows, libs] = await Promise.all([
@@ -523,6 +531,11 @@
     if (!p) return chrome('clients', h('p', {}, h('a', { href: '#/clients' }, '← All clients')), h('div', { class: 'msg err' }, 'That site could not be found.'));
     const c = await q(ctx.sb.from('companies').select('id,name,level').eq('id', p.company_id).maybeSingle());
     if (my !== token) return;
+    if (isPrivate(c)) {
+      const s1 = (await scores(p.company_id)).find((r) => r.property_id === id) || {}; if (my !== token) return;
+      return chrome('clients', h('p', {}, h('a', { href: '#/clients' }, 'Clients'), ' / ', c ? h('a', { href: '#/clients/' + c.id }, c.name) : '\u2026'), h('h1', {}, p.name),
+        h('section', { class: 'card overall', id: 'private-site' }, donut3d(s1), h('div', { class: 'grow' }, h('p', { class: 'big' }, addressOf(p) || 'No address yet'), h('p', { class: 'hint' }, PRIVATE_NOTE))));
+    }
     const sum = { green: 0, amber: 0, red: 0, missing: 0, total: rows.length };
     for (const r of rows) sum[r.status]++;
     sum.pct_in_date = sum.total ? Math.round(100 * (sum.green + sum.amber) / sum.total) : null;
@@ -772,23 +785,12 @@
         if (pc == null) return note(out, 'err', 'Please enter the price per site as pounds, for example 9.99.');
         await busy(make, async () => { try { const r = await q(ctx.sb.rpc('create_managed_code', { p_email: em, p_name: titleCase(name.value.trim()), p_days: Number(days.value), p_price_pence: pc })); await pageManaged(++token, { code: r.code, link: TCN().origin() + '/app/?signup=1&code=' + encodeURIComponent(r.code) }); } catch (err) { note(out, 'err', 'The code was not made: ' + err.message); } });
       } }, 'Create managed code');
-      const pickCo = select(Object.fromEntries([['', 'Choose a client\u2026']].concat(companies.filter((c) => c.level < 2 && c.subscription !== 'cancelled').map((c) => [c.id, c.name]))), '');
-      const mprice = text('0.00', { id: 'mm-price', inputmode: 'decimal', autocomplete: 'off' }), mout = h('div', { id: 'make-out' });
-      const mk = h('button', { class: 'btn ghost', type: 'button', id: 'make-managed', onclick: async () => {
-        const pc = toP(mprice.value); if (!pickCo.value) return note(mout, 'err', 'Please choose a client.'); if (pc == null) return note(mout, 'err', 'Please enter the price per site as pounds.');
-        if (!window.confirm('Make this client managed (view-only for them, every add-on open)?')) return;
-        await busy(mk, async () => { try { await q(ctx.sb.rpc('make_managed', { p_company: pickCo.value, p_price_pence: pc })); await pageManaged(++token, { done: true }); } catch (err) { note(mout, 'err', 'That did not work: ' + err.message); } });
-      } }, 'Make managed');
       body = [
         h('section', { class: 'card' }, h('h2', {}, 'New managed offer code'),
           h('p', { class: 'hint' }, 'The client signs up with the link (monthly billing) and pays through Stripe at the price per site you set here, for all their sites. When the payment clears their account becomes Managed Compliance (view-only for them) with every add-on open. You can set a different price on each code.'),
           h('div', { class: 'grid2' }, field('mc-name', 'Client\u2019s name (optional)', name), field('mc-email', 'Client\u2019s email', email)),
           h('div', { class: 'grid2' }, field('mc-price', 'Price per site a month, \u00a3', price), h('div', { class: 'f' }, h('label', {}, 'Code is valid for'), days)),
           h('div', { class: 'actions' }, make), out),
-        h('section', { class: 'card' }, h('h2', {}, 'Make an existing client managed'),
-          h('p', { class: 'hint' }, 'Moves a client you already have onto Tremcore Managed: Level 2, every add-on open, valued at the price per site below. This does not change what Stripe charges them: update their subscription in Stripe to match.'),
-          h('div', { class: 'grid2' }, h('div', { class: 'f' }, h('label', {}, 'Client'), pickCo), field('mm-price', 'Price per site a month, \u00a3', mprice)),
-          h('div', { class: 'actions' }, mk), mout),
         h('h2', {}, 'Managed codes'),
         h('div', { class: 'tablewrap' }, h('table', { id: 'managed-codes' }, h('thead', {}, h('tr', {}, ['Code', 'Prospect', 'Price per site', 'Status', 'Valid until', ''].map((x) => h('th', {}, x)))),
           h('tbody', {}, codes.length ? codes.map((c) => {
@@ -831,7 +833,7 @@
         h('p', { class: 'hint' }, 'The landlord\u2019s own sign-in page and overview are the next step. Their price is fixed and shown to them read-only.')];
     } else if (managedTab === 'floor') {
       const area = h('div', { id: 'floor-area' });
-      const allCo = companies.filter((c) => c.subscription !== 'cancelled').sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      const allCo = companies.filter((c) => !isPrivate(c) && c.subscription !== 'cancelled').sort((a, b) => String(a.name).localeCompare(String(b.name)));
       const coSel = select(Object.fromEntries([['', 'Choose a client\u2026']].concat(allCo.map((c) => [c.id, c.name]))), floorCo);
       coSel.id = 'floor-client';
       const mine = props.filter((x) => x.company_id === floorCo);
@@ -1068,7 +1070,7 @@
     const propOf = Object.fromEntries(props.map((x) => [x.id, x])), coOf = Object.fromEntries(companies.map((x) => [x.id, x]));
     const cos = companies.filter((c) => hit(c.name, c.contact_email));
     const sites = props.filter((x) => hit(x.name, x.address, (coOf[x.company_id] || {}).name));
-    const recs = items.filter((i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return hit(i.title, i.notes, i.grp, p && p.name, c && c.name); })
+    const recs = items.filter((i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return !isPrivate(c) && hit(i.title, i.notes, i.grp, p && p.name, c && c.name); })
       .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
     const sect = (title, rows) => rows.length ? h('div', { class: 'group' }, h('h3', {}, title + ' (' + rows.length + ')'), ...rows) : null;
     chrome('dashboard', h('h1', {}, 'Search: ' + term),
@@ -1076,7 +1078,7 @@
       words.length && !cos.length && !sites.length && !recs.length ? h('p', { class: 'muted' }, 'Nothing found for \u201c' + term + '\u201d.') : null,
       sect('Clients', cos.map((c) => h('p', {}, h('a', { href: '#/clients/' + c.id }, c.name), ' ', h('span', { class: 'muted' }, LEVELS[c.level])))),
       sect('Sites', sites.map((x) => h('p', {}, h('a', { href: '#/sites/' + x.id }, x.name), h('span', { class: 'muted' }, ' \u00b7 ' + ((coOf[x.company_id] || {}).name || ''))))),
-      sect('Compliance records', recs.map((i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return h('p', { class: 'searchrow' }, badge(i.status, STATUS[i.status]), ' ', h('a', { href: '#/sites/' + i.property_id }, i.title), h('span', { class: 'muted' }, ' \u00b7 ' + (c ? c.name + ' \u00b7 ' : '') + (p ? p.name : '') + ' \u00b7 ' + (i.due_date ? fmtDate(i.due_date) : 'no date')));
+      sect('Managed compliance records', recs.map((i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return h('p', { class: 'searchrow' }, badge(i.status, STATUS[i.status]), ' ', h('a', { href: '#/sites/' + i.property_id }, i.title), h('span', { class: 'muted' }, ' \u00b7 ' + (c ? c.name + ' \u00b7 ' : '') + (p ? p.name : '') + ' \u00b7 ' + (i.due_date ? fmtDate(i.due_date) : 'no date')));
       })));
   }
 
@@ -1144,13 +1146,13 @@
   // ---------- Activity (who changed what) ----------
   async function pageActivity(my) {
     chrome('activity', h('h1', {}, 'Activity'), loading());
-    const [log, props, companies, people] = await Promise.all([
+    const [logAll, props, companies, people] = await Promise.all([
       q(ctx.sb.from('audit_log').select('*').order('at', { ascending: false }).limit(100)),
       q(ctx.sb.from('properties').select('id,company_id,name')),
-      q(ctx.sb.from('companies').select('id,name')),
+      q(ctx.sb.from('companies').select('id,name,level')),
       q(ctx.sb.from('profiles').select('id,full_name'))]);
     if (my !== token) return;
-    const propOf = Object.fromEntries(props.map((p) => [p.id, p])), coOf = Object.fromEntries(companies.map((c) => [c.id, c.name])), who = Object.fromEntries(people.map((p) => [p.id, p.full_name]));
+    const propOf = Object.fromEntries(props.map((p) => [p.id, p])), hidden = new Set(companies.filter(isPrivate).map((c) => c.id)), log = logAll.filter((r) => propOf[r.property_id] && !hidden.has(propOf[r.property_id].company_id)), coOf = Object.fromEntries(companies.map((c) => [c.id, c.name])), who = Object.fromEntries(people.map((p) => [p.id, p.full_name]));
     const say = (r) => {
       const n = r.new_data || {}, o = r.old_data || {}, a = r.action;
       if (r.table_name === 'compliance_items') {
@@ -1165,7 +1167,7 @@
       return (a === 'INSERT' ? 'Added' : a === 'DELETE' ? 'Removed' : 'Updated') + ' a record (' + r.table_name + ')';
     };
     chrome('activity', h('h1', {}, 'Activity'),
-      h('p', { class: 'muted' }, 'The latest 100 changes to compliance items, documents and renewals, newest first. This record cannot be edited.'),
+      h('p', { class: 'muted' }, 'The latest changes to managed clients\u2019 compliance items, documents and renewals, newest first. This record cannot be edited.'),
       h('div', { class: 'tablewrap' }, h('table', {},
         h('thead', {}, h('tr', {}, ['When', 'Who', 'Where', 'What'].map((x) => h('th', {}, x)))),
         h('tbody', {}, log.length ? log.map((r) => { const p = propOf[r.property_id];
