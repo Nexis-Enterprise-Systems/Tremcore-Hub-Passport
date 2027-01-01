@@ -88,7 +88,7 @@
 
   // ---------- page frame ----------
   // Menu groups, in the order they appear in the sidebar.
-  const NAV_GROUPS = [['Overview', ['dashboard']], ['Sales', ['clive']], ['Customers', ['clients', 'managed', 'landlords', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'prices', 'revenue']], ['System', ['activity', 'settings']]];
+  const NAV_GROUPS = [['Overview', ['dashboard']], ['Customers', ['clients', 'managed', 'landlords', 'renewals']], ['Growth', ['enquiries', 'interest', 'offers', 'prices', 'revenue']], ['System', ['activity', 'settings']]];
   // Pages that share one menu entry: the entry opens the first one, and the others are tabs along the top. The addresses have not changed.
   const TABS = { clients: [['clients', 'Clients'], ['subscriptions', 'Subscriptions']] };
   const MENU_NAME = { offers: 'Vouchers', prices: 'Website price' };   // the old Packages address opens Vouchers
@@ -276,7 +276,16 @@
         tile('Sign-up not finished', String(work.unpaid.length), '#/clients/unpaid'),
         free ? tile('Free accounts', String(free), '#/clients/free') : null,
         tile('Monthly recurring revenue', money(mrr), '#/revenue'),
-        tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients'))));
+        tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients'))),
+      // Clive and Relay open from here, not from the menu (Lee, 1 Jan 2027)
+      h('section', { id: 'tools' }, h('h2', {}, 'Tools'), h('nav', { class: 'golinks', 'aria-label': 'Tools' }, [['clive', 'Clive', 'Sales assistant'], ['relay', 'Relay', 'Contractor referrals']].map(([k, t, sub]) => h('a', { class: 'golink', href: '#/' + k, id: 'go-' + k }, h('span', {}, h('strong', {}, t), h('small', {}, sub)), h('i', { class: 'todobar-go', 'aria-hidden': 'true' }))))));
+  }
+
+  // ---------- Relay: contractor referral scheme. Only a demo exists (prototype/relay-demo-2027-01-01.html), shown in the test hub through window.TCRelayDemo and never on the live one ----------
+  function pageRelay() {
+    chrome('dashboard', h('h1', {}, 'Relay'), window.TCRelayDemo
+      ? h('div', {}, h('p', { class: 'hint' }, 'This is the demo, with made-up contractors and customers.'), h('iframe', { class: 'relayframe', id: 'relay-frame', title: 'Relay demo', src: window.TCRelayDemo }))
+      : h('section', { class: 'card' }, h('h2', {}, 'Coming soon'), h('p', { class: 'muted' }, 'Contractors will get their own discount code to share, and a reward when a customer signs up with it.')));
   }
 
   // ---------- Clients ----------
@@ -1204,6 +1213,7 @@
       else if (a === 'subscriptions') await pageSubscriptions(my);
       else if (a === 'managed') await window.TCManaged.page(kit(), location.hash.replace(/^#\/?/, '').split('/'), () => my === token);
       else if (a === 'landlords') await pageLandlords(my);
+      else if (a === 'relay') pageRelay();
       else if (a === 'interest') await pageInterest(my);
       else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pageOffers(my, null, 'prices');
       else if (a === 'offers' || a === 'packages') await pageOffers(my);

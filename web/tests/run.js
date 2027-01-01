@@ -948,13 +948,13 @@ const USERS = {
       check('landlords: adding a login works for a signed-up person and says so when they have not signed up yet', true);
     }
     await p.click('.hubnav >> text=Dashboard');
-    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Landlord sub-hubs,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
+    check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clients,Tremcore Managed,Landlord sub-hubs,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
 
     // clients list + search
     await p.click('.hubnav >> text=Clients'); await p.waitForSelector('table');
     { const sb = await p.locator('.hubside').boundingBox(), mb = await p.locator('.hubmain').boundingBox();
       check('hub desktop: the menu is a sidebar on the left and the page gets the rest of the width', sb.x === 0 && sb.width >= 240 && sb.width <= 280 && mb.x >= sb.width - 1 && mb.width > 900);
-      check('hub desktop: menu items are grouped under headings', (await p.locator('.hubgroup-label').allInnerTexts()).join().toLowerCase() === 'overview,sales,customers,growth,system');
+      check('hub desktop: menu items are grouped under headings', (await p.locator('.hubgroup-label').allInnerTexts()).join().toLowerCase() === 'overview,customers,growth,system');
       check('hub: a Refresh button sits next to Sign out (an installed phone app has no browser refresh)', (await p.locator('#hub-refresh').innerText()) === 'Refresh');
       check('hub desktop: no burger button', !(await p.locator('.hubburger').isVisible())); }
     check('hub back: the Dashboard has no Back button, other pages do', (await p.locator('#hub-back').count()) === 1);
@@ -2153,7 +2153,7 @@ const USERS = {
     await t.ctx.close();
 
     t = await hubPage(null, 'staffonly@t'); pg = t.page;
-    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clive,Clients,Tremcore Managed,Landlord sub-hubs,Renewals,Enquiries,Interest list,Vouchers,Revenue,Activity');
+    check('staff who are not administrators have no Settings tab', (await pg.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clients,Tremcore Managed,Landlord sub-hubs,Renewals,Enquiries,Interest list,Vouchers,Revenue,Activity');
     await pg.goto(base + '/app/#/settings'); await pg.waitForSelector('.tiles');
     check('and typing the Settings address just shows the dashboard', (await h1(pg)) === 'Dashboard');
     await t.ctx.close();
@@ -2416,7 +2416,9 @@ const USERS = {
   { // Clive: the sales hub (hub > Clive)
     const t = await hubPage(); const p = t.page;
     await p.evaluate(() => { window.__mock.tables.clive_settings = [{ id: 'main', sender_email: 'info@tremcore.co.uk', website: 'https://www.tremcore.co.uk', sig_mode: 'text', price_pence: null, brochure_approved: false, links_in_email: false }]; window.__mock.tables.clive_leads = []; window.__mock.tables.clive_contacted = []; window.__mock.tables.clive_activity = []; window.__mock.tables.clive_research = []; });
-    await p.click('.hubnav >> text=Clive'); await p.waitForSelector('h1:has-text("Who’s using the hub?")');
+    check('dashboard: Clive and Relay are two gold bars side by side at the bottom', await p.evaluate(() => { const a = document.getElementById('go-clive').getBoundingClientRect(), b = document.getElementById('go-relay').getBoundingClientRect(), t = document.getElementById('business').getBoundingClientRect(); return a.right <= b.left && Math.abs(a.top - b.top) < 2 && a.top >= t.bottom; }) && (await p.locator('#tools h2').innerText()) === 'Tools');
+    await p.click('#go-relay'); await p.waitForSelector('h1:has-text("Relay")'); check('relay: the real hub says Coming soon and never shows the demo', (await p.locator('#relay-frame').count()) === 0 && (await p.locator('.hubmain').innerText()).includes('Coming soon'));
+    await p.click('#hub-back'); await p.click('#go-clive'); await p.waitForSelector('h1:has-text("Who’s using the hub?")');
     check('Clive: a fresh session asks who is using the hub, with Lee and Steve buttons', (await p.locator('.csignin button').allInnerTexts()).filter((t2) => t2 === 'Lee' || t2 === 'Steve').length === 2);
     await p.click('button:has-text("Lee")'); await p.waitForSelector('.corbit');
     check('Clive: choosing Lee opens the home screen (the orbit) and remembers the name for next time', (await p.evaluate(() => localStorage.getItem('clive_hubname'))) === 'Lee' && (await p.locator('.cpill').innerText()) === 'Lee');
