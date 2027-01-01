@@ -577,3 +577,4 @@ Both through Stripe, so the hub updates itself. No bank transfer option. Card op
 Still to build with the Managed payments: a "Direct Debit on its way" message for the client and the hub while the first payment clears, instead of "Not paid yet".
 
 - **Wording, 1 Jan 2027 (Lee):** "Not paid yet" now reads **Sign-up not finished** everywhere in the hub, because nothing is owed. The note on the Subscriptions page is simplified.
+- **Select core, 1 Jan 2027 (Lee):** a new gold bar between floor plan and app creation, so there are six. The ten standard core checks are shown as ticks (same look as the voucher ticks), building by building, none ticked to start with; at least one is needed. What is ticked becomes the core checks in the client's app. Unticking later removes an empty check; one that already has a date, note or certificate moves to Other instead. Buildings no longer start with all ten checks.

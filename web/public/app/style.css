@@ -1094,7 +1094,7 @@ body.hub input:disabled,body.hub select:disabled{opacity:.6;cursor:not-allowed}
 .mailpreview{margin-top:8px;padding:16px;border-radius:12px;background:#f7f4ec;color:#1c1a15;white-space:pre-line;font-size:.92rem;overflow-wrap:anywhere}.mailpreview strong{display:block;margin-bottom:12px}
 @media (max-width:520px){.tick{flex-basis:100%}}
 
-/* ---------- Tremcore Managed: three tabs, five gold bars ---------- */
+/* ---------- Tremcore Managed: three tabs, six gold bars ---------- */
 .mtabs3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin:0 0 18px;border:1px solid #38301d;border-radius:15px;background:#0d0c0a;max-width:760px}
 .hubmain .mtabs3 a{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:11px;color:#c3bba6;text-decoration:none;font-weight:700}
 .hubmain .mtabs3 a.on{background:linear-gradient(180deg,#f7e6b4,#dcb65c 56%,#bd8f36);color:#140d02}.mtabs3 a:focus-visible,.gbar:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -1113,6 +1113,7 @@ body.hub input:disabled,body.hub select:disabled{opacity:.6;cursor:not-allowed}
 @keyframes gpop{0%{transform:scale(0) rotate(-40deg)}100%{transform:none}}@keyframes gopen{from{opacity:0}to{opacity:1}}
 .gbody{border:1px solid #b98a30;border-top:0;border-radius:0 0 16px 16px;padding:18px 16px;background:linear-gradient(180deg,#17140e,#0d0c0a)}
 .gfoot{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.gbody .gfoot .btn{margin:0}.gbody .btn.gdone{width:auto;flex:1 1 220px;padding:0 24px}.gneed{margin:0;color:#ecd9a6}
+.coreticks .tick{flex:1 1 calc(50% - 10px);min-width:0}@media (max-width:640px){.coreticks .tick{flex-basis:100%}}
 .bld{margin-top:18px;padding-top:14px;border-top:1px solid #38301d}.bld h3{margin:0;font-size:1.02rem;color:var(--gold)}.bld .tick{margin-top:12px;max-width:320px}#m-add-building{margin-top:16px}
 .incl{list-style:none;margin:16px 0 0;padding:0}.incl li{display:flex;gap:10px;align-items:center;padding:7px 0}.incl li::before{content:"\2713";color:var(--green);font-weight:800}
 .mtotal{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:10px;padding-top:14px;border-top:1px solid #38301d}.mtotal strong{font-size:1.3rem;color:var(--gold)}

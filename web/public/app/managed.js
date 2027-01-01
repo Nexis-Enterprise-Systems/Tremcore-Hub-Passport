@@ -1,11 +1,11 @@
-// Tremcore Managed (hub): three tabs. New client = five gold bars worked through on site with the owner; Clients = each managed client's core doughnut and
+// Tremcore Managed (hub): three tabs. New client = six gold bars worked through on site with the owner; Clients = each managed client's core doughnut and
 // name, opening their core checks only; Financial = income and projections. The customer's app shown in here is the real app (app.js ?setup=<company>), not a copy.
 (function () {
   'use strict';
   const TCN = () => window.TCNative;
   let K = null, live = () => true, floorOpen = null, openBar = 0;
   const TOP = [['', 'New client'], ['clients', 'Clients'], ['money', 'Financial']];
-  const STEPS = ['customer', 'pricing', 'floor', 'app', 'invite'];
+  const STEPS = ['customer', 'pricing', 'floor', 'core', 'app', 'invite'];
   const DRAFT = 'tc_managed_draft';
   const h = (...a) => K.h(...a), q = (p) => K.q(p), sb = () => K.ctx().sb;
   const gbp = (p) => '\u00a3' + (p / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -38,17 +38,18 @@
     const std = { managed: 4999, first: (prices && prices.monthly && prices.monthly[0]) || 1499, extra: (prices && prices.monthly && prices.monthly[1]) || 799 };
     const co = cid ? companies.find((c) => c.id === cid) : null;
     if (cid && !co) return shell('', h('div', { class: 'msg err' }, 'That client could not be found.'));
-    let setup = co ? setups.find((s) => s.company_id === cid) || { company_id: cid, done: ['customer', 'pricing', 'app', 'invite'], missing: true } : null;
+    let setup = co ? setups.find((s) => s.company_id === cid) || { company_id: cid, done: ['customer', 'pricing', 'core', 'app', 'invite'], missing: true } : null;
     let props = co ? await q(sb().from('properties').select('*').eq('company_id', cid).order('created_at')) : [];
     let plans = co && props.length ? await q(sb().from('floor_plans').select('property_id,data,public_key').in('property_id', props.map((p) => p.id))) : [];
+    let picked = co && props.length ? (await q(sb().from('compliance_items').select('property_id,is_core').in('property_id', props.map((p) => p.id)))).filter((i) => i.is_core !== false).length : 0;
     if (!live()) return;
     const paying = co && co.subscription !== 'trial' && co.subscription !== 'cancelled';
     const isDone = (k) => !!(setup && (setup.done || []).includes(k));
-    const S = { co, setup, props, plans, std, paying, isDone };
+    const S = { picked, co, setup, props, plans, std, paying, isDone };
     // Set-ups not finished yet, and invitations not taken up yet
     const waiting = cid ? [] : setups.map((s) => ({ s, c: companies.find((c) => c.id === s.company_id) })).filter((x) => x.c && x.c.subscription === 'trial');
     const carry = waiting.length ? h('section', { class: 'carry', id: 'm-carry' }, h('h2', {}, 'Carry on with'),
-      ...waiting.map(({ s, c }) => h('a', { class: 'carryrow', href: '#/managed/setup/' + c.id, 'data-carry': c.id }, h('strong', {}, c.name), h('span', { class: 'muted' }, s.invited_at ? 'Invitation sent ' + day(s.invited_at) + ', waiting for them to sign up' : (s.done || []).length + ' of 5 done'), h('i', { class: 'garrow' })))) : null;
+      ...waiting.map(({ s, c }) => h('a', { class: 'carryrow', href: '#/managed/setup/' + c.id, 'data-carry': c.id }, h('strong', {}, c.name), h('span', { class: 'muted' }, s.invited_at ? 'Invitation sent ' + day(s.invited_at) + ', waiting for them to sign up' : (s.done || []).length + ' of ' + STEPS.length + ' done'), h('i', { class: 'garrow' })))) : null;
     const holder = h('div', { class: 'gbars', id: 'gbars' });
     const who = co ? h('div', { class: 'settingup', id: 'm-who' }, h('span', { class: 'muted small' }, paying ? 'Edit set-up' : 'Setting up'), h('strong', {}, co.name), h('span', { class: 'muted small' }, paying ? 'Changes are saved when you press Segment complete.' : 'Saved. You can stop and come back any time.'),
       paying ? h('a', { class: 'btn ghost small', href: '#/managed/clients/' + co.id }, 'Back to core') : h('a', { class: 'btn ghost small', href: '#/managed' }, 'Start a new one')) : null;
@@ -56,8 +57,9 @@
       ['customer', 'Set up customer', () => (co ? [co.name, props[0] && props[0].address].filter(Boolean).join(', ') : 'Details, buildings and contacts'), boxCustomer],
       ['pricing', 'Pricing', () => (isDone('pricing') ? gbp(total(props)) + ' a month' : 'Starts at ' + gbp(std.managed + std.first) + ' a month'), boxPricing],
       ['floor', 'Add floor plan', () => { const n = S.plans.filter((p) => published(p).length).length; return n ? (props.length > 1 ? n + ' of ' + props.length + ' buildings drawn' : 'Drawn and locked') : 'Shows locked in their app'; }, boxFloor],
+      ['core', 'Select core', () => (isDone('core') ? S.picked + (S.picked === 1 ? ' check chosen' : ' checks chosen') + (props.length > 1 ? ' across ' + props.length + ' buildings' : '') : 'The checks that go in their app'), boxCore],
       ['app', 'App creation', () => (isDone('app') ? 'Set up and ready' : 'Add everything to their real app'), boxApp],
-      ['invite', 'Email invitation', () => (setup && setup.invited_at ? 'Sent ' + day(setup.invited_at) : 'Opens when boxes 1 to 4 are done'), boxInvite]];
+      ['invite', 'Email invitation', () => (setup && setup.invited_at ? 'Sent ' + day(setup.invited_at) : 'Opens when boxes 1 to 5 are done'), boxInvite]];
     if (cid && openBar && openBar.cid !== cid) openBar = 0;
     const draw = (scrollTo) => {
       holder.replaceChildren(...DEF.map(([k, title, sub, build], i) => {
@@ -69,7 +71,7 @@
         } }, h('b', { class: 'gno' }, String(i + 1)), h('span', { class: 'gtxt' }, h('strong', {}, title), h('small', {}, sub())), done ? tick() : null, h('i', { class: 'garrow' + (open ? ' up' : '') }));
         const wrap = h('section', { class: 'gsec' + (open ? ' open' : '') + (done ? ' done' : ''), 'data-step': k }, head, body);
         if (open) {
-          const need = k === 'customer' ? null : !co ? 'Fill in box 1 first. Everything else is saved under that client.' : k === 'invite' && !setup.missing && ['customer', 'pricing', 'floor', 'app'].some((x) => !isDone(x)) ? 'Finish boxes 1 to 4 first, so nothing is missing when they open it.' : null;
+          const need = k === 'customer' ? null : !co ? 'Fill in box 1 first. Everything else is saved under that client.' : k === 'invite' && !setup.missing && ['customer', 'pricing', 'floor', 'core', 'app'].some((x) => !isDone(x)) ? 'Finish boxes 1 to 5 first, so nothing is missing when they open it.' : null;
           if (need) body.append(h('p', { class: 'gneed' }, need)); else build(body, Object.assign(S, { props, plans, setup, complete }));
         }
         return wrap;
@@ -142,20 +144,18 @@
           const ex = await q(sb().from('extras').select('code').in('code', ['toolbox_talks', 'staff_signin']));
           await q(sb().from('company_extras').insert(ex.map((e) => ({ company_id: id, extra_code: e.code, status: 'active', price_pence: 0, quantity: clean.length, billing_interval: 'month' }))));
         } else { await q(sb().from('companies').update(coRow).eq('id', id)); Object.assign(co, coRow); }
-        let checks = null;
+        let added = false;
         for (const [i, c] of clean.entries()) {
           if (c.r.id) {   // an existing building: its price only changes when managed is switched on or off
             const was = c.r.was; if ((was.managed !== false) !== c.row.managed) c.row.managed_pence = c.row.managed ? std.managed : 0;
             await q(sb().from('properties').update(c.row).eq('id', c.r.id)); continue;
           }
-          const p = (await q(sb().from('properties').insert(Object.assign({ company_id: id, managed_pence: c.row.managed ? std.managed : 0, passport_pence: i === 0 ? std.first : std.extra }, c.row)).select()))[0];
-          // Every building starts with the standard core checks, with no dates (so nothing is green until it is really entered).
-          checks = checks || await q(sb().from('core_checks').select('*').order('sort'));
-          if (checks.length) await q(sb().from('compliance_items').insert(checks.filter((k) => k.grp !== 'Insurance').map((k) => ({ property_id: p.id, grp: k.grp, title: k.label, basis: k.basis, frequency_months: k.frequency_months, is_core: true }))));
+          added = true; await q(sb().from('properties').insert(Object.assign({ company_id: id, managed_pence: c.row.managed ? std.managed : 0, passport_pence: i === 0 ? std.first : std.extra }, c.row)));
         }
         if (!co) { try { localStorage.removeItem(DRAFT); } catch (e) { /* ignore */ } openBar = 0; K.queueCounts(true); location.hash = '#/managed/setup/' + id; return null; }
         S.props = await q(sb().from('properties').select('*').eq('company_id', id).order('created_at'));
         const w = document.querySelector('#m-who strong'); if (w) w.textContent = name;
+        if (added) S.setup.done = (S.setup.done || []).filter((k) => k !== 'floor' && k !== 'core');   // the new building still needs its plan and its checks
         await S.complete('customer');
       } catch (err) { K.note(out, 'err', 'Not saved: ' + err.message + '. What you typed is still here.'); }
       return null;
@@ -236,7 +236,45 @@
   // The customer's real app inside the hub. mode: '' = everything can be added; 'core' = their core checks only; 'customer' = exactly what they will see.
   function appFrame(cid, mode, title) { return h('iframe', { class: 'appframe' + (mode ? ' ' + mode : ''), id: 'app-frame', title, src: './?setup=' + encodeURIComponent(cid) + (mode ? '&mode=' + mode : '') }); }
 
-  // Box 4: their app
+  // Box 4: the core checks, ticked building by building. What is ticked is what their app opens with in the next box.
+  async function boxCore(el, S) {
+    el.append(K.loading());
+    let list, items, docs;
+    try {
+      const ids = S.props.map((p) => p.id);
+      [list, items, docs] = await Promise.all([q(sb().from('core_checks').select('*').order('sort')), q(sb().from('compliance_items').select('*').in('property_id', ids)), q(sb().from('documents').select('item_id,property_id').in('property_id', ids))]);
+    } catch (err) { return el.replaceChildren(h('div', { class: 'msg err' }, 'The checks could not be read: ' + err.message)); }
+    list = list.filter((k) => k.grp !== 'Insurance');
+    const out = h('div', { id: 'mc-out' }), many = S.props.length > 1;
+    const rows = S.props.map((p, i) => ({ p, ticks: list.map((k) => { const was = items.find((x) => x.property_id === p.id && x.title === k.label) || null;
+      return { k, was, box: h('input', { type: 'checkbox', id: 'mc-' + i + '-' + k.code, checked: was && was.is_core !== false ? true : null }) }; }) }));
+    el.replaceChildren(); put(el, h('p', { class: 'hint' }, 'Tick what applies to ' + (many ? 'each building' : 'this building') + '. These go straight into their app in the next box, ready for dates and certificates.'),
+      ...rows.map((r, i) => h('div', { class: many ? 'bld' : null, 'data-core': String(i) }, h('fieldset', { class: 'ticks coreticks' }, h('legend', {}, many ? r.p.name : 'Core checks'), r.ticks.map((t) => h('label', { class: 'tick' }, t.box, h('span', {}, t.k.label)))))),
+      h('div', { class: 'gfoot' }, doneBtn('mc-done', async () => {
+        const none = rows.filter((r) => !r.ticks.some((t) => t.box.checked));
+        if (none.length) return K.note(out, 'err', (many ? none.map((r) => r.p.name).join(', ') + ': t' : 'T') + 'ick at least one check.');
+        try {
+          const add = [], drop = [];
+          for (const r of rows) for (const t of r.ticks) {
+            const on = t.box.checked, w = t.was;
+            if (on && !w) add.push({ property_id: r.p.id, grp: t.k.grp, title: t.k.label, basis: t.k.basis, frequency_months: t.k.frequency_months, is_core: true });   // no date yet, so never green until one is entered
+            else if (on && w.is_core === false) await q(sb().from('compliance_items').update({ is_core: true }).eq('id', w.id));
+            else if (!on && w && w.is_core !== false) {
+              // Never throw away something already filled in: a check with a date, a note or a certificate moves to Other instead.
+              if (w.due_date || w.last_done || w.notes || docs.some((d) => d.item_id === w.id)) await q(sb().from('compliance_items').update({ is_core: false }).eq('id', w.id)); else drop.push(w.id);
+            }
+          }
+          if (add.length) await q(sb().from('compliance_items').insert(add));
+          if (drop.length) await q(sb().from('compliance_items').delete().in('id', drop));
+          S.picked = (await q(sb().from('compliance_items').select('property_id,is_core').in('property_id', S.props.map((p) => p.id)))).filter((x) => x.is_core !== false).length;
+          await S.complete('core');
+        } catch (err) { K.note(out, 'err', 'Not saved: ' + err.message); }
+        return null;
+      })), out);
+    return null;
+  }
+
+  // Box 5: their app
   function boxApp(el, S) {
     const out = h('div', { id: 'm4-out' }), f = appFrame(S.co.id, '', 'The app for ' + S.co.name);
     const go = (what) => { f.contentWindow.postMessage({ tcGo: what }, '*'); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
@@ -245,7 +283,7 @@
       h('div', { class: 'phoneframe' }, f), h('div', { class: 'gfoot' }, doneBtn('m4-done', async () => { try { await S.complete('app'); } catch (err) { K.note(out, 'err', 'Not saved: ' + err.message); } return null; })), out);
   }
 
-  // Box 5: the invitation
+  // Box 6: the invitation
   async function boxInvite(el, S) {
     el.append(K.loading());
     const post = async (body) => {

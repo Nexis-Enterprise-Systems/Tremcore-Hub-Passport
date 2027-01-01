@@ -854,13 +854,13 @@ const USERS = {
     await p.fill('#hub-search', 'zzzznothing'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Nothing found');
     check('hub search: no match says so', true);
     await p.click('.hubnav >> text=Dashboard');
-    {   // Tremcore Managed: three tabs, five gold boxes
+    {   // Tremcore Managed: three tabs, six gold boxes
       await p.evaluate(() => { const T = window.__mock.tables; window.__keep = { tables: JSON.stringify(T), n: window.__calls.length }; T.managed_setups = []; T.companies.forEach((c) => { if ((c.level || 1) > 1) c.subscription = 'active'; }); });
       const db = (t, op) => p.evaluate(([t, op]) => window.__calls.filter((c) => c[0] === 'db' && c[1].table === t && c[1].op === op).map((c) => c[1].payload), [t, op]);
       const ticks = () => p.locator('.gbar .gtick').count();
       await p.click('.hubnav >> text=Tremcore Managed'); await p.waitForSelector('#gb-customer');
       check('managed: three tabs across the top, New client first', (await p.locator('[data-mt]').allInnerTexts()).join() === 'New client,Clients,Financial');
-      check('managed: five closed gold boxes in Lee\'s order, none ticked', (await p.locator('.gbar').evaluateAll((l) => l.map((b) => b.id))).join() === 'gb-customer,gb-pricing,gb-floor,gb-app,gb-invite' && (await p.locator('.gbar[aria-expanded=true]').count()) === 0 && (await ticks()) === 0);
+      check('managed: six closed gold boxes in Lee\'s order, none ticked', (await p.locator('.gbar').evaluateAll((l) => l.map((b) => b.id))).join() === 'gb-customer,gb-pricing,gb-floor,gb-core,gb-app,gb-invite' && (await p.locator('.gbar[aria-expanded=true]').count()) === 0 && (await ticks()) === 0);
       await p.click('#gb-customer'); await p.fill('#m-name', 'the test inn'); await p.click('#m1-done'); check('managed: box 1 says what is missing', (await p.locator('#m1-out').innerText()).length > 5 && !(await db('managed_setups', 'insert')).length);
       await p.fill('#m-contact', 'jo bloggs'); await p.fill('#m-phone', '01634 123456'); await p.fill('#m-email', 'jo@inn.example'); await p.fill('#m-b0-name', 'the test inn'); await p.fill('#m-b0-addr', '4 high street'); await p.fill('#m-b0-pc', 'me11py');
       await p.click('#m-add-building'); await p.fill('#m-b1-name', 'inn annexe'); await p.fill('#m-b1-addr', '6 high street'); await p.fill('#m-b1-pc', 'ME1 1PY'); await p.uncheck('#m-b1-managed');
@@ -886,6 +886,16 @@ const USERS = {
       check('managed floor plan: a change is saved to the building\'s row in the database', saves === 1);
       await cf.evaluate(() => parent.postMessage({ tc: 'fp-save', plans: 'junk' }, '*')); check('managed floor plan: odd messages are ignored', (await db('floor_plans', 'update')).filter((x) => Array.isArray(x.data)).length === saves);
       await p.click('#floor-close'); check('managed floor plan: Close goes back to the boxes', (await p.locator('#floor-box').count()) === 0 && (await p.locator('#gb-floor').isVisible()));
+      const its = () => p.evaluate(() => { const T = window.__mock.tables, pr = T.properties.filter((x) => x.managed_pence != null).slice(-2).map((x) => x.id); return pr.map((id) => T.compliance_items.filter((i) => i.property_id === id).map((i) => [i.title, i.is_core !== false, i.due_date || null])); });
+      check('managed: no checks are added until they are chosen', (await its()).every((l) => !l.length));
+      await p.evaluate(() => { window.__mock.tables.core_checks = ['Fire Risk Assessment', 'F-Gas', 'PAT Testing'].map((label, i) => ({ code: 'k' + i, label, grp: 'G', basis: 'legal', frequency_months: 12, sort: i })).concat([{ code: 'ins', label: 'Public Liability Insurance', grp: 'Insurance', basis: 'legal', frequency_months: 12, sort: 9 }]); });
+      await p.click('#gb-core'); await p.waitForSelector('#mc-done'); check('managed: Select core lists the standard checks as ticks for each building, none ticked to start with', (await p.locator('[data-core="0"] .tick').allInnerTexts()).join() === 'Fire Risk Assessment,F-Gas,PAT Testing' && (await p.locator('[data-core]').count()) === 2 && (await p.locator('[data-core] input:checked').count()) === 0);
+      await p.check('#mc-0-k0'); await p.check('#mc-0-k1'); await p.click('#mc-done'); await p.waitForFunction(() => document.querySelector('#mc-out').innerText.length > 5); check('managed: every building needs at least one check', (await p.locator('#mc-out').innerText()).includes('Annexe') && (await its()).every((l) => !l.length));
+      await p.check('#mc-1-k2'); await p.click('#mc-done'); await p.waitForSelector('[data-step=core] .gtick');
+      check('managed: the ticked checks go into the right building, core, with no date', JSON.stringify(await its()) === JSON.stringify([[['Fire Risk Assessment', true, null], ['F-Gas', true, null]], [['PAT Testing', true, null]]]) && (await p.locator('#gb-core').innerText()).includes('3 checks chosen'));
+      await p.evaluate(() => { window.__mock.tables.compliance_items.filter((i) => i.title === 'Fire Risk Assessment').slice(-1)[0].due_date = '2027-09-01'; });
+      await p.click('#gb-core'); await p.waitForSelector('#mc-done'); await p.uncheck('#mc-0-k0'); await p.uncheck('#mc-0-k1'); await p.check('#mc-0-k2'); await p.click('#mc-done'); await p.waitForFunction(() => !document.querySelector('#mc-done'));
+      check('managed: unticking removes an empty check, but one with a date moves to Other so nothing is lost', JSON.stringify((await its())[0]) === JSON.stringify([['Fire Risk Assessment', false, '2027-09-01'], ['PAT Testing', true, null]]));
       await p.route('**/app/?setup=*', (rt) => rt.fulfill({ status: 200, contentType: 'text/html', body: '<p>their app</p>' }));
       await p.click('#gb-app'); await p.waitForSelector('.phoneframe iframe'); check('managed: box 4 shows this client\'s own app, with a button to add each kind of thing', /\?setup=[^&]+/.test(await p.locator('.phoneframe iframe').getAttribute('src')) && (await p.locator('[data-add]').evaluateAll((l) => l.map((b) => b.dataset.add))).sort().join() === 'check,documents,emergency,staff,talks,task');
       check('managed: no stray words left on the page', !/\b(null|undefined|NaN)\b/.test(await p.locator('main, .hubmain').first().innerText()));
