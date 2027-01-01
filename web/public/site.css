@@ -267,3 +267,9 @@ details.askdd>summary{padding:0 22px;margin:0;display:inline-flex;align-items:ce
 @media (prefers-reduced-motion:reduce){.p3d-page{animation:none}}
 @media (min-width:961px){.center-head .p3d{--k:.38}}
 .center-head .p3d{margin-top:32px}
+
+/* The multi-site hub, explained (What you get page) */
+.tile.wide{grid-column:span 2}@media (max-width:900px){.tile.wide{grid-column:auto}}
+.hubx{margin-top:96px;scroll-margin-top:96px}.hubshot{display:block;width:100%;max-width:980px;height:auto;margin:36px auto 0;border:1px solid var(--gold);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.hubx .grid3{margin-top:36px}.hubx-cta{justify-content:center;margin-top:32px}
+@media (max-width:700px){.hubx{margin-top:64px}.hubshot{max-width:340px;border-radius:26px}}

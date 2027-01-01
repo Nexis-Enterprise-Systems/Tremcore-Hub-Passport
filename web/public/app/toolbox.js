@@ -192,10 +192,33 @@
         msg ? h('div', { class: 'msg ok', role: 'status' }, msg) : null,
         h('p', { class: 'muted' }, 'Write talks that fit your own sites. You can have up to 10 (' + own.length + ' in use).'),
         ...(own.length ? own.map(row) : [h('p', { class: 'muted' }, 'You have not written any talks yet.')]),
-        own.length < 10 ? h('button', { class: 'btn', id: 'own-add', type: 'button', onclick: () => viewOwnForm(null) }, 'Add my own talk') : null));
+        own.length < 10 ? [h('button', { class: 'btn', id: 'own-generate', type: 'button', onclick: () => viewGenerate() }, 'Generate a talk'), h('button', { class: 'btn ghost', id: 'own-add', type: 'button', onclick: () => viewOwnForm(null) }, 'Write one myself')] : h('p', { class: 'muted' }, 'Remove one to make room for another.')));
     }
 
-    function viewOwnForm(t) {
+    // Say what it is about; a draft comes back in the same shape as the library and opens in the form below to be checked before it is saved.
+    function viewGenerate(was) {
+      const box = h('div', {}), topic = h('input', { id: 'g-topic', maxlength: '200', autocomplete: 'off', placeholder: 'e.g. Using the deep fat fryer safely', value: (was && was.topic) || '' });
+      const about = h('textarea', { id: 'g-about', rows: '3', maxlength: '500', placeholder: 'e.g. Busy pub kitchen, four staff, two fryers' }, (was && was.about) || '');
+      const go = h('button', { class: 'btn', id: 'g-go', type: 'button', onclick: (e) => ctx.busy(e.target, async () => {
+        const ask = { topic: topic.value.trim(), about: about.value.trim() };
+        if (ask.topic.length < 3) { ctx.message(box, 'err', 'Please say what the talk is about.'); topic.focus(); return; }
+        ctx.message(box, 'ok', 'Writing your talk. This takes a few seconds\u2026');
+        try {
+          const { data } = await sb.auth.getSession();
+          const r = await fetch(window.TCNative.api('/api/generate-talk'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(ask) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.talk) return ctx.message(box, 'err', j.error || 'Sorry, we could not write that talk just now. Please try again, or write your own.');
+          viewOwnForm(null, j.talk, ask);
+        } catch (err) { ctx.message(box, 'err', 'Sorry, we could not reach Tremcore. Please check your signal and try again.'); }
+      }) }, 'Generate');
+      api.page('form', h('div', { class: 'card form', id: 'talk-generate' }, api.back('Back', () => viewOwn()), h('h1', {}, 'Generate a talk'),
+        h('p', { class: 'muted' }, 'Tell us what it is about and we will write a draft for you to check. It is included with Toolbox Talks.'),
+        h('label', { for: 'g-topic' }, 'What is the talk about?'), topic, h('label', { for: 'g-about' }, 'Your business or site (optional)'), about,
+        h('p', { class: 'muted small' }, 'Please do not include anyone\u2019s name or personal details.'), go, box));
+    }
+
+    function viewOwnForm(t, draft, ask) {
+      const save0 = t; t = t || draft || null;   // a draft fills the boxes, but is saved as a new talk
       const box = h('div', {});
       const title = h('input', { id: 'o-title', maxlength: '120', value: t ? t.title : '', autocomplete: 'off' });
       const category = h('select', { id: 'o-cat' }, ...CATS.map((c) => h('option', { value: c, selected: t ? t.category === c : c === 'Health & Safety' }, c)));
@@ -207,14 +230,15 @@
         const v = { title: title.value.trim(), category: category.value, summary: summary.value.trim(), points: lines(points.value).slice(0, 12), discuss: lines(discuss.value).slice(0, 8), minutes: Math.min(Math.max(parseInt(mins.value, 10) || 10, 1), 120) };
         if (!v.title) return ctx.message(box, 'err', 'Please give the talk a title.');
         if (!v.points.length) return ctx.message(box, 'err', 'Add at least one key point, one per line.');
-        const r = t ? await sb.from('toolbox_talks').update(v).eq('id', t.id) : await sb.from('toolbox_talks').insert(Object.assign({ company_id: api.companyId() }, v));
+        const r = save0 ? await sb.from('toolbox_talks').update(v).eq('id', t.id) : await sb.from('toolbox_talks').insert(Object.assign({ company_id: api.companyId() }, v));
         if (r.error) return ctx.message(box, 'err', /talk_limit/.test(r.error.message || '') ? 'You can have up to 10 of your own talks.' : 'Sorry, that did not save. Please try again.');
-        viewOwn(t ? 'Talk saved.' : 'Talk added.');
+        viewOwn(save0 ? 'Talk saved.' : 'Talk added.');
       }) }, 'Save talk');
-      api.page('form', h('div', { class: 'card form' }, api.back('Back', () => viewOwn()), h('h1', {}, t ? 'Edit talk' : 'Add my own talk'),
+      api.page('form', h('div', { class: 'card form' }, api.back('Back', () => viewOwn()), h('h1', {}, save0 ? 'Edit talk' : draft ? 'Check your talk' : 'Write my own talk'),
+        draft ? h('div', { class: 'msg ok', role: 'status', id: 'o-draft' }, 'Here is your draft. It is not saved yet. Read it through, change anything that is not right for your site, then press Save talk.') : null,
         h('label', { for: 'o-title' }, 'Title'), title, h('label', { for: 'o-cat' }, 'Category'), category, h('label', { for: 'o-summary' }, 'Short summary (optional)'), summary,
         h('label', { for: 'o-points' }, 'Key points (one per line)'), points, h('label', { for: 'o-discuss' }, 'Questions to talk about (optional, one per line)'), discuss,
-        h('label', { for: 'o-min' }, 'Minutes'), mins, save, box));
+        h('label', { for: 'o-min' }, 'Minutes'), mins, save, draft ? h('button', { class: 'btn ghost', id: 'o-again', type: 'button', onclick: () => viewGenerate(ask) }, 'Try again with different details') : null, box, draft ? h('p', { class: 'muted small' }, NOTE) : null));
     }
 
     return viewLibrary(note);

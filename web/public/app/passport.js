@@ -38,7 +38,7 @@
     { g: 'Add-ons', q: 'How long is the contract?', a: 'Add-ons are on a 12-month rolling contract. It renews for a further 12 months unless you request cancellation at least 30 days before the renewal date. You can pay monthly, or pay for 12 months upfront and save 15%.' },
     { g: 'Add-ons', q: 'How do I cancel an add-on?', a: 'Email Tremcore at info@tremcore.co.uk at least 30 days before your renewal date, saying which add-on you want to cancel. Otherwise it renews for a further 12 months.' },
     { g: 'Toolbox Talks', q: 'How do I run a talk and record who attended?', a: 'Open Toolbox Talks, choose a talk and tap Run this talk and collect signatures. Pick the people who attended and they sign on screen. The record is saved, can be downloaded as a PDF, and is found under Records.' },
-    { g: 'Toolbox Talks', q: 'Can I write a talk of my own?', a: 'Yes. In Toolbox Talks open My own talks and tap Add my own talk. You can keep up to 10 of your own alongside the ready-made library.' },
+    { g: 'Toolbox Talks', q: 'Can I write a talk of my own?', a: 'Yes. In Toolbox Talks open My own talks. Tap Generate a talk, say what it is about and check the draft, or tap Write one myself. You can keep up to 10 of your own alongside the ready-made library.' },
     { g: 'Staff Clock In / Out', q: 'How do staff clock in and out?', a: 'Put the QR poster up where staff will see it. They scan it with their phone camera, tap their name, then tap Clock in when they arrive and Clock out when they leave.' },
     { g: 'Staff Clock In / Out', q: 'How do I add or remove staff?', a: 'Open Staff Clock In / Out, choose the site, then add a person with their name and job title, or tap Remove next to someone who has left. The poster does not need reprinting.' },
     { g: 'Staff Clock In / Out', q: 'How do I print the QR poster?', a: 'Open Staff Clock In / Out and tap Print the poster. Print it on A4 at 100% scale so the code scans reliably.' },
@@ -248,7 +248,7 @@
       const live = (code, ik, blurb) => { const e = extraOf(code); if (e.owned) return null; const st = inApp ? storeOf(code) : null;
         if (inApp && !st) return null;   // not on sale in this store (or the store has not answered): nothing to show
         return aoc({ code, icon: ik, name: e.name, blurb, price: st ? (st.month ? st.month.price : st.year.price) : money(e.price_pence), yearly: st ? (st.year ? st.year.price : null) : money(yearlyPence(e)), sub: st ? 'per business' : (e.charged_per === 'site' ? 'per site' : ''), owned: !!e.owned, go: () => viewExtra(code) }); };
-      const promos = isL1 ? [live('toolbox_talks', 'chat', '30 talks, bespoke talks \u00a31.99 each'), live('staff_signin', 'clock', 'QR clock-in and attendance log')].filter(Boolean) : [];
+      const promos = isL1 ? [live('toolbox_talks', 'chat', '30 talks, plus generate your own'), live('staff_signin', 'clock', 'QR clock-in and attendance log')].filter(Boolean) : [];
       // Both for one price, under the add-on cards: it pulses to draw the eye. Someone who has one already sees what the other costs to make it up to that price.
       const bundleCard = () => { const o = bothOffer; if (!isL1 || inApp || !promos.length || !o) return null;
         const other = o.have && extraOf(o.have === 'toolbox_talks' ? 'staff_signin' : 'toolbox_talks');
@@ -262,7 +262,7 @@
       const myTasks = tasks.filter((t) => t.status === 'pending' && (site === 'all' || t.property_id === site));
       const lateTasks = myTasks.filter((t) => taskState(t) === 'red'), soonTasks = myTasks.filter((t) => taskState(t) === 'amber');
       const taskRow = (t) => h('button', { class: 'item' + (multiH ? '' : ' nosite'), type: 'button', 'data-task-row': t.id, onclick: () => go('tasks') },
-        h('i', { class: 'dot ' + taskState(t) }), h('span', { class: 'title' }, t.title + ' (task)'), h('span', { class: 'meta muted' }, multiH ? h('span', { class: 'site' }, '') : null, h('span', { class: 'due' }, taskText(t))), h('span', { class: 'tag ' + taskState(t) }, ST[taskState(t)].label));
+        h('i', { class: 'dot ' + taskState(t) }), h('span', { class: 'title' }, t.title + ' (task)'), h('span', { class: 'meta muted' }, multiH && t.property_id ? h('span', { class: 'site' }, siteName(t.property_id)) : null, h('span', { class: 'due' }, taskText(t))), h('span', { class: 'tag ' + taskState(t) }, ST[taskState(t)].label));
       const attRows = [...lateItems.map((r) => itemRow(r, multiH)), ...lateTasks.map(taskRow), ...soonItems.map((r) => itemRow(r, multiH)), ...soonTasks.map(taskRow)];
       const nLate = lateItems.length + lateTasks.length, nSoon = soonItems.length + soonTasks.length;
       const attention = h('div', { class: 'card attention', id: 'attention' },
@@ -276,7 +276,7 @@
         promos.length ? h('div', { class: 'card addons' }, h('div', { class: 'titlerow' }, h('h2', {}, 'Add-ons'), h('span', { class: 'muted small' }, 'Unlock extra tools')), h('div', { class: 'promos' }, ...promos), bundleCard()) : null
       ].filter(Boolean);
       if (!rights.has_passport) {   // add-ons only: no compliance, tasks, emergency information, bell or selling; one card per add-on owned
-        const BLURB = { toolbox_talks: '30 talks, bespoke talks \u00a31.99 each', staff_signin: 'QR clock-in and attendance log', posters: '17 templates for print & social' };
+        const BLURB = { toolbox_talks: '30 talks, plus generate your own', staff_signin: 'QR clock-in and attendance log', posters: '17 templates for print & social' };
         const owned = ADDON_TABS.filter(([code]) => { const e = extraOf(code); return e && e.owned; });
         // The card opens the add-on; the small "i" (a separate button, so it is not nested inside another) explains it.
         const card = ([code, k, , ik]) => { const e = extraOf(code); return h('div', { class: 'aoc owned unlocked', role: 'button', tabindex: '0', 'data-addon-card': code, onclick: () => go(k), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(k); } } },
