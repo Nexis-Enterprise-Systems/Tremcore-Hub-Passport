@@ -218,8 +218,13 @@
       }
       if (name === 'my_extras') return { data: M().extras || [
         { code: 'toolbox_talks', name: 'Toolbox Talks', description: 'Talks.', price_pence: 299, charged_per: 'company', owned: false },
-        { code: 'staff_signin', name: 'Staff Clock In / Out', description: 'QR.', price_pence: 599, charged_per: 'site', owned: false },
-        { code: 'posters', name: 'Poster Generator', description: 'Posters.', price_pence: 499, charged_per: 'company', owned: false }] };
+        { code: 'staff_signin', name: 'Staff Clock In / Out', description: 'QR.', price_pence: 599, charged_per: 'site', owned: false }] };
+      if (name === 'my_both_offer') {
+        if (M().noBoth) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+        const own = (M().extras || []).filter((e) => e.owned && e.code !== 'posters').map((e) => e.code); if (own.length > 1) return { data: null, error: null };
+        return { data: own.length ? { price_pence: 799, have: own[0] } : { price_pence: 799, save_pence: 99, yearly_pence: 8150, talks: 299, clock: 500, have: null }, error: null };
+      }
+      if (name === 'set_both_price') { M().bothPence = args.p_pence; return { data: args.p_pence, error: null }; }
       if (name === 'record_talk') {
         if (M().recordError) return { data: null, error: { message: 'x' } };
         const talk = (db().toolbox_talks || []).find((x) => x.id === args.p_talk);
@@ -234,7 +239,7 @@
         if (t.repeat_months || (t.repeat_freq && t.repeat_freq !== 'none')) { db().tasks.push(Object.assign({}, t, { id: 'n-' + t.id, status: 'pending', completed_at: null, due_date: '2027-03-01' })); return { data: 'n-' + t.id }; }
         return { data: null };
       }
-      if (name === 'public_prices') { const pp = M().prices || { monthly: [1499, 799], annual: [15290, 8150] }; return { data: Object.assign({ extras: (M().extrasList || [{ code: 'toolbox_talks', name: 'Toolbox Talks', price_pence: 399, charged_per: 'company' }, { code: 'staff_signin', name: 'Staff Sign In/Out', price_pence: 699, charged_per: 'site' }]) }, pp), error: null }; }
+      if (name === 'public_prices') { const pp = M().prices || { monthly: [1499, 799], annual: [15290, 8150] }; return { data: Object.assign({ both_pence: M().bothPence || 799, extras: (M().extrasList || [{ code: 'toolbox_talks', name: 'Toolbox Talks', price_pence: 399, charged_per: 'company' }, { code: 'staff_signin', name: 'Staff Sign In/Out', price_pence: 699, charged_per: 'site' }]) }, pp), error: null }; }
       if (name === 'client_price_settings') return { data: M().clientPrices || { own: { mf: null, me: null, af: null, ae: null }, extras: {} }, error: null };
       if (name === 'my_prices') return { data: M().myPrices || null, error: null };
       if (name === 'set_prices') { M().prices = { monthly: [args.p_monthly_first, args.p_monthly_extra], annual: [args.p_annual_first, args.p_annual_extra] }; return { data: M().prices, error: null }; }

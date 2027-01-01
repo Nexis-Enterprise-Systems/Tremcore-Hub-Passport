@@ -159,7 +159,7 @@ home = '''<div class="hm"><!-- HERO -->
           <a href="/register/" class="btn btn-primary full">Register your interest</a>
         </article>
       </div>
-      <div class="both"><div><strong>Unlock both add-ons</strong><span>Toolbox Talks and Staff Clock In / Out, with the Tremcore app</span></div><div class="both-price"><b>£7.99</b><span>per month</span></div></div>
+      <div class="both"><div><strong>Unlock both add-ons</strong><span>Toolbox Talks and Staff Clock In / Out, with the Tremcore app</span></div><div class="both-price"><b data-price="both">£7.99</b><span>per month</span></div></div>
     </div>
 
     <div class="wrap features">
@@ -307,7 +307,7 @@ what = f'''<section class="sec"><div class="wrap"><div class="center-head"><div 
       <p class="tcp-desc">QR clock-in, a live log of who's on site, shift rota and staff hours report.</p>
       <div class="tcp-note"><span data-price="x.staff_signin+200">£7.99</span> per month on its own</div>
     </div>
-    <div class="both"><div><strong>Unlock both add-ons</strong><span>Toolbox Talks and Staff Clock In / Out, with the Tremcore app</span></div><div class="both-price"><b>£7.99</b><span>per month</span></div></div>
+    <div class="both"><div><strong>Unlock both add-ons</strong><span>Toolbox Talks and Staff Clock In / Out, with the Tremcore app</span></div><div class="both-price"><b data-price="both">£7.99</b><span>per month</span></div></div>
   </div>
 </section>
 <div class="center-head"><h1 class="h2">One passport, tailored to your business.</h1><p class="lead"><span data-price="l1.m0">&pound;14.99</span> a month for your first site and <span data-price="l1.m1">&pound;7.99</span> a month for each extra site. Pay yearly and save 15%.</p></div>

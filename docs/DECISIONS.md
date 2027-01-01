@@ -567,5 +567,14 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 
 ## 1 January 2027 (evening): website add-on prices
 - Lee: lead with the price customers get **with the Tremcore app** (Toolbox Talks £2.99, Staff Clock In / Out £5.99, big) and show the on-its-own price (£4.99, £7.99) small. New "Unlock both add-ons, £7.99 per month" offer, with the app, on Home and What you get. It is typed into `build-site.py`, not set on the hub Prices page.
-- No mention of the Reviews or Poster Generator add-ons on the website (the pages and films had none left; "QR poster" now says "QR code"). The customer app still offers them: Lee to decide.
-- **Not built yet:** the app still charges the two add-ons separately (£2.99 + £5.99 = £8.98 a month). The £7.99 both-together price needs building in the app and Stripe before the website offer goes live.
+- No mention of the Reviews or Poster Generator add-ons on the website (the pages and films had none left; "QR poster" now says "QR code"). See the next entry for the app.
+
+## 1 January 2027 (evening): both add-ons for £7.99, and no more Reviews or Poster Generator in the app (migration 0054)
+- Lee said yes to both. In the customer app the "Unlock all 4 add-ons" and Reviews cards are gone and the **Poster Generator is no longer sold**. Anyone who already has it keeps it at the price they pay; Tremcore Managed clients still get it.
+- **Both together: £7.99 a month per site** (or £81.50 a year upfront), with the passport, Level 1, head office only. One Stripe subscription with two lines: Toolbox Talks £2.99 and Staff Clock In / Out £5.00.
+- Someone who already pays for one gets the other for what is left (£5.00 or £2.00), so they pay £7.99 in all too. If they later cancel one, the other stays at the price it was bought at.
+- No offer: free, managed, add-ons-only or phone-store accounts, an add-on that is being cancelled, or a client whose own prices already come to less.
+- The price is on the hub's Website price page ("Both together"). The website reads it from there.
+- Clearing a client's own add-on price in the hub does not lift someone on £7.99 back to the single price.
+- **Migration 0054 must be run with this release** (0053 first). Until it is run, the app simply shows no offer. The Managed back end is now migration 0055.
+

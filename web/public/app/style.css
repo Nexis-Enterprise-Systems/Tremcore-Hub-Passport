@@ -1095,3 +1095,4 @@ body.hub input:disabled,body.hub select:disabled{opacity:.6;cursor:not-allowed}
 .morebox{margin-top:16px}.morebox>summary{cursor:pointer;color:var(--gold);font-weight:700;padding:6px 0}
 .mailpreview{margin-top:8px;padding:16px;border-radius:12px;background:#f7f4ec;color:#1c1a15;white-space:pre-line;font-size:.92rem;overflow-wrap:anywhere}.mailpreview strong{display:block;margin-bottom:12px}
 @media (max-width:520px){.tick{flex-basis:100%}}
+[data-bundle-page] .ticks{margin:0 0 16px;padding-left:20px}.bundle-per{color:var(--muted);font-size:.78rem}

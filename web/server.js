@@ -46,7 +46,6 @@ function securityHeaders(area) {
     'Content-Security-Policy': [
       "default-src 'self'",
       isApp ? "script-src 'self' https://cdn.jsdelivr.net" : "script-src 'self'",
-      // The Clive sales hub (hub > Clive) uses Google Fonts for its own look (Cinzel, Manrope, Orbitron); every other page stays on its own fonts only.
       isApp ? "style-src 'self' https://fonts.googleapis.com" : "style-src 'self'",
       // The public website uses a few inline style attributes (no scripts); the sign-in app stays fully strict.
       ...(isApp ? [] : ["style-src-attr 'unsafe-inline'"]),
@@ -489,7 +488,8 @@ async function handleClientPrice(req, res) {
     for (const x of plan.extras || []) {
       if (!x.subscription || !STRIPE_SECRET_KEY) continue;
       const sub = await sGet(x.subscription);
-      const it = sub.items && sub.items.data && sub.items.data[0]; if (!it) continue;
+      const it = billing.addonLine(sub.items && sub.items.data, x.code);
+      if (!it) { if (sub.items && sub.items.data && sub.items.data.length) throw new Error('add-on line not found'); continue; }
       const iv = it.price.recurring.interval, want = iv === 'year' ? billing.yearlyAddon(x.price_pence) : x.price_pence;
       if (want !== it.price.unit_amount) todo.push({ sub: x.subscription, itemId: it.id, productId: it.price.product.id, interval: iv, want, was: it.price.unit_amount });
     }
@@ -867,11 +867,13 @@ async function handleCheckoutExtra(req, res) {
   if (!m) return out(401, { error: 'Please sign in again.' });
   let code, interval = 'month'; try { const b = JSON.parse(await readBody(req, 2000)); code = String(b.code || ''); interval = b.interval === 'year' ? 'year' : 'month'; } catch { return out(400, { error: 'Bad request.' }); }
   if (!/^[a-z_]{1,40}$/.test(code)) return out(400, { error: 'Bad request.' });
+  const both = code === 'both_addons';   // Toolbox Talks and Staff Clock In / Out together, one price
   try {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/extra_checkout_info', { method: 'POST',
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code, p_interval: interval }), signal: AbortSignal.timeout(8000) });
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + (both ? 'both_checkout_info' : 'extra_checkout_info'), { method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' }, body: JSON.stringify(both ? { p_interval: interval } : { p_code: code, p_interval: interval }), signal: AbortSignal.timeout(8000) });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
+      if (both && /already_owned|not_on_offer/.test(j.message || '')) return out(409, { error: 'This offer is not open to your account just now. Go back to Home to see what you can add.' });
       if (/already_owned/.test(j.message || '')) return out(409, { error: 'You already have this add-on.' });
       if (r.status === 401) return out(401, { error: 'Please sign in again.' });
       const why = j.message || '';
@@ -883,10 +885,11 @@ async function handleCheckoutExtra(req, res) {
       if (/not_active/.test(why)) return out(403, { error: 'Your subscription needs to be active before you can add this.' });
       return out(403, { error: /not_allowed/.test(why) ? 'Add-ons are not fully switched on yet. Tremcore needs to finish a database update (migration 0018).' : 'Sorry, this cannot be added to your account right now. Please contact Tremcore. (Reason: ' + String(why || r.status).replace(/[^\w .:-]/g, '').slice(0, 80) + ')' });
     }
-    const info = (await r.json())[0];
+    const got = await r.json(), info = both ? got : got[0];
     if (!info) return out(403, { error: 'Sorry, this cannot be added to your account right now. Please contact Tremcore. (Reason: no details returned)' });
     const proto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0];
-    const params = billing.extraCheckoutParams({ companyId: info.company_id, code, name: info.name + (info.charged_per === 'site' ? ' (per site)' : ''), unitPence: info.unit_pence || info.price_pence, quantity: info.quantity, interval: info.billing_interval === 'year' ? 'year' : 'month',
+    const who = { companyId: info.company_id, quantity: info.quantity, customerId: info.stripe_customer_id, email: info.email, origin: proto + '://' + req.headers.host, interval };
+    const params = both ? billing.bothCheckoutParams(Object.assign({ lines: info.lines }, who)) : billing.extraCheckoutParams({ companyId: info.company_id, code, name: info.name + (info.charged_per === 'site' ? ' (per site)' : ''), unitPence: info.unit_pence || info.price_pence, quantity: info.quantity, interval: info.billing_interval === 'year' ? 'year' : 'month',
       customerId: info.stripe_customer_id, email: info.email, origin: proto + '://' + req.headers.host });
     const sr = await fetch(STRIPE_API + '/v1/checkout/sessions', { method: 'POST',
       headers: { Authorization: 'Basic ' + Buffer.from(STRIPE_SECRET_KEY + ':').toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), signal: AbortSignal.timeout(10000) });
@@ -914,7 +917,8 @@ async function getPrices() {
     const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/public_prices', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000) });
     const j = r.ok ? await r.json().catch(() => null) : null;
     if (j && Array.isArray(j.monthly) && Array.isArray(j.annual) && goodPence(j.monthly[0], 100000) && goodPence(j.monthly[1], 100000) && goodPence(j.annual[0], 1000000) && goodPence(j.annual[1], 1000000)) {
-      priceCache = { at: Date.now(), value: { monthly: [j.monthly[0], j.monthly[1]], annual: [j.annual[0], j.annual[1]], extras: Array.isArray(j.extras) ? j.extras : [], packages: Array.isArray(j.packages) ? j.packages : [] } };
+      priceCache = { at: Date.now(), value: { monthly: [j.monthly[0], j.monthly[1]], annual: [j.annual[0], j.annual[1]], extras: Array.isArray(j.extras) ? j.extras.filter((e) => e && e.code !== 'posters') : [],   // the Poster Generator is no longer sold
+        both_pence: goodPence(j.both_pence, 100000) ? j.both_pence : null, packages: Array.isArray(j.packages) ? j.packages : [] } };
     } else priceCache.at = Date.now() - 50000;   // try again in 10 seconds
   } catch (e) { priceCache.at = Date.now() - 50000; }
   return priceCache.value;

@@ -732,7 +732,7 @@ end $$;
 select 'settings: head office can rename a site (tidied to capital letters)' as test, (select name ilike 'north%road%shop' and name <> lower(name) and address='2 North Rd' from properties where id='20000000-0000-0000-0000-0000000000a1') as ok;
 select * from deny('settings: head office cannot rename another company''s site', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select update_site('20000000-0000-0000-0000-0000000000b1','Hacked','x')$$);
 -- extras
-select * from chk('extras: a business that has bought nothing owns no extras but can see what is on offer', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select count(*)=3 from my_extras()) and (select count(*)=0 from my_extras() where owned)$$);
+select * from chk('extras: a business that has bought nothing owns no extras but can see what is on offer', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select count(*)=2 from my_extras()) and (select count(*)=0 from my_extras() where owned)$$);
 -- buying add-ons, and keeping an add-on's payments away from the main account
 update companies set subscription='active', stripe_customer_id='cus_A', stripe_subscription_id='sub_main', access_ends_at=null, billing_interval='monthly' where id='10000000-0000-0000-0000-00000000000a';
 delete from company_extras where company_id='10000000-0000-0000-0000-00000000000a';
@@ -1331,9 +1331,8 @@ select 'yearly add-ons: the yearly price is the monthly price x 12 less 15%, to 
 select 'yearly add-ons: a yearly add-on counts as one twelfth a month, a monthly one as its price' as test, extra_monthly_value(599,'year')=509 and extra_monthly_value(599,'month')=599 and extra_monthly_value(299,'year')=254 as ok;
 select * from chk('yearly add-ons: the shop list shows the yearly price', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select yearly_pence=6110 from my_extras() where code='staff_signin') and (select yearly_pence=3050 from my_extras() where code='toolbox_talks')$$);
 select 'poster generator: is on offer at 4.99 for the whole account (not per site), 50.90 a year upfront' as test, (select price_pence=499 and charged_per='company' and yearly_pence=5090 and active from extras where code='posters') as ok;
-select * from chk('poster generator: a business that has not bought it can see it and does not own it', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select not owned from my_extras() where code='posters')$$);
-select * from chk('poster generator: it is bought once for the whole account whatever the number of sites', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select quantity=1 and unit_pence=499 from extra_checkout_info('posters'))$$);
-select * from chk('poster generator: yearly upfront is 50.90 for the account', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select quantity=1 and unit_pence=5090 and billing_interval='year' from extra_checkout_info('posters','year'))$$);
+select * from chk('poster generator: no longer listed to a business that does not have it', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select not exists (select 1 from my_extras() where code='posters')$$);
+select * from deny('poster generator: no longer sold, even to head office calling it directly', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select * from extra_checkout_info('posters')$$);
 select * from deny('poster generator: a site user cannot buy it', '00000000-0000-0000-0000-0000000000a3', 'aal1', $$select * from extra_checkout_info('posters')$$);
 select * from chk('yearly add-ons: choosing yearly charges the yearly price per site, once a year', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select unit_pence=6110 and billing_interval='year' and price_pence=599 and quantity=(select count(*) from properties where company_id='10000000-0000-0000-0000-00000000000a') from extra_checkout_info('staff_signin','year'))$$);
 select * from chk('yearly add-ons: monthly is still the default', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select unit_pence=599 and billing_interval='month' from extra_checkout_info('staff_signin'))$$);
@@ -2003,4 +2002,60 @@ do $$ declare e text; begin
   begin perform request_account_deletion(); e := 'allowed'; exception when insufficient_privilege then e := sqlstate; end;
   reset role; if e <> '42501' then raise exception 'a deactivated head-office login could still act: %', e; end if; end $$;
 select 'delete account: once deactivated, that same login is genuinely locked out, not just told the account is gone' as test, true as ok;
+
+-- ───────────── both add-ons together (0054) ─────────────
+delete from company_extras where company_id='10000000-0000-0000-0000-00000000000a'; delete from company_extra_prices where company_id='10000000-0000-0000-0000-00000000000a';
+update companies set subscription='active', level=1, has_passport=true where id='10000000-0000-0000-0000-00000000000a';
+update extras set price_pence=299 where code='toolbox_talks'; update extras set price_pence=599 where code='staff_signin';
+select 'both: the website and app prices include 7.99, and not posters' as test, (public_prices() ->> 'both_pence')::int = 799 and not (public_prices() -> 'extras') @> '[{"code":"posters"}]' as ok;
+select * from chk('both: head office is offered 7.99, saving 99p, 81.50 a year', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (my_both_offer() ->> 'price_pence')::int=799 and (my_both_offer() ->> 'save_pence')::int=99 and (my_both_offer() ->> 'yearly_pence')::int=8150$$);
+select * from chk('both: checkout has two lines, 2.99 and 5.00, for every site', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (b->'lines'->0->>'unit_pence')::int=299 and (b->'lines'->1->>'unit_pence')::int=500 and (b->>'quantity')::int=(select count(*) from properties where company_id='10000000-0000-0000-0000-00000000000a') from both_checkout_info('month') b$$);
+select * from chk('both: a year upfront is 30.50 and 51.00', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (b->'lines'->0->>'unit_pence')::int=3050 and (b->'lines'->1->>'unit_pence')::int=5100 from both_checkout_info('year') b$$);
+select * from deny('both: a site user cannot buy it', '00000000-0000-0000-0000-0000000000a3', 'aal2', $$select both_checkout_info('month')$$);
+select * from deny('both: head office without 2FA cannot buy it', '00000000-0000-0000-0000-0000000000a2', 'aal1', $$select both_checkout_info('month')$$);
+select * from deny('both: a Level 2 client cannot buy it', '00000000-0000-0000-0000-0000000000b1', 'aal2', $$select both_checkout_info('month')$$);
+select * from deny('both: nobody can read another business''s offer', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select both_offer('10000000-0000-0000-0000-00000000000a')$$);
+select * from deny('both: a client cannot change the price', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select set_both_price(200)$$);
+do $$ declare r text; begin set local role service_role; r := apply_stripe_event('evt_b1','checkout.session.completed','10000000-0000-0000-0000-00000000000a','cus_A','sub_both','extra_paid','both_addons',2); reset role; if r <> 'extra_applied' then raise exception 'got %', r; end if; end $$;
+select 'both: one payment opens both add-ons at 2.99 and 5.00 on one subscription' as test, (select count(*)=2 and sum(price_pence)=799 and bool_and(status='active' and together and stripe_item_id='sub_both' and quantity=2) from company_extras where company_id='10000000-0000-0000-0000-00000000000a') as ok;
+select 'both: the account value goes up by 7.99 a site' as test, (select monthly_value_pence = base_monthly_value(id, (select count(*)::int from properties where company_id='10000000-0000-0000-0000-00000000000a')) + 1598 from companies where id='10000000-0000-0000-0000-00000000000a') as ok;
+select * from chk('both: Settings shows what they really pay, 2.99 and 5.00', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select price_pence=500 and yearly_pence=5100 from my_extras() where code='staff_signin') and (select price_pence=299 from my_extras() where code='toolbox_talks')$$);
+select * from chk('both: no offer once they have both', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select my_both_offer() is null$$);
+select * from deny('both: cannot be bought twice', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select both_checkout_info('month')$$);
+do $$ begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  perform set_client_prices('10000000-0000-0000-0000-00000000000a', null, null, null, null, '{"toolbox_talks": null, "staff_signin": null}'::jsonb);
+  reset role; end $$;
+select 'both: saving a client''s price form with the add-ons left blank does not lift them off 7.99' as test, (select sum(price_pence)=799 from company_extras where company_id='10000000-0000-0000-0000-00000000000a' and status='active') as ok;
+do $$ begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1', true); perform set_config('request.jwt.claims','{"aal":"aal2"}', true);
+  set local role authenticated;
+  perform set_client_prices('10000000-0000-0000-0000-00000000000a', null, null, null, null, '{"staff_signin": 300}'::jsonb);
+  perform set_client_prices('10000000-0000-0000-0000-00000000000a', null, null, null, null, '{"staff_signin": null}'::jsonb);
+  reset role; end $$;
+select 'both: an own price set and cleared again goes back to the both-together price' as test, (select sum(price_pence)=799 from company_extras where company_id='10000000-0000-0000-0000-00000000000a' and status='active') as ok;
+do $$ declare r text; begin set local role service_role; r := apply_stripe_event('evt_b2','customer.subscription.deleted','10000000-0000-0000-0000-00000000000a','cus_A','sub_both','cancelled'); reset role; if r <> 'extra_cancelled' then raise exception 'got %', r; end if; end $$;
+select 'both: cancelling the subscription closes both' as test, (select bool_and(status='cancelled') from company_extras where company_id='10000000-0000-0000-0000-00000000000a') as ok;
+delete from company_extras where company_id='10000000-0000-0000-0000-00000000000a';
+do $$ begin set local role service_role; perform apply_stripe_event('evt_b3','checkout.session.completed','10000000-0000-0000-0000-00000000000a','cus_A','sub_b_t','extra_paid','toolbox_talks',2); reset role; end $$;
+select * from chk('both: someone paying 2.99 for talks gets clock in for the 5.00 left', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select my_both_offer() ->> 'have'='toolbox_talks' and (select unit_pence=500 from extra_checkout_info('staff_signin')) and (select unit_pence=5100 from extra_checkout_info('staff_signin','year')) and (select price_pence=500 from my_extras() where code='staff_signin')$$);
+do $$ begin set local role service_role; perform apply_stripe_event('evt_b4','checkout.session.completed','10000000-0000-0000-0000-00000000000a','cus_A','sub_b_s','extra_paid','staff_signin',2); reset role; end $$;
+select 'both: the second add-on is recorded at what was charged, 7.99 in all' as test, (select count(*)=2 and sum(price_pence)=799 from company_extras where company_id='10000000-0000-0000-0000-00000000000a' and status='active') as ok;
+delete from company_extras where company_id='10000000-0000-0000-0000-00000000000a';
+do $$ begin set local role service_role; perform apply_stripe_event('evt_b5','checkout.session.completed','10000000-0000-0000-0000-00000000000a','cus_A','sub_b_s2','extra_paid','staff_signin',2); reset role; end $$;
+select * from chk('both: the other way round, talks are 2.00', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select unit_pence=200 from extra_checkout_info('toolbox_talks'))$$);
+update company_extras set status='cancelling', access_ends_at=now()+interval '20 days' where company_id='10000000-0000-0000-0000-00000000000a';
+select * from chk('both: an add-on that is being cancelled earns no discount', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select my_both_offer() is null and (select unit_pence=299 from extra_checkout_info('toolbox_talks'))$$);
+update company_extras set status='active', access_ends_at=null, price_pence=0, stripe_item_id=null where company_id='10000000-0000-0000-0000-00000000000a';
+select * from chk('both: nor does one that was free', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select my_both_offer() is null$$);
+delete from company_extras where company_id='10000000-0000-0000-0000-00000000000a'; update companies set has_passport=false where id='10000000-0000-0000-0000-00000000000a';
+select * from chk('both: only with the passport', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select my_both_offer() is null$$);
+update companies set has_passport=true where id='10000000-0000-0000-0000-00000000000a';
+insert into company_extra_prices(company_id, extra_code, price_pence) values ('10000000-0000-0000-0000-00000000000a','staff_signin',400);
+select * from chk('both: no offer when their own prices are already lower', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select my_both_offer() is null and (select unit_pence=400 from extra_checkout_info('staff_signin'))$$);
+delete from company_extra_prices where company_id='10000000-0000-0000-0000-00000000000a';
+insert into company_extras(company_id, extra_code, status, price_pence, quantity) values ('10000000-0000-0000-0000-00000000000a','posters','active',499,1);
+select * from chk('poster generator: a business that already has it keeps it', '00000000-0000-0000-0000-0000000000a2', 'aal2', $$select (select owned and price_pence=499 from my_extras() where code='posters')$$);
+delete from company_extras where company_id='10000000-0000-0000-0000-00000000000a';
 rollback;
