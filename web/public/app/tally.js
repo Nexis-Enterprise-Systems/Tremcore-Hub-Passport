@@ -74,7 +74,7 @@
 
     function draw() {
       const W = plot.clientWidth; if (!W) return;
-      const phone = W < 520, H = phone ? 270 : 340, logo = phone ? 54 : 72, L = 30, R = logo / 2 + 10, top = logo / 2 + 36, B = 30;
+      const phone = W < 520, H = phone ? 270 : 340, logo = phone ? 32 : 40, L = 30, R = logo / 2 + 12, top = logo / 2 + 36, B = 30;
       const peak = Math.max(4, ...rows.map((r) => r.n)), step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((x) => peak / x <= 6) || Math.ceil(peak / 6), hi = Math.ceil(peak / step) * step;
       const X = (i) => L + i * (W - L - R) / (rows.length - 1), Y = (v) => H - B - v * (H - B - top) / hi, pts = rows.map((r, i) => [X(i), Y(r.n)]), end = pts[pts.length - 1], path = curve(pts);
       const svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': 'Active subscriptions from ' + fmt(rows[0].d) + ' to today: ' + rows[0].n + ' then, ' + rows[rows.length - 1].n + ' now. Use the left and right arrow keys to read each day.' });
@@ -92,8 +92,8 @@
       svg.append(live);
       const cross = sv('g', { class: 'tcross', visibility: 'hidden' }, sv('line', { y1: top - 20, y2: H - B }), sv('circle', { r: 5 })); svg.append(cross);
       // The Tremcore mark sits on today's figure, with the figure above it
-      svg.append(sv('g', { class: 'ttipmark' + (drawn ? '' : ' go'), transform: 'translate(' + end[0].toFixed(1) + ' ' + end[1].toFixed(1) + ')' }, sv('g', { class: 'tin' }, sv('circle', { r: logo * .86, fill: 'url(#ty-halo)', class: 'thalo' }), sv('circle', { r: logo / 2, fill: '#0b0906', stroke: 'url(#ty-line)', 'stroke-width': 2 }),
-        sv('image', { href: '/img/logo-3d-mark.webp', x: -logo * .5, y: -logo * .5, width: logo, height: logo, preserveAspectRatio: 'xMidYMid meet' }), sv('text', { y: -logo / 2 - 11, 'text-anchor': 'middle', class: 'ttally' }, String(rows[rows.length - 1].n)))));
+      svg.append(sv('g', { class: 'ttipmark' + (drawn ? '' : ' go'), transform: 'translate(' + end[0].toFixed(1) + ' ' + end[1].toFixed(1) + ')' }, sv('g', { class: 'tin' }, sv('circle', { r: logo * .86, fill: 'url(#ty-halo)', class: 'thalo' }), sv('circle', { r: logo / 2, fill: '#0b0906', stroke: 'url(#ty-line)', 'stroke-width': 1.5 }),
+        sv('image', { href: '/img/logo-3d-mark.webp', x: -logo * .5, y: -logo * .5, width: logo, height: logo, preserveAspectRatio: 'xMidYMid meet' }), sv('text', { y: -logo / 2 - 9, 'text-anchor': 'middle', class: 'ttally' }, String(rows[rows.length - 1].n)))));
       plot.replaceChildren(svg); drawn = true; tip.hidden = true;
       let at = rows.length - 1;
       const show = (i) => {
