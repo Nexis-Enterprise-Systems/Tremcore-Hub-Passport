@@ -194,6 +194,13 @@
     },
     async rpc(name, args) {
       rec('rpc:' + name, args || null);
+      if (name === 'delete_managed_setup' || name === 'delete_managed_building') {   // only before they have signed up
+        const T = M().tables, one = name === 'delete_managed_building', pr = one ? (T.properties || []).find((x) => x.id === args.p_property) : null, co = (T.companies || []).find((c) => c.id === (one ? pr && pr.company_id : args.p_company));
+        if (!co || co.subscription !== 'trial') return { data: null, error: { message: 'They have already signed up' } };
+        const ids = (T.properties || []).filter((x) => (one ? x.id === pr.id : x.company_id === co.id)).map((x) => x.id);
+        Object.keys(T).forEach((t) => { if (Array.isArray(T[t])) T[t] = T[t].filter((x) => !(ids.includes(x.property_id) || (t === 'properties' && ids.includes(x.id)) || (!one && (x.company_id === co.id || (t === 'companies' && x.id === co.id))))); });
+        return { data: true, error: null };
+      }
       if (name === 'site_scores') return { data: viewRows('property_summary', true) };
       if (name === 'clive_contact_key') return { data: cliveContactKey(args.p_email, args.p_name, args.p_town) };
       if (name === 'clive_is_duplicate') {

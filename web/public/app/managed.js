@@ -30,6 +30,24 @@
     return pageSetup(a === 'setup' ? b : null);
   }
 
+  // Started by mistake, or they changed their mind: a client who has not signed up can be deleted. The database refuses it once they have.
+  function delButton(c, s) {
+    const spot = h('div', { class: 'delspot' }), out = h('div', {});
+    const rest = () => spot.replaceChildren(h('button', { type: 'button', class: 'dellink', 'data-del': c.id, 'aria-label': 'Delete ' + c.name, onclick: ask }, 'Delete'));
+    function ask() {
+      const yes = h('button', { type: 'button', class: 'btn danger small', 'data-del-yes': c.id, onclick: () => K.busy(yes, async () => {
+        try { await q(sb().rpc('delete_managed_setup', { p_company: c.id })); } catch (e) { K.note(out, 'err', 'Not deleted: ' + e.message); return; }
+        openBar = 0; K.queueCounts(true);
+        if (location.hash === '#/managed') await pageSetup(null); else location.hash = '#/managed';
+      }) }, 'Yes, delete');
+      spot.replaceChildren(h('div', { class: 'delask', role: 'group', 'aria-label': 'Delete ' + c.name }, h('strong', {}, 'Delete ' + c.name + '?'),
+        h('p', {}, 'Their details, buildings, prices, floor plans and anything added to their app all go.' + (s && s.invited_at ? ' The link in the invitation you sent them stops working.' : '') + ' This cannot be undone.'),
+        h('div', { class: 'actions' }, yes, h('button', { type: 'button', class: 'btn ghost small', onclick: () => { rest(); spot.firstChild.focus(); } }, 'Keep')), out));
+      yes.focus();
+    }
+    rest(); return spot;
+  }
+
   // ───────────── Tab 1: new client ─────────────
   async function pageSetup(cid) {
     shell('', K.loading());
@@ -49,10 +67,10 @@
     // Set-ups not finished yet, and invitations not taken up yet
     const waiting = cid ? [] : setups.map((s) => ({ s, c: companies.find((c) => c.id === s.company_id) })).filter((x) => x.c && x.c.subscription === 'trial');
     const carry = waiting.length ? h('section', { class: 'carry', id: 'm-carry' }, h('h2', {}, 'Carry on with'),
-      ...waiting.map(({ s, c }) => h('a', { class: 'carryrow', href: '#/managed/setup/' + c.id, 'data-carry': c.id }, h('strong', {}, c.name), h('span', { class: 'muted' }, s.invited_at ? 'Invitation sent ' + day(s.invited_at) + ', waiting for them to sign up' : (s.done || []).length + ' of ' + STEPS.length + ' done'), h('i', { class: 'garrow' })))) : null;
+      ...waiting.map(({ s, c }) => h('div', { class: 'carrybox', 'data-row': c.id }, h('a', { class: 'carryrow', href: '#/managed/setup/' + c.id, 'data-carry': c.id }, h('strong', {}, c.name), h('span', { class: 'muted' }, s.invited_at ? 'Invitation sent ' + day(s.invited_at) + ', waiting for them to sign up' : (s.done || []).length + ' of ' + STEPS.length + ' done'), h('i', { class: 'garrow' })), delButton(c, s)))) : null;
     const holder = h('div', { class: 'gbars', id: 'gbars' });
     const who = co ? h('div', { class: 'settingup', id: 'm-who' }, h('span', { class: 'muted small' }, paying ? 'Edit set-up' : 'Setting up'), h('strong', {}, co.name), h('span', { class: 'muted small' }, paying ? 'Changes are saved when you press Segment complete.' : 'Saved. You can stop and come back any time.'),
-      paying ? h('a', { class: 'btn ghost small', href: '#/managed/clients/' + co.id }, 'Back to core') : h('a', { class: 'btn ghost small', href: '#/managed' }, 'Start a new one')) : null;
+      paying ? h('a', { class: 'btn ghost small', href: '#/managed/clients/' + co.id }, 'Back to core') : h('a', { class: 'btn ghost small', href: '#/managed' }, 'Start a new one'), co.subscription === 'trial' ? delButton(co, setup) : null) : null;
     const DEF = [
       ['customer', 'Set up customer', () => (co ? [co.name, props[0] && props[0].address].filter(Boolean).join(', ') : 'Details, buildings and contacts'), boxCustomer],
       ['pricing', 'Pricing', () => (isDone('pricing') ? gbp(total(props)) + ' a month' : 'Starts at ' + gbp(std.managed + std.first) + ' a month'), boxPricing],
@@ -102,13 +120,13 @@
     const f = { name: input('m-name', val('name', co && co.name), { maxlength: '160' }), contact: input('m-contact', val('contact', co && co.contact_name), { maxlength: '120' }),
       phone: input('m-phone', val('phone', co && co.contact_phone), { type: 'tel', maxlength: '40' }), email: input('m-email', val('email', co && co.contact_email), { type: 'email', inputmode: 'email', maxlength: '200' }) };
     const notes = h('textarea', { id: 'm-notes', rows: '3', maxlength: '2000', placeholder: 'Access, keys, best time to call' }); notes.value = val('notes', co && co.notes);
-    const list = h('div', { id: 'm-buildings' }), rows = [];
+    const list = h('div', { id: 'm-buildings' }), rows = [], gone = [], unsold = !co || co.subscription === 'trial';
     const addRow = (p) => {
       const n = rows.length, r = { id: p && p.id, was: p || null, name: input('m-b' + n + '-name', p && p.name, { maxlength: '120' }), addr: input('m-b' + n + '-addr', p && p.address, { maxlength: '300' }), pc: input('m-b' + n + '-pc', p && p.postcode, { maxlength: '12' }),
         managed: h('input', { type: 'checkbox', id: 'm-b' + n + '-managed', checked: !p || p.managed !== false ? true : null }) };
       rows.push(r);
       const box = h('div', { class: 'bld', 'data-building': String(n) }, h('div', { class: 'titlerow' }, h('h3', {}, n ? 'Building ' + (n + 1) : 'Building'),
-        n && !r.id ? h('button', { type: 'button', class: 'linkbtn', onclick: () => { rows.splice(rows.indexOf(r), 1); box.remove(); keep(); } }, 'Remove') : null),
+        n && (!r.id || unsold) ? h('button', { type: 'button', class: 'linkbtn', 'data-remove': String(n), onclick: () => { rows.splice(rows.indexOf(r), 1); box.remove(); keep(); if (r.id) { gone.push(r.id); K.note(out, 'warn', 'Press Segment complete to remove that building for good.'); } } }, 'Remove this building') : null),
         K.field('m-b' + n + '-name', 'Building name', r.name), h('div', { class: 'grid2' }, K.field('m-b' + n + '-addr', 'Building address', r.addr), K.field('m-b' + n + '-pc', 'Postcode', r.pc)),
         n ? h('label', { class: 'tick' }, r.managed, h('span', {}, 'Managed by Tremcore')) : null);
       list.append(box); return r;
@@ -144,6 +162,7 @@
           const ex = await q(sb().from('extras').select('code').in('code', ['toolbox_talks', 'staff_signin']));
           await q(sb().from('company_extras').insert(ex.map((e) => ({ company_id: id, extra_code: e.code, status: 'active', price_pence: 0, quantity: clean.length, billing_interval: 'month' }))));
         } else { await q(sb().from('companies').update(coRow).eq('id', id)); Object.assign(co, coRow); }
+        for (const x of gone.splice(0)) await q(sb().rpc('delete_managed_building', { p_property: x }));
         let added = false;
         for (const [i, c] of clean.entries()) {
           if (c.r.id) {   // an existing building: its price only changes when managed is switched on or off
@@ -162,7 +181,7 @@
     });
     el.append(K.field('m-name', 'Business name', f.name), h('div', { class: 'grid2' }, K.field('m-contact', 'Owner or main contact', f.contact), K.field('m-phone', 'Phone', f.phone)), K.field('m-email', 'Email', f.email),
       list, h('button', { type: 'button', class: 'btn ghost small', id: 'm-add-building', onclick: () => { addRow(null); keep(); rows[rows.length - 1].name.focus(); } }, 'Add another building'),
-      K.field('m-notes', 'Notes (only Tremcore sees these)', notes), h('div', { class: 'gfoot' }, done), out);
+      K.field('m-notes', 'Notes (only Tremcore sees these)', notes), h('div', { class: 'gfoot' }, done, co ? null : h('button', { type: 'button', class: 'linkbtn', id: 'm-clear', onclick: () => { try { localStorage.removeItem(DRAFT); } catch (e) { /* ignore */ } S.draw('customer'); } }, 'Clear what I have typed')), out);
   }
 
   // Box 2: what they pay, building by building
