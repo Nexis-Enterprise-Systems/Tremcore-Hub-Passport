@@ -611,3 +611,4 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 
 
 - Lee: "Start a new one" on a client's set-up page opens an empty box 1 (Set up customer) straight away, instead of only going back to the closed boxes.
+- Lee agreed: the website now says add-on prices, and the £7.99 for both, are **per site**.
