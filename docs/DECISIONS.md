@@ -561,3 +561,6 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 - **Dashboard, 1 Jan 2027 (Lee):** "To do today" is now one closed gold bar, **Today's tasks**, with the number of tasks on it. Tapping it opens the same list. "Managed sites that need attention" is a second closed gold bar under it, **Managed tasks**.
 - **Dashboard order, 1 Jan 2027 (Lee):** two doughnuts side by side at the top (Managed left, Self-Managed right, replacing the single "Compliance across every site"), then Today's tasks, Managed tasks, then the totals under the heading Business overview.
 - **Wording, 1 Jan 2027 (Lee):** "Not paid yet" now reads **Sign-up not finished** everywhere in the hub, because nothing is owed. The note on the Subscriptions page is simplified.
+
+## 1 January 2027 (evening): squashed compliance list on a computer
+- Lee's video: on a building's page in the hub, the compliance items were one letter per line on wide screens. The client app's table columns were being applied to the hub's list too. Fixed in `style.css` (`li.item`).
