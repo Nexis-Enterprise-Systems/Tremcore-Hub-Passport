@@ -270,7 +270,7 @@
       h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms and conditions'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
     show(h('div', { class: 'card', id: 'managed-invite' }, h('h1', {}, 'Welcome, ' + (d.contact || '').split(' ')[0]), h('p', {}, 'Your passport for ', h('strong', {}, d.company), ' is set up and ready to open.'),
       h('div', { class: 'mi-list' }, ...d.sites.map((s) => h('div', { class: 'kv' }, h('span', {}, s.name), h('span', {}, s.pence ? price(s.pence) : 'Free'))), h('div', { class: 'kv mi-total' }, h('strong', {}, 'Total a month'), h('strong', {}, free ? 'Nothing to pay' : price(d.total_pence)))),
-      h('p', { class: 'muted small' }, 'Toolbox Talks and Clock In / Out are included.' + (free ? '' : ' No VAT is added. You pay by card on the next page, then monthly.')), form));
+      h('p', { class: 'muted small' }, 'Toolbox Talks and Clock In / Out are included.' + (free ? '' : ' No VAT is added. You choose card or Direct Debit on the next page, then it is taken monthly. Card opens your passport straight away. Direct Debit opens it once the first payment clears, in a few days.')), form));
   }
 
   async function viewHome(req, hasFactor) {

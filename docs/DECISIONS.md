@@ -571,3 +571,7 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 - ORDER: Aaron runs 0053 in Supabase; the hub works before and after, but the lock only exists once it has been run.
 - **Dashboard, 1 Jan 2027 (Lee):** "To do today" is now one closed gold bar, **Today's tasks**, with the number of tasks on it. Tapping it opens the same list. "Managed sites that need attention" is a second closed gold bar under it, **Managed tasks**.
 - **Dashboard order, 1 Jan 2027 (Lee):** two doughnuts side by side at the top (Managed left, Self-Managed right, replacing the single "Compliance across every site"), then Today's tasks, Managed tasks, then the totals under the heading Business overview.
+
+## 1 Jan 2027 - Managed clients pay by card or Direct Debit (Lee)
+Both through Stripe, so the hub updates itself. No bank transfer option. Card opens the app straight away; Direct Debit opens it when the first payment clears (the webhook already waits for this). Nothing to code for the payment page itself: Stripe offers whatever is switched on in its Dashboard, so Bacs Direct Debit must be switched on there, and it will then be offered to website customers as well unless we limit it.
+Still to build with the Managed payments: a "Direct Debit on its way" message for the client and the hub while the first payment clears, instead of "Not paid yet".

@@ -172,7 +172,7 @@
     const rows = S.props.map((p, i) => ({ p, m: p.managed === false ? null : input('m-p' + i + '-managed', ((p.managed_pence == null ? std.managed : p.managed_pence) / 100).toFixed(2), { inputmode: 'decimal' }),
       s: input('m-p' + i + '-passport', ((p.passport_pence == null ? (i ? std.extra : std.first) : p.passport_pence) / 100).toFixed(2), { inputmode: 'decimal' }) }));
     const read = () => rows.map((r) => [r.m ? toP(r.m.value) : 0, toP(r.s.value)]);
-    const show = () => { const v = read(), bad = v.some((x) => x[0] == null || x[1] == null), t = bad ? 0 : v.reduce((a, x) => a + x[0] + x[1], 0); sum.textContent = bad ? 'Check the prices' : gbp(t) + ' a month'; free.textContent = !bad && t === 0 ? 'Nothing to pay, so they will not be asked for a card.' : 'They pay by card when they open their invitation, then monthly. No VAT is added.'; };
+    const show = () => { const v = read(), bad = v.some((x) => x[0] == null || x[1] == null), t = bad ? 0 : v.reduce((a, x) => a + x[0] + x[1], 0); sum.textContent = bad ? 'Check the prices' : gbp(t) + ' a month'; free.textContent = !bad && t === 0 ? 'Nothing to pay, so they will not be asked for a card.' : 'They choose card or Direct Debit when they open their invitation, then it is taken monthly. No VAT is added.'; };
     el.addEventListener('input', show); show();
     put(el, ...rows.map((r, i) => h('div', { class: many ? 'bld' : null, 'data-price': String(i) }, many ? h('h3', {}, r.p.name) : null, many && !r.m ? h('p', { class: 'hint' }, 'Not managed by Tremcore: passport only.') : null,
       h('div', { class: 'grid2' }, r.m ? K.field('m-p' + i + '-managed', 'Tremcore Managed, a month (\u00a3)', r.m) : null, K.field('m-p' + i + '-passport', 'Compliance Passport, a month (\u00a3)', r.s)))),

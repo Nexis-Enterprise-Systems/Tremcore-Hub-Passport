@@ -9,7 +9,7 @@ function managedMail(co, props, info) {
     'Tremcore now looks after the core compliance for:', ...managed.map((p) => '- ' + p.name + ', ' + [p.address, p.postcode].filter(Boolean).join(', ')), ...(other.length ? ['', 'Also in your passport, looked after by you:', ...other.map((p) => '- ' + p.name + ', ' + [p.address, p.postcode].filter(Boolean).join(', '))] : []), '',
     'Already in there for you:', '- ' + n(info.checks, 'core check', 'core checks') + (info.documents ? ' and ' + n(info.documents, 'certificate', 'certificates') : ''),
     ...(info.plans ? ['- Your floor plan, showing where to turn off the gas, water and electric'] : []), ...(info.tasks ? ['- ' + n(info.tasks, 'task', 'tasks')] : []), ...(info.staff ? ['- ' + n(info.staff, 'member of staff', 'members of staff')] : []), '- Toolbox Talks and Clock In / Out, both included', '',
-    total ? 'Your price is ' + gbp(total) + ' a month, as we agreed. You pay by card when you open it, then it opens straight away.' : 'There is nothing to pay.', '',
+    total ? 'Your price is ' + gbp(total) + ' a month, as we agreed. You can pay by card, which opens it straight away, or by Direct Debit, which opens it once the first payment clears in a few days.' : 'There is nothing to pay.', '',
     'Press the button below, choose a password, and you are in.', '', 'If you have any questions, just reply to this email.', '', 'Kind regards,', 'Tremcore Ltd'];
   return { subject: 'Your Tremcore passport is ready, ' + (first || co.name), text: lines.join('\n') };
 }
