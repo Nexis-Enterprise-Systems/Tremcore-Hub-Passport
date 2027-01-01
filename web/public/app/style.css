@@ -1017,6 +1017,10 @@ body.hub .hint+.btn,body.hub .f+.btn.small{margin-top:14px}
 .hubmain .hubtabs a.on{color:#140d02;border-color:#d9b65e;background:linear-gradient(180deg,#f7e6b4,#dcb65c 56%,#bd8f36)}
 #managed-tabs,.hubmain>[role=tablist]{margin-bottom:18px}
 /* To do today */
+.rings{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:0 0 18px}.hubmain .rings>.card{margin:0;min-width:0}
+@media (max-width:1180px){.hubmain .rings .overall{flex-direction:column;align-items:center;text-align:center}.hubmain .rings .overall>.grow{flex:0 1 auto;width:100%}.rings .counts{justify-content:center}}
+@media (max-width:640px){.rings{gap:10px}.hubmain .rings>.card{padding:14px 10px}.rings h2{text-align:center}.rings .ring3d{width:100%;max-width:150px;height:auto}.rings .big{font-size:.98rem}}
+#business{margin:0 0 18px}#business>h2{margin:22px 0 12px}
 .todobar{margin:0 0 18px}.todobar+.todobar{margin-top:-6px}
 .todobar>summary{list-style:none;display:flex;align-items:center;gap:14px;min-height:64px;padding:12px 18px;border-radius:16px;cursor:pointer;color:#140d02;font-size:1.12rem;background:linear-gradient(180deg,#fdf1cc 0%,#efd48c 24%,#dcb75c 58%,#bf9036 100%);box-shadow:inset 0 1px 0 #fffb,inset 0 -2px 0 #8a631a66,0 12px 20px -12px #000}
 .todobar>summary::-webkit-details-marker{display:none}.todobar>summary:hover{filter:brightness(1.05)}.todobar>summary:focus-visible{outline:2px solid #fff;outline-offset:2px}

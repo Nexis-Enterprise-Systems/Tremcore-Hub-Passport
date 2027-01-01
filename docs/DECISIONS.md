@@ -570,3 +570,4 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 - Anyone holding the Supabase project login or service key can still technically reach the data, as with any hosted system.
 - ORDER: Aaron runs 0053 in Supabase; the hub works before and after, but the lock only exists once it has been run.
 - **Dashboard, 1 Jan 2027 (Lee):** "To do today" is now one closed gold bar, **Today's tasks**, with the number of tasks on it. Tapping it opens the same list. "Managed sites that need attention" is a second closed gold bar under it, **Managed tasks**.
+- **Dashboard order, 1 Jan 2027 (Lee):** two doughnuts side by side at the top (Managed left, Self-Managed right, replacing the single "Compliance across every site"), then Today's tasks, Managed tasks, then the totals under the heading Business overview.

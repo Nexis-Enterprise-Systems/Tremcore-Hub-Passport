@@ -843,7 +843,9 @@ const USERS = {
       const nEnq = await p.evaluate(() => window.__mock.tables.enquiries.filter((e) => e.status === 'new').length);
       check('hub menu: the number of new enquiries shows beside Enquiries', (await p.locator('.navcount[data-count=enquiries]').innerText()) === String(nEnq) && nEnq > 0);
     }
-    check('dashboard compliance figure counts the missing date against the site (2 of 4 in date = 50%)', (await p.locator('.overall').first().innerText()).includes('50% of 4'));
+    check('dashboard: two doughnuts side by side at the top, Managed on the left and Self-Managed on the right', await p.evaluate(() => { const a = document.getElementById('ring-managed').getBoundingClientRect(), b = document.getElementById('ring-self').getBoundingClientRect(), t = document.getElementById('todo').getBoundingClientRect(); return a.right <= b.left && Math.abs(a.top - b.top) < 2 && a.bottom <= t.top; }) && (await p.locator('.rings h2').allInnerTexts()).join() === 'Managed,Self-Managed');
+    check('dashboard: each doughnut counts only its own clients, and a missing date counts against it (2 of 4 = 50%)', (await p.locator('#ring-self').innerText()).includes('50% of 4') && !(await p.locator('#ring-managed').innerText()).includes('of 4'));
+    check('dashboard: the totals sit under Business overview', (await p.locator('#business h2').innerText()) === 'Business overview' && (await p.locator('#business .tile').count()) >= 5);
     check('private: a Self-Managed site is never listed as needing attention, only managed ones', (await p.locator('#needy').evaluate((d) => !d.open)) && (await p.locator('#needy > summary').innerText()).startsWith('Managed tasks') && !(await p.locator('#needy').textContent()).includes('Harbour') && !(await p.locator('#todo').textContent()).includes('Overdue item'));
     await p.fill('#hub-search', 'eicr'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Nothing found');
     check('private: searching for a check never finds a Self-Managed customer\'s record', (await p.locator('.searchrow').count()) === 0);
