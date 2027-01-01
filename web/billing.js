@@ -138,6 +138,25 @@ function extraCheckoutParams({ companyId, code, name, unitPence, quantity, custo
   return q;
 }
 
+// Both add-ons together: one subscription with a line for each, so either price can still be changed on its own later (the line says which add-on it is).
+function bothCheckoutParams({ companyId, lines, quantity, customerId, email, origin, interval }) {
+  if (!Array.isArray(lines) || lines.length !== 2 || lines.some((l) => !l || !l.code || !l.name || !(l.unit_pence > 0))) throw new Error('bad checkout details');
+  const q = extraCheckoutParams({ companyId, code: 'both_addons', name: lines[0].name, unitPence: lines[0].unit_pence, quantity, customerId, email, origin, interval });
+  lines.forEach((l, i) => {
+    q.set(`line_items[${i}][quantity]`, String(quantity));
+    q.set(`line_items[${i}][price_data][currency]`, 'gbp');
+    q.set(`line_items[${i}][price_data][unit_amount]`, String(l.unit_pence));
+    q.set(`line_items[${i}][price_data][recurring][interval]`, interval === 'year' ? 'year' : 'month');
+    q.set(`line_items[${i}][price_data][product_data][name]`, l.name + ' (per site, both-together price)');
+    q.set(`line_items[${i}][price_data][product_data][metadata][extra_code]`, l.code);
+  });
+  return q;
+}
+// Which line of an add-on's subscription is this add-on? A subscription for both has one line for each.
+function addonLine(items, code) {
+  const l = items || []; return l.find((it) => it.price && it.price.product && it.price.product.metadata && it.price.product.metadata.extra_code === code) || (l.length === 1 ? l[0] : null);
+}
+
 // A self-managed client adding a site themselves (Settings > Manage Premises): either bump the quantity on the
 // existing "extra site" line (when the business already had 2+ sites), or add a brand-new line at today's price
 // (the first time it goes from 1 site to 2). Charged now, prorated for the rest of the current period — unlike
@@ -216,4 +235,4 @@ function eventToAction(ev) {
   }
 }
 
-module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, itemPriceParams, addSiteItemParams, yearlyAddon, verifySignature, eventToAction };
+module.exports = { PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, bothCheckoutParams, addonLine, itemPriceParams, addSiteItemParams, yearlyAddon, verifySignature, eventToAction };

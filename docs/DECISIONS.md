@@ -558,7 +558,7 @@ Asked for by Lee. Screens are built; the server and database half is not, so thi
 - Clients shows only the core doughnut and the name; opening one shows its core checks only, with "Edit set-up" to reopen the five boxes.
 - Landlord sub-hubs is its own menu item. Managed offer codes and "make managed" are no longer in the hub: managed clients are only set up through the five boxes, on site.
 - The app pages may now be framed by our own site only (the hub shows the client's app inside itself); the website itself still cannot be framed.
-- Still to build before release: migration 0054 (managed_setups, prices per building, rights for buildings that are not managed), the invitation email and sign-up link, Stripe payment per building, and £0 accounts.
+- Still to build before release: migration 0055 (managed_setups, prices per building, rights for buildings that are not managed), the invitation email and sign-up link, Stripe payment per building, and £0 accounts.
 
 ## 1 Jan 2027 - Self-Managed records are private from Tremcore (migration 0053)
 Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
@@ -590,7 +590,7 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 ## 1 January 2027 (evening): deleting an unfinished managed client (on `managed-redesign`, not released)
 - Lee: there was no way to delete a managed client started by mistake, or who no longer wants it. "Carry on with" and the client's own set-up page now have **Delete**, which asks first. Extra buildings can be removed, and box 1 has "Clear what I have typed".
 - Only before they have signed up (`subscription = 'trial'`), including after the invitation is sent: its link then stops working. A signed-up client never has the button, because their records must be kept.
-- **For the Managed back end (0054):** write `delete_managed_setup(p_company)` and `delete_managed_building(p_property)` as staff-only functions that refuse unless the company is `source = 'managed_setup'` and still `trial`, and check the invitation link is refused afterwards. So far they exist only in the pretend database.
+- **For the Managed back end (0055):** write `delete_managed_setup(p_company)` and `delete_managed_building(p_property)` as staff-only functions that refuse unless the company is `source = 'managed_setup'` and still `trial`, and check the invitation link is refused afterwards. So far they exist only in the pretend database.
 
 
 ## 1 January 2027 (evening): squashed compliance list on a computer
@@ -598,5 +598,14 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 
 ## 1 January 2027 (evening): website add-on prices
 - Lee: lead with the price customers get **with the Tremcore app** (Toolbox Talks £2.99, Staff Clock In / Out £5.99, big) and show the on-its-own price (£4.99, £7.99) small. New "Unlock both add-ons, £7.99 per month" offer, with the app, on Home and What you get. It is typed into `build-site.py`, not set on the hub Prices page.
-- No mention of the Reviews or Poster Generator add-ons on the website (the pages and films had none left; "QR poster" now says "QR code"). The customer app still offers them: Lee to decide.
-- **Not built yet:** the app still charges the two add-ons separately (£2.99 + £5.99 = £8.98 a month). The £7.99 both-together price needs building in the app and Stripe before the website offer goes live.
+- No mention of the Reviews or Poster Generator add-ons on the website (the pages and films had none left; "QR poster" now says "QR code"). See the next entry for the app.
+
+## 1 January 2027 (evening): both add-ons for £7.99, and no more Reviews or Poster Generator in the app (migration 0054)
+- Lee said yes to both. In the customer app the "Unlock all 4 add-ons" and Reviews cards are gone and the **Poster Generator is no longer sold**. Anyone who already has it keeps it at the price they pay; Tremcore Managed clients still get it.
+- **Both together: £7.99 a month per site** (or £81.50 a year upfront), with the passport, Level 1, head office only. One Stripe subscription with two lines: Toolbox Talks £2.99 and Staff Clock In / Out £5.00.
+- Someone who already pays for one gets the other for what is left (£5.00 or £2.00), so they pay £7.99 in all too. If they later cancel one, the other stays at the price it was bought at.
+- No offer: free, managed, add-ons-only or phone-store accounts, an add-on that is being cancelled, or a client whose own prices already come to less.
+- The price is on the hub's Website price page ("Both together"). The website reads it from there.
+- Clearing a client's own add-on price in the hub does not lift someone on £7.99 back to the single price.
+- **Migration 0054 must be run with this release** (0053 first). Until it is run, the app simply shows no offer. The Managed back end is now migration 0055.
+

@@ -5,13 +5,14 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
   // Prices come from the hub (Prices page). The page already shows the usual price, so if this fails nothing changes.
-  // data-price="l1.m0" (monthly first site), "l1.m1" (each extra site), "x.<add-on code>" (add-on price, with the app), plus "+200" for the price on its own.
+  // data-price="l1.m0" (monthly first site), "l1.m1" (each extra site), "x.<add-on code>" (add-on price, with the app), plus "+200" for the price on its own, "both" (both add-ons together).
   var priced = $$('[data-price]');
   if (priced.length && window.fetch) {
     fetch('/api/prices', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (pr) {
       if (!pr || !pr.monthly) return;
       var ex = {}; (pr.extras || []).forEach(function (e) { ex[e.code] = e.price_pence; });
       function pence(k) {
+        if (k === 'both') return typeof pr.both_pence === 'number' ? pr.both_pence : null;
         var m = /^(l1\.m[01]|x\.[a-z_]+)(\+(\d+))?$/.exec(k); if (!m) return null;
         var base = m[1].indexOf('l1.') === 0 ? pr.monthly[Number(m[1].slice(4))] : ex[m[1].slice(2)];
         return typeof base === 'number' && base >= 0 ? base + (m[3] ? Number(m[3]) : 0) : null;

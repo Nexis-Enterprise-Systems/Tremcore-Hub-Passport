@@ -639,6 +639,7 @@
     // ----- 1. the passport price
     const mf = text(pounds(mo[0]), { id: 'pr-mf', inputmode: 'decimal', autocomplete: 'off' }), me = text(pounds(mo[1]), { id: 'pr-me', inputmode: 'decimal', autocomplete: 'off' });
     const ex = extras.map((e) => ({ e, input: text(pounds(e.price_pence), { id: 'pr-x-' + e.code, inputmode: 'decimal', autocomplete: 'off' }) }));
+    const bothP = Number.isInteger(pr.both_pence) ? pr.both_pence : null, bothIn = bothP == null ? null : text(pounds(bothP), { id: 'pr-both', inputmode: 'decimal', autocomplete: 'off' });   // both add-ons together (migration 0054)
     const yr = h('p', { class: 'hint', id: 'pr-year' }), showYear = () => { const a = toP(mf.value), b = toP(me.value); yr.textContent = a && b ? 'Yearly is worked out for you, 15% off: ' + money(yearly(a)) + ' for the first site and ' + money(yearly(b)) + ' for each extra site.' : ''; };
     mf.addEventListener('input', showYear); me.addEventListener('input', showYear); showYear();
     const pout = h('div', { id: 'prices-out' });
@@ -647,11 +648,13 @@
       if ([a, b].some((n) => n == null || n < 100 || n > 100000)) return note(pout, 'err', 'Please enter both passport prices as pounds, for example 14.99.');
       const xs = ex.map((x) => ({ code: x.e.code, was: x.e.price_pence, now: toP(x.input.value) }));
       if (xs.some((x) => x.now == null || x.now < 0 || x.now > 100000)) return note(pout, 'err', 'Please enter every add-on price as pounds, for example 3.99.');
+      const bn = bothIn ? toP(bothIn.value) : null; if (bothIn && (bn == null || bn < 200 || bn > 100000)) return note(pout, 'err', 'Please enter the price for both add-ons together as pounds, for example 7.99.');
       if (!window.confirm('Change the price on the website and for new sign-ups? Customers who already pay keep their price.')) return;
       await busy(save, async () => {
         try {
           await q(ctx.sb.rpc('set_prices', { p_monthly_first: a, p_monthly_extra: b, p_annual_first: yearly(a), p_annual_extra: yearly(b) }));
           for (const x of xs) if (x.now !== x.was) await q(ctx.sb.rpc('set_extra_price', { p_code: x.code, p_pence: x.now }));
+          if (bothIn && bn !== bothP) await q(ctx.sb.rpc('set_both_price', { p_pence: bn }));
           await pageOffers(++token, { priced: true }, 'prices');
         } catch (err) { note(pout, 'err', 'Not saved: ' + err.message); }
       });
@@ -659,7 +662,7 @@
     const priceCard = admin ? h('section', { class: 'card', id: 'price-card' }, h('h2', {}, 'Passport price'),
       h('p', { class: 'hint' }, 'This is the price on your website. Change it here and the website, app and payment page follow within a minute. Customers who already pay keep their price.'),
       h('div', { class: 'grid2' }, field('pr-mf', 'First site, a month (\u00a3)', mf), field('pr-me', 'Each extra site, a month (\u00a3)', me)), yr,
-      ex.length ? h('details', { class: 'morebox' }, h('summary', {}, 'Add-on prices'), h('div', { class: 'grid2' }, ...ex.map((x) => field('pr-x-' + x.e.code, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : '') + ', a month (\u00a3)', x.input)))) : null,
+      ex.length ? h('details', { class: 'morebox' }, h('summary', {}, 'Add-on prices'), h('div', { class: 'grid2' }, ...ex.map((x) => field('pr-x-' + x.e.code, x.e.name + (x.e.charged_per === 'site' ? ' (per site)' : '') + ', a month (\u00a3)', x.input)), bothIn ? field('pr-both', 'Both together (per site), a month (\u00a3)', bothIn) : null)) : null,
       h('div', { class: 'actions' }, save, h('a', { class: 'btn ghost small', href: '/', target: '_blank', rel: 'noopener', id: 'see-price' }, 'See it on the website')), pout) : null;
 
     // ----- 2. vouchers
@@ -668,7 +671,7 @@
     const vcode = text(fresh(), { id: 'v-code', autocomplete: 'off', maxlength: '30' }), vprice = text(pounds(mo[0]), { id: 'v-price', inputmode: 'decimal', autocomplete: 'off' }), vextra = text(pounds(mo[1]), { id: 'v-extra', inputmode: 'decimal', autocomplete: 'off' });
     const ticks = [['passport', 'Passport']].concat(UNLOCKS.map(([c, l]) => [c, l])).map(([c, l]) => ({ c, l, box: h('input', { type: 'checkbox', id: 'v-' + c, checked: c === 'passport' ? true : null }) }));
     const on = (c) => ticks.find((t) => t.c === c).box.checked, normal = h('p', { class: 'hint', id: 'v-normal' });
-    const showNormal = () => { const t = (on('passport') ? mo[0] : 0) + UNLOCKS.filter(([c]) => on(c)).reduce((n, [c]) => n + ((extras.find((e) => e.code === c) || {}).price_pence || 0), 0); normal.textContent = t ? 'Normal price for what you have ticked: ' + money(t) + ' a month.' : 'Tick at least one.'; };
+    const showNormal = () => { let t = UNLOCKS.filter(([c]) => on(c)).reduce((n, [c]) => n + ((extras.find((e) => e.code === c) || {}).price_pence || 0), 0); if (bothP && on('passport') && UNLOCKS.every(([c]) => on(c))) t = Math.min(t, bothP); t += on('passport') ? mo[0] : 0; normal.textContent = t ? 'Normal price for what you have ticked: ' + money(t) + ' a month.' : 'Tick at least one.'; };
     ticks.forEach((t) => t.box.addEventListener('change', showNormal)); showNormal();
     const vout = h('div', { id: 'v-out' });
     const create = h('button', { class: 'btn', type: 'button', id: 'v-create', onclick: async () => {

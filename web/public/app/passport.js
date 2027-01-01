@@ -18,17 +18,9 @@
   // Shown if the server list cannot be read, so the paid add-ons are always visible with their price.
   const EXTRA_DEFAULT = [
     { code: 'toolbox_talks', name: 'Toolbox Talks', description: 'A library of 30 ready-made safety talks plus up to 10 of your own, with digital sign-off by your team and saved PDF records. Charged for each site.', price_pence: 299, yearly_pence: 3050, charged_per: 'site', owned: false },
-    { code: 'staff_signin', name: 'Staff Clock In / Out', description: 'Staff scan a QR code shown at your site to clock in and out, with attendance records you can view.', price_pence: 599, yearly_pence: 6110, charged_per: 'site', owned: false },
-    { code: 'posters', name: 'Poster Generator', description: 'Make branded posters from 17 ready-made templates for pubs, caf\u00e9s, shops, seasonal offers and notices, with your own logo, colours and QR codes. Download as PNG or PDF. One price for your whole account.', price_pence: 499, yearly_pence: 5090, charged_per: 'company', owned: false }
+    { code: 'staff_signin', name: 'Staff Clock In / Out', description: 'Staff scan a QR code shown at your site to clock in and out, with attendance records you can view.', price_pence: 599, yearly_pence: 6110, charged_per: 'site', owned: false }
   ];
-  // Add-ons that are announced but not built into the real app yet: shown on Home as "Coming soon", never sold.
-  // All four add-ons for one price (per month, one site). The saving is worked out from the four separate monthly prices (2.99 + 5.99 + 9.99 + 4.99 = 23.96).
-  const BUNDLE = { price_pence: 1499, save_pence: 299 + 599 + 999 + 499 - 1499 };
-  const SOON = [
-    { code: 'reviews', icon: 'star', name: 'Reviews', short: 'Reply to Google & Tripadvisor reviews', price_pence: 999,
-      intro: 'Every Google and Tripadvisor review in one inbox, with replies drafted in your brand voice so none go unanswered.',
-      feats: ['One inbox for Google and Tripadvisor reviews, with the lowest ratings at the top', 'Replies drafted for you in your brand voice', 'Insights on ratings, trends and what guests mention most', 'Feedback QR cards for tables, rooms and receipts: happy guests go to Google, complaints reach the manager first', 'Import reviews from a CSV or JSON export'] }
-  ];
+  const BOTH = 'both_addons';   // Toolbox Talks and Staff Clock In / Out together for one price; the database says whether it is on offer and what it costs
 
   // Help & Support: short answers written for the real app (what is on screen today). g = group heading.
   const FAQ = [
@@ -41,7 +33,7 @@
     { g: 'Compliance', q: 'How do I add or remove a check of my own?', a: 'On the Compliance screen tap Add a check for anything your premises need. To remove one, open it and tap Remove this check. Its documents are removed with it, and you are asked to confirm first.' },
     { g: 'Tasks', q: 'How do I add a new task?', a: 'Go to My Tasks and tap Add New Task. Give it a title, choose the site, add a due date and notes. If it should come back regularly, fill in Repeat every (months). You can have up to 10 repeating tasks.' },
     { g: 'Tasks', q: 'How do I complete or delete a task?', a: 'Open My Tasks and tap the task. You can mark it complete or remove it. Completed tasks stay in the list so you can see what was done.' },
-    { g: 'Add-ons', q: 'How do I unlock an add-on?', a: 'On the Home screen tap Buy Now on the add-on, choose to pay monthly or a year upfront (15% off), and pay on the secure Stripe page. Only the head-office user can add an add-on. Toolbox Talks is £2.99 and Staff Clock In / Out is £5.99 per site per month, and Poster Generator is £4.99 a month for the whole account.' },
+    { g: 'Add-ons', q: 'How do I unlock an add-on?', a: 'On the Home screen tap Buy Now on the add-on, choose to pay monthly or a year upfront (15% off), and pay on the secure Stripe page. Only the head-office user can add an add-on. Toolbox Talks is £2.99 and Staff Clock In / Out is £5.99 per site per month, or £7.99 for both together.' },
     { g: 'Add-ons', q: 'Can I try an add-on before I buy it?', a: 'Tap any add-on card on Home to see what is included and the price. Nothing is charged until you pay on the Stripe page.' },
     { g: 'Add-ons', q: 'How long is the contract?', a: 'Add-ons are on a 12-month rolling contract. It renews for a further 12 months unless you request cancellation at least 30 days before the renewal date. You can pay monthly, or pay for 12 months upfront and save 15%.' },
     { g: 'Add-ons', q: 'How do I cancel an add-on?', a: 'Email Tremcore at info@tremcore.co.uk at least 30 days before your renewal date, saying which add-on you want to cancel. Otherwise it renews for a further 12 months.' },
@@ -62,7 +54,7 @@
     tasks: 'M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5', chat: 'M4 5h16v11H10l-5 4v-4H4z M8 9h8 M8 12h5', clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2', apps: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', poster: 'M6 3h9l4 4v14H6z M9 12h7 M9 16h7', lock: 'M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v10H5z', alert: 'M12 3l10 18H2z M12 10v5 M12 18v.01', taskck: 'M5 4h14v16H5z M9 12l2.5 2.5L15.5 9.5', settings: 'M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5v4 M8 15v4'
   };
   const icon = (k) => svg('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg('path', { d: ICON[k] }));
-  const money = (p) => '£' + (p / 100).toFixed(2);
+  const money = (p) => '£' + (p / 100).toFixed(2), pence = (p) => p < 100 ? p + 'p' : money(p);
   const TCP = () => window.TC_PRICES || { monthly: [1499, 799], annual: [15290, 8150] };   // standard prices set in the hub (read by app.js at start)
   const today = () => new Date().toISOString().slice(0, 10);
 
@@ -121,7 +113,7 @@
     const { sb, h, message, busy, fmtDate } = ctx;
     const setup = ctx.setup || null;   // Tremcore staff filling in a managed client's app from the hub (app.js viewSetupApp)
     let floorPlans = [], floorSite = null;
-    let props = [], items = [], core = [], tasks = [], extras = [], company = null, pkg = null, loadError = false, addSiteElig = null;
+    let props = [], items = [], core = [], tasks = [], extras = [], company = null, pkg = null, loadError = false, addSiteElig = null, bothOffer = null;
     // Why "Add a site" is not offered, matching the server's own wording (web/server.js, ADD_SITE_REASON) so the
     // explanation is the same whichever side decides it.
     const ADD_SITE_REASON = { managed: 'Your number of sites is managed by Tremcore directly. Please email us to add one.',
@@ -144,7 +136,7 @@
 
     async function reload() {
       try {
-        const [p, i, r, cc, tk, ex, co, as] = await Promise.all([
+        const [p, i, r, cc, tk, ex, co, as, bo] = await Promise.all([
           sb.from('properties').select('id,name,address,postcode').order('name'),
           sb.from('compliance_status').select('id,property_id,grp,title,basis,frequency_months,last_done,due_date,notes,certificate_number,provider,is_core,status,days_left').order('title'),
           sb.rpc('passport_rights'),
@@ -154,7 +146,8 @@
           sb.from('companies').select('id,name,contact_phone,address,postcode,level,billing_interval,subscription,offer_code,offer_ends_at,has_passport,package_code,billed_by,site_cap').limit(1),
           // Whether this head-office account can add a site itself (section: Settings > Manage Premises). Site
           // users can never act on this, so there is nothing to ask for them.
-          isHead ? sb.rpc('my_add_site_eligibility') : Promise.resolve({ data: null })
+          isHead ? sb.rpc('my_add_site_eligibility') : Promise.resolve({ data: null }),
+          sb.rpc('my_both_offer')   // before migration 0054 this is refused and there is simply no offer
         ]);
         if (p.error || i.error) throw new Error('load');
         floorPlans = []; if (co && co.data && co.data[0] && co.data[0].level > 1) { try { const fp = await sb.from('floor_plans').select('property_id,data,public_key'); floorPlans = (fp && fp.data) || []; } catch (e) { floorPlans = []; } }
@@ -163,6 +156,7 @@
         extras = setup ? EXTRA_DEFAULT.map((e) => Object.assign({}, e, { owned: setup.owned.includes(e.code) })) : (ex && ex.data && ex.data.length) ? ex.data : EXTRA_DEFAULT;
         company = (co && co.data && co.data[0]) || null;
         addSiteElig = (as && as.data) || null;
+        bothOffer = bo && bo.data && Number.isInteger(bo.data.price_pence) ? bo.data : null;
         const rr = (r && r.data && r.data[0]) || {};
         rights = { can_edit: !!rr.can_edit, can_manage: !!rr.can_manage, can_edit_compliance: rr.can_edit_compliance == null ? !!rr.can_edit : !!rr.can_edit_compliance, can_manage_compliance: rr.can_manage_compliance == null ? !!rr.can_manage : !!rr.can_manage_compliance, has_passport: rr.has_passport !== false };
         if (TCN().native && TCN().storeReady()) { try { storePrices = await TCN().storeProducts(); } catch (e) { storePrices = {}; } }
@@ -244,23 +238,24 @@
       // In the phone app the add-ons are sold through Apple / Google at the store's own price, one flat price per business (docs/IN-APP-PURCHASES.md).
       const isL1 = !company || (company.level || 1) === 1;
       const inApp = TCN().native, storeOf = (code) => storePrices['tremcore_' + code] || null;
-      // Add-on cards, 2 across: icon with a lock until bought, price a month, Buy Now. Reviews and Poster Generator are announced only (Coming soon, nothing to buy).
-      const aoc = (o) => h('button', { class: 'aoc' + (o.soon ? ' soon' : '') + (o.owned ? ' owned' : ''), type: 'button', [o.soon ? 'data-soon' : 'data-promo']: o.code, onclick: o.go },
+      // Add-on cards, 2 across: icon with a lock until bought, price a month, Buy Now.
+      const aoc = (o) => h('button', { class: 'aoc' + (o.owned ? ' owned' : ''), type: 'button', 'data-promo': o.code, onclick: o.go },
         h('span', { class: 'aoc-i', 'aria-hidden': 'true' }, 'i'),
         h('span', { class: 'aoc-ic', 'aria-hidden': 'true' }, icon(o.icon), o.owned ? null : h('span', { class: 'aoc-lock' }, icon('lock'))),
         h('strong', { class: 'aoc-name' }, o.name), h('span', { class: 'aoc-blurb' }, o.blurb),
         h('span', { class: 'aoc-price' }, o.price, h('small', {}, ' pcm')), h('span', { class: 'aoc-sub' }, o.sub), o.yearly ? h('span', { class: 'aoc-year' }, 'or ' + o.yearly + ' a year upfront \u00b7 save 15%') : null,
-        h('span', { class: 'aoc-btn' }, o.owned ? 'Active \u2013 open' : o.soon ? 'Coming soon' : [icon('lock'), 'Buy Now']));
+        h('span', { class: 'aoc-btn' }, o.owned ? 'Active \u2013 open' : [icon('lock'), 'Buy Now']));
       const live = (code, ik, blurb) => { const e = extraOf(code); if (e.owned) return null; const st = inApp ? storeOf(code) : null;
         if (inApp && !st) return null;   // not on sale in this store (or the store has not answered): nothing to show
         return aoc({ code, icon: ik, name: e.name, blurb, price: st ? (st.month ? st.month.price : st.year.price) : money(e.price_pence), yearly: st ? (st.year ? st.year.price : null) : money(yearlyPence(e)), sub: st ? 'per business' : (e.charged_per === 'site' ? 'per site' : ''), owned: !!e.owned, go: () => viewExtra(code) }); };
-      const promos = isL1 ? [live('toolbox_talks', 'chat', '30 talks, bespoke talks \u00a31.99 each'), live('staff_signin', 'clock', 'QR clock-in and attendance log'), live('posters', 'poster', '17 templates for print & social')].filter(Boolean) : [];
-      const soons = isL1 && !inApp ? SOON.map((x) => aoc({ code: x.code, icon: x.icon, name: x.name, blurb: x.short, price: money(x.price_pence), sub: '', soon: true, go: () => viewSoon(x.code) })) : [];
-      // The all-in-one offer under the add-on cards: it pulses to draw the eye. Hidden once the business already has every add-on that can be bought today.
-      const bundleCard = () => !isL1 || inApp || !promos.length ? null : h('button', { class: 'bundle', type: 'button', 'data-bundle': 'all', onclick: () => viewBundle() },
-        h('span', { class: 'aoc-ic', 'aria-hidden': 'true' }, icon('apps'), h('span', { class: 'aoc-lock' }, icon('lock'))),
-        h('span', { class: 'bundle-txt' }, h('strong', {}, 'Unlock all 4 add-ons'), h('span', { class: 'bundle-list' }, 'Toolbox Talks \u00b7 Clock In / Out \u00b7 Reviews \u00b7 Posters'), h('span', { class: 'bundle-save' }, 'Save ' + money(BUNDLE.save_pence) + ' a month')),
-        h('span', { class: 'bundle-buy' }, h('span', { class: 'bundle-price' }, money(BUNDLE.price_pence), h('small', {}, ' pcm')), h('span', { class: 'bundle-go' }, 'Unlock all \u2192')));
+      const promos = isL1 ? [live('toolbox_talks', 'chat', '30 talks, bespoke talks \u00a31.99 each'), live('staff_signin', 'clock', 'QR clock-in and attendance log')].filter(Boolean) : [];
+      // Both for one price, under the add-on cards: it pulses to draw the eye. Someone who has one already sees what the other costs to make it up to that price.
+      const bundleCard = () => { const o = bothOffer; if (!isL1 || inApp || !promos.length || !o) return null;
+        const other = o.have && extraOf(o.have === 'toolbox_talks' ? 'staff_signin' : 'toolbox_talks');
+        return h('button', { class: 'bundle', type: 'button', 'data-bundle': 'both', onclick: () => other ? viewExtra(other.code) : viewBundle() },
+          h('span', { class: 'aoc-ic', 'aria-hidden': 'true' }, icon('apps'), h('span', { class: 'aoc-lock' }, icon('lock'))),
+          h('span', { class: 'bundle-txt' }, h('strong', {}, other ? 'Have both add-ons' : 'Unlock both add-ons'), h('span', { class: 'bundle-list' }, other ? 'Add ' + other.name + ' for ' + money(other.price_pence) + ' more' : 'Toolbox Talks \u00b7 Staff Clock In / Out'), other ? null : h('span', { class: 'bundle-save' }, 'Save ' + pence(o.save_pence) + ' a month')),
+          h('span', { class: 'bundle-buy' }, h('span', { class: 'bundle-price' }, money(o.price_pence), h('small', {}, ' pcm')), h('small', { class: 'bundle-per' }, other ? 'per site in all' : 'per site'), h('span', { class: 'bundle-go' }, other ? 'Add it \u2192' : 'Unlock both \u2192'))); };
       // What needs attention now: overdue first, then due in the next 30 days (checks and tasks), so it is the first thing seen.
       const multiH = props.length > 1 && site === 'all';
       const lateItems = rows.filter((r) => r.status === 'red').sort(byUrgency), soonItems = rows.filter((r) => r.status === 'amber').sort(byUrgency);
@@ -278,7 +273,7 @@
         cAll.missing ? h('p', { class: 'muted small', id: 'att-missing' }, cAll.missing + (cAll.missing === 1 ? ' check has' : ' checks have') + ' no date entered yet, so ' + (cAll.missing === 1 ? 'it is' : 'they are') + ' not counted as in date. ',
           h('button', { class: 'linkbtn', type: 'button', id: 'att-dates', onclick: () => { filter = 'missing'; ctab = 'overview'; go('compliance'); } }, 'Add the dates')) : null);
       const sideCards = [
-        promos.length || soons.length ? h('div', { class: 'card addons' }, h('div', { class: 'titlerow' }, h('h2', {}, 'Add-ons'), h('span', { class: 'muted small' }, 'Unlock extra tools')), h('div', { class: 'promos' }, ...promos, ...soons), bundleCard()) : null
+        promos.length ? h('div', { class: 'card addons' }, h('div', { class: 'titlerow' }, h('h2', {}, 'Add-ons'), h('span', { class: 'muted small' }, 'Unlock extra tools')), h('div', { class: 'promos' }, ...promos), bundleCard()) : null
       ].filter(Boolean);
       if (!rights.has_passport) {   // add-ons only: no compliance, tasks, emergency information, bell or selling; one card per add-on owned
         const BLURB = { toolbox_talks: '30 talks, bespoke talks \u00a31.99 each', staff_signin: 'QR clock-in and attendance log', posters: '17 templates for print & social' };
@@ -666,35 +661,35 @@
     // Coming back from Stripe: wait (up to about a minute) for the confirmation, then show the add-on.
     async function afterExtraPayment(code, paid) {
       const clean = () => { try { history.replaceState(null, '', '/app/'); } catch { /* ignore */ } };
-      if (!extraOf(code) || !EXTRA_DEFAULT.some((x) => x.code === code)) { clean(); return viewHome(); }
-      if (paid !== '1') { clean(); return viewExtra(code, 'cancelled'); }
+      const two = code === BOTH, show = (st) => two ? viewBundle(st) : viewExtra(code, st), got = () => two ? EXTRA_DEFAULT.every((d) => extraOf(d.code).owned) : extraOf(code).owned;
+      if (!two && !EXTRA_DEFAULT.some((x) => x.code === code)) { clean(); return viewHome(); }
+      if (paid !== '1') { clean(); return show('cancelled'); }
       await reload();
-      if (extraOf(code).owned) { clean(); extraChecks = 0; return viewExtra(code, 'thanks'); }
+      if (got()) { clean(); extraChecks = 0; return two ? viewHome('Thank you. Toolbox Talks and Staff Clock In / Out are now on your account.') : viewExtra(code, 'thanks'); }
       extraChecks += 1;
-      if (extraChecks > 20) { clean(); extraChecks = 0; return viewExtra(code, 'late'); }
-      viewExtra(code, 'confirming');
+      if (extraChecks > 20) { clean(); extraChecks = 0; return show('late'); }
+      show('confirming');
       setTimeout(() => { if (onExtra === code) afterExtraPayment(code, '1'); }, 3000);
     }
-    // An announced add-on that is not available yet: what it will do and its price, with nothing to buy.
-    // The all-4 bundle: Toolbox Talks + Staff Clock In / Out + Reviews + Poster Generator for one price. Reviews is not built yet, so it cannot be bought for now.
-    function viewBundle() {
-      tab = 'home';
-      const names = ['Toolbox Talks', 'Staff Clock In / Out', 'Reviews', 'Poster Generator'];
-      page('form', h('div', { class: 'card form', 'data-bundle-page': 'all' }, backTo('Back to home'), h('h1', {}, 'Unlock all 4 add-ons'),
-        h('p', {}, 'Toolbox Talks, Staff Clock In / Out, Reviews and Poster Generator together on one subscription.'),
-        h('ul', { class: 'ticks' }, ...names.map((n) => h('li', {}, n))),
-        h('p', { class: 'big goldbox' }, money(BUNDLE.price_pence) + ' per month'),
-        h('p', { class: 'muted' }, 'That saves ' + money(BUNDLE.save_pence) + ' a month compared with buying the four separately (prices for one site).'),
-        h('div', { class: 'msg ok', role: 'status', id: 'bundle-note' }, 'Coming soon. The bundle opens as soon as Reviews is ready. Until then you can add Toolbox Talks, Staff Clock In / Out and Poster Generator on their own from Home.'),
-        h('button', { class: 'btn ghost', type: 'button', id: 'bundle-back', onclick: () => viewHome() }, 'Back to add-ons')));
-    }
-    function viewSoon(code) {
-      const x = SOON.find((y) => y.code === code); if (!x) return viewHome();
-      tab = 'home';
-      page('form', h('div', { class: 'card form', 'data-soon-page': code }, backTo('Back to home'), h('h1', {}, x.name), h('p', {}, x.intro),
-        h('ul', { class: 'ticks' }, ...x.feats.map((f) => h('li', {}, f))),
-        h('p', { class: 'big goldbox' }, money(x.price_pence) + ' per month'),
-        h('div', { class: 'msg ok', role: 'status', id: 'soon-note' }, 'Coming soon. ' + x.name + ' is not ready to add yet. We will let you know when it is.')));
+    // Both add-ons together: what you get, the price for this business, and one payment.
+    function viewBundle(state) {
+      const o = bothOffer; if (state !== 'confirming' && (!o || o.have)) return viewHome();
+      tab = 'home'; const box = h('div', {}), n = props.length || 1;
+      page('form', h('div', { class: 'card form', 'data-bundle-page': 'both' }, backTo('Back to home'), h('h1', {}, 'Unlock both add-ons'),
+        state === 'confirming' ? h('div', { class: 'msg ok', role: 'status', id: 'extra-confirming' }, 'Thank you. We are waiting for your payment to confirm it. This page updates by itself, usually within a few seconds.') : [
+          state === 'cancelled' ? h('div', { class: 'msg err', role: 'status' }, 'The payment was not completed. You have not been charged. You can try again when you are ready.') : null,
+          state === 'late' ? h('div', { class: 'msg err', role: 'status' }, 'Your payment is taking longer than usual to confirm. Please check again in a few minutes before trying again. If it still has not appeared, email Tremcore and we will sort it out.') : null,
+          h('p', {}, 'Toolbox Talks and Staff Clock In / Out together, on one subscription.'),
+          h('ul', { class: 'ticks' }, ...EXTRA_DEFAULT.map((d) => h('li', {}, h('strong', {}, d.name), ': ' + (extraOf(d.code).description || d.description)))),
+          h('p', { class: 'big goldbox' }, money(o.price_pence) + ' per month for each site'),
+          h('p', { class: 'muted' }, 'That saves ' + pence(o.save_pence) + ' a month for each site compared with buying them separately. You have ' + n + (n === 1 ? ' site' : ' sites: ' + n + ' \u00d7 ' + money(o.price_pence) + ' = ' + money(o.price_pence * n) + ' per month') + '.'),
+          isHead ? [h('fieldset', { class: 'payway', id: 'both-way' }, h('legend', {}, 'How would you like to pay?'),
+            h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'both-way', value: 'year', checked: true }), h('span', {}, h('strong', {}, 'Yearly upfront'), ' ' + money(o.yearly_pence * n) + ' a year \u00b7 save 15%')),
+            h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'both-way', value: 'month' }), h('span', {}, h('strong', {}, 'Monthly'), ' ' + money(o.price_pence * n) + ' a month'))),
+            h('button', { class: 'btn', id: 'both-add', type: 'button', onclick: (ev) => { const w = document.querySelector('input[name=both-way]:checked'); startExtraPayment(BOTH, ev.target, box, w ? w.value : 'month'); } }, 'Continue to payment'),
+            h('p', { class: 'muted small', id: 'both-terms' }, 'Add-ons run on a 12-month rolling contract: it renews for a further 12 months unless you request cancellation at least 30 days before the renewal date.')]
+            : h('p', { class: 'muted' }, 'Ask your head-office user to add this to your account.'), box]));
+      if (state === 'confirming') onExtra = BOTH;
     }
     // Poster Generator: a self-contained tool kept on our server. It opens in a locked-down frame that cannot reach the app's sign-in; the saved poster settings
     // go in through the frame name and come back out as messages, and are kept in this browser for this business.
@@ -1092,7 +1087,7 @@
         const search = h('input', { id: 'hq', type: 'search', placeholder: 'Search help, e.g. photo, poster, score', autocomplete: 'off', 'aria-label': 'Search help' });
         const draw = () => {
           const q = search.value.trim().toLowerCase(); list.replaceChildren();
-          const groups = [...new Set(FAQ.map((f) => f.g))]; let n = 0;
+          const groups = [...new Set(FAQ.map((f) => f.g))].filter((g) => g !== 'Poster Generator' || (extraOf('posters') || {}).owned); let n = 0;
           groups.forEach((g) => {
             const fs = FAQ.filter((f) => f.g === g && (!q || (f.q + ' ' + f.a).toLowerCase().includes(q))); if (!fs.length) return; n += fs.length;
             list.appendChild(h('h3', { class: 'faqh' }, g));
@@ -1101,7 +1096,7 @@
           if (!n) list.appendChild(h('p', { class: 'muted', id: 'faq-none' }, 'No answers match “' + search.value.trim() + '”. Try another word or report the issue below.'));
         };
         search.addEventListener('input', draw); draw();
-        const topic = h('select', { id: 'ri-t' }, ...ISSUE_TOPICS.map((t) => h('option', {}, t)));
+        const topic = h('select', { id: 'ri-t' }, ...ISSUE_TOPICS.filter((t) => t !== 'Poster Generator' || (extraOf('posters') || {}).owned).map((t) => h('option', {}, t)));
         const desc = h('textarea', { id: 'ri-d', rows: '4', placeholder: 'What were you trying to do, and what happened?' });
         const nm = h('input', { id: 'ri-n', autocomplete: 'name', placeholder: 'Your name' }), ct = h('input', { id: 'ri-c', autocomplete: 'email', placeholder: 'Best phone number or email' });
         const form = h('div', { id: 'issue-form', class: 'issueform', hidden: 'hidden' }, h('h3', {}, 'Report an Issue'),

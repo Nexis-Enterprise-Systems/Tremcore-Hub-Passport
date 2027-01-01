@@ -1171,3 +1171,4 @@ body.clive .ccard h3{font-family:Manrope,sans-serif;font-size:1.1rem;color:#fff6
 }
 @keyframes skydrift{to{transform:scale(1.09) translate(-1.6%,1.8%)}}@keyframes cspin{to{transform:rotate(360deg)}}@keyframes tcbreathe{50%{transform:scale(1.09);opacity:.72}}@keyframes orbglow{50%{box-shadow:0 0 64px 18px #ffd47ab3}}
 @keyframes csheen{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(380%)}}@keyframes carrive{from{opacity:0;transform:translateY(22px)}}@keyframes tcarrive{from{opacity:0;transform:scale(.25)}}@keyframes orbarrive{from{opacity:0;transform:translate(-50%,-50%) scale(.2)}}
+[data-bundle-page] .ticks{margin:0 0 16px;padding-left:20px}.bundle-per{color:var(--muted);font-size:.78rem}
