@@ -630,3 +630,5 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 - Deleting: `delete_managed_setup` / `delete_managed_building`, only before sign-up. Their certificate files go too.
 - Fixed on the way: a managed client's monthly value was reset to the website price by each later Stripe payment (records only, not what they were charged).
 - Checks: 585 database, 26 server (`web/tests/managed-server.js`), 947 screens.
+
+- **1 Jan 2027 (later):** the turning phone on Home and The passport was an old picture still showing Reviews, Poster Generator and "Unlock all 4". Replaced with today's real app screen (`img/phone-home.webp`, `img/phone-menu.webp`).

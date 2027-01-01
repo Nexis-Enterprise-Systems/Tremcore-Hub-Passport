@@ -28,7 +28,7 @@ SIGNUP_LABEL = 'Sign up' if PASSPORT_OPEN else 'Register your interest'
 SIGNUP = f'<a class="btn solid" href="{SIGNUP_HREF}">{SIGNUP_LABEL}</a>'
 
 # The 3D phone: a rendered phone picture with the app screen fitted onto it (styles in site.css, .p3d). Used on the home and passport pages.
-PHONE3D = '''<div class="p3d" role="img" aria-label="Tremcore app home screen showing core compliance at 80%, quick access to tasks and emergency information, and add-ons"><img class="appphone" src="/img/phone-3d.webp" width="981" height="1900" alt=""><div class="p3d-stage" aria-hidden="true"><div class="p3d-scr"><img class="p3d-page" src="/img/phone-screen.webp" width="587" height="2018" alt=""><img class="p3d-nav" src="/img/phone-nav.webp" width="587" height="100" alt=""><i class="p3d-cam"></i><i class="p3d-shine"></i></div></div></div>'''
+PHONE3D = '''<div class="p3d" role="img" aria-label="Tremcore app home screen showing core compliance at 89%, quick access to tasks and emergency information, and the Toolbox Talks and Staff Clock In / Out add-ons"><img class="appphone" src="/img/phone-3d.webp" width="981" height="1900" alt=""><div class="p3d-stage" aria-hidden="true"><div class="p3d-scr"><img class="p3d-page" src="/img/phone-home.webp" width="587" height="2112" alt=""><img class="p3d-nav" src="/img/phone-menu.webp" width="587" height="100" alt=""><i class="p3d-cam"></i><i class="p3d-shine"></i></div></div></div>'''
 
 def ask_menu(cls=''):
     # "Ask us a question" drop-down: pick a subject and the contact form opens with it already chosen.
