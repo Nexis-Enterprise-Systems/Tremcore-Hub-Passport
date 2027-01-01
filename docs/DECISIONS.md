@@ -612,3 +612,10 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 
 - Lee: "Start a new one" on a client's set-up page opens an empty box 1 (Set up customer) straight away, instead of only going back to the closed boxes.
 - Lee agreed: the website now says add-on prices, and the £7.99 for both, are **per site**.
+
+## 1 January 2027 (18:30): release, Lee said "push all live"
+- Live: new Clive look, Relay ("Coming soon" stage), Company overview graph, Tools bars, doughnuts and gold bars, private Self-Managed records, both add-ons for £7.99, no Reviews or Poster Generator, per-site wording, the squashed list fix and everything logged above from 30 December.
+- **Held back:** the new Tremcore Managed section (three tabs, six gold boxes, invitation page). It has no back end yet and would show errors, so the live hub keeps the earlier Managed page, with landlord sub-hubs as one of its tabs. It stays on `managed-redesign`.
+- **Migrations to run in Supabase with this release: 0053, then 0054.**
+
+**1 Jan 2027: "How to use the app" film on the How it works page (setup only, not live).** Lee asked for his 10½ minute guide to be cut down and remade to match the other website films. New film: 2 min 5 s, 11 numbered chapters, gold 3D phone, the same voice (bm_lewis), and screens taken from the current app. Left out: reviews, posters, the four-add-on offer and scanning. It sits under the three steps on `/how-it-works/` (`/media/guide-film.mp4`, poster `/media/img/guide-poster.webp`), and the "Can I see it before I decide?" answer now points to it. The app's help search box no longer suggests "poster" as an example (`sw.js` v139). No database change.
