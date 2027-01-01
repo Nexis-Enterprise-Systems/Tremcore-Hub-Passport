@@ -13,4 +13,12 @@ function managedMail(co, props, info) {
     'Press the button below, choose a password, and you are in.', '', 'If you have any questions, just reply to this email.', '', 'Kind regards,', 'Tremcore Ltd'];
   return { subject: 'Your Tremcore passport is ready, ' + (first || co.name), text: lines.join('\n') };
 }
-if (typeof module !== 'undefined') module.exports = { managedMail };
+// The gentle follow-up when they have not signed up after a few days. Staff read it, change anything, and press send: it never goes by itself.
+function managedChaser(co, props) {
+  const first = String(co.contact_name || '').trim().split(/\s+/)[0], total = props.reduce((t, p) => t + (p.managed === false ? 0 : p.managed_pence || 0) + (p.passport_pence || 0), 0);
+  return { subject: (first ? first + ', your' : 'Your') + ' Tremcore passport is still waiting for you', text: ['Hello' + (first ? ' ' + first : '') + ',', '',
+    'In case my last email got buried, here is your link again. Your passport for ' + (props[0] ? props[0].name : co.name) + ' is set up and waiting, and opening it only takes a couple of minutes.', '',
+    ...(total ? ['The price is \u00a3' + (total / 100).toFixed(2) + ' a month, as we agreed.', ''] : []),
+    'Press the button below, choose a password, and you are in.', '', 'If anything is holding you up, or you have changed your mind, just reply and let us know.', '', 'Kind regards,', 'Tremcore Ltd'].join('\n') };
+}
+if (typeof module !== 'undefined') module.exports = { managedMail, managedChaser };

@@ -103,16 +103,18 @@
   // ---------- what needs doing (the Dashboard list and the numbers in the menu use the same figures) ----------
   const isPaying = (c) => c.subscription === 'active' && !c.free_access, isLate = (c) => c.subscription === 'past_due', settingUp = (c) => c.source === 'managed_setup' && c.subscription === 'trial', isUnpaid = (c) => c.subscription === 'trial' && !settingUp(c), isLive = (c) => c.subscription !== 'cancelled';
   async function loadWork() {
-    const [companies, props, enqs, interest, hot, tasks, open] = await Promise.all([
+    const [companies, props, enqs, interest, hot, tasks, open, invites] = await Promise.all([
       q(ctx.sb.from('companies').select('*')), q(ctx.sb.from('properties').select('id,company_id,name')), q(ctx.sb.from('enquiries').select('*')),
       q(ctx.sb.from('interest_list').select('*')).catch(() => []),
       q(ctx.sb.from('compliance_status').select('*').in('status', ['red', 'amber'])), q(ctx.sb.from('renewal_tasks').select('*')).catch(() => []),
-      q(ctx.sb.from('app_settings').select('key,value').eq('key', 'self_signup_open')).catch(() => [])]);
+      q(ctx.sb.from('app_settings').select('key,value').eq('key', 'self_signup_open')).catch(() => []),
+      q(ctx.sb.from('managed_setups').select('company_id,invited_at,payment_pending_at')).catch(() => [])]);
     const coOf = Object.fromEntries(companies.map((c) => [c.id, c])), propOf = Object.fromEntries(props.map((p) => [p.id, p]));
     const owner = (i) => { const p = propOf[i.property_id], c = p && coOf[p.company_id]; return c && isLive(c) && !settingUp(c) ? c : null; };
+    const chase = new Set((invites || []).filter((s) => s.invited_at && !s.payment_pending_at && Date.now() - new Date(s.invited_at) >= 3 * 864e5).map((s) => s.company_id));   // invited 3 days ago or more, not signed up
     const started = new Set((tasks || []).filter((t) => t.stage !== 'completed').map((t) => t.item_id));
     return { companies, props, enquiries: enqs.filter((e) => e.status === 'new'), waiting: (interest || []).filter((r) => r.status === 'registered'), signupOpen: !!(open && open[0] && open[0].value === true),
-      late: companies.filter(isLate), unpaid: companies.filter(isUnpaid), setups: companies.filter(settingUp),
+      late: companies.filter(isLate), unpaid: companies.filter(isUnpaid), setups: companies.filter((c) => settingUp(c) && !chase.has(c.id)), chase: companies.filter((c) => settingUp(c) && chase.has(c.id)),
       renewals: (hot || []).filter((i) => { const c = owner(i); return c && c.level >= 2 && !started.has(i.id); }) };
   }
   // Doughnut figures for every building: numbers only. Self-Managed customers' records themselves are private from Tremcore (migration 0053);
@@ -121,7 +123,7 @@
   const isPrivate = (c) => !c || (c.level || 1) < 2;
   const PRIVATE_NOTE = 'Self-Managed records are private to the customer. Tremcore can only see the score and the address.';
   let counts4 = {}, countsAt = 0, countsTimer = null;
-  function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length, managed: w.setups.length }; countsAt = Date.now(); paintCounts(); }
+  function setCounts(w) { counts4 = { enquiries: w.enquiries.length, interest: w.waiting.length, renewals: w.renewals.length, clients: w.late.length + w.unpaid.length, managed: w.setups.length + w.chase.length }; countsAt = Date.now(); paintCounts(); }
   function paintCounts() {
     document.querySelectorAll('.navcount').forEach((el) => { const n = counts4[el.getAttribute('data-count')] || 0; el.textContent = n ? String(n) : ''; el.hidden = !n; });
     const b = document.querySelector('.hubburger'); if (b) b.classList.toggle('has', Object.values(counts4).some(Boolean));
@@ -233,6 +235,7 @@
       row(w.enquiries.length, 'gold', s1(w.enquiries.length, 'New enquiry to answer', 'New enquiries to answer'), some(w.enquiries.map((e) => e.company || e.name)), '#/enquiries'),
       row(w.renewals.length, 'amber', s1(w.renewals.length, 'Renewal to start for a managed client', 'Renewals to start for managed clients'), some(names(w.renewals)), '#/renewals'),
       row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Sign-up not finished', 'Sign-ups not finished'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
+      row(w.chase.length, 'amber', s1(w.chase.length, 'Invitation to chase', 'Invitations to chase'), some(w.chase.map((c) => c.name)) + '. A message is ready for you to approve.', w.chase.length === 1 ? '#/managed/setup/' + w.chase[0].id : '#/managed'),
       row(w.setups.length, 'gold', s1(w.setups.length, 'Managed client being set up', 'Managed clients being set up'), some(w.setups.map((c) => c.name)), w.setups.length === 1 ? '#/managed/setup/' + w.setups[0].id : '#/managed'),
       row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest')
     ].filter(Boolean);

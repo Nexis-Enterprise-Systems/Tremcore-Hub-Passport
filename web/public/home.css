@@ -197,3 +197,6 @@
 .hm .ctas{align-items:center}
 .hm .ctas .askdd>summary{padding:0 22px}
 .hm #media-video .vidwrap{margin-left:auto;margin-right:auto}
+
+.hm .who{max-width:760px;text-align:center}.hm .who p{margin:18px auto 0;max-width:62ch}.hm .who .kicker{margin:0 auto 10px;max-width:none}.hm .who .who-sign{margin-top:26px;color:#e9c878;font-weight:600}.hm .who .who-sign span{display:block;font-weight:400;opacity:.75;font-size:15px;margin-top:3px}
+.hm .quote-card{margin:0}.hm .quote-card blockquote{margin:0 0 18px;font-size:18px;line-height:1.55}.hm .quote-card figcaption b,.hm .quote-card figcaption span{display:block}.hm .quote-card figcaption span{opacity:.7;font-size:15px}

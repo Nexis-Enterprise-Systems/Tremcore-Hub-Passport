@@ -35,11 +35,11 @@
     { g: 'Tasks', q: 'How do I complete or delete a task?', a: 'Open My Tasks and tap the task. You can mark it complete or remove it. Completed tasks stay in the list so you can see what was done.' },
     { g: 'Add-ons', q: 'How do I unlock an add-on?', a: 'On the Home screen tap Buy Now on the add-on, choose to pay monthly or a year upfront (15% off), and pay on the secure Stripe page. Only the head-office user can add an add-on. Toolbox Talks is £2.99 and Staff Clock In / Out is £5.99 per site per month, or £7.99 for both together.' },
     { g: 'Add-ons', q: 'Can I try an add-on before I buy it?', a: 'Tap any add-on card on Home to see what is included and the price. Nothing is charged until you pay on the Stripe page.' },
-    { g: 'Add-ons', q: 'How long is the contract?', a: 'Add-ons are on a 12-month rolling contract. It renews for a further 12 months unless you request cancellation at least 30 days before the renewal date. You can pay monthly, or pay for 12 months upfront and save 15%.' },
-    { g: 'Add-ons', q: 'How do I cancel an add-on?', a: 'Email Tremcore at info@tremcore.co.uk at least 30 days before your renewal date, saying which add-on you want to cancel. Otherwise it renews for a further 12 months.' },
+    { g: 'Add-ons', q: 'How long is the contract?', a: 'There is no long contract. You can pay monthly, or pay for a year upfront and save 15%. It renews by itself each month or year until you cancel, and you can cancel at any time.' },
+    { g: 'Add-ons', q: 'How do I cancel an add-on?', a: 'If you bought it in the phone app, cancel it in your phone\u2019s subscription settings at least 24 hours before it renews. Otherwise email info@tremcore.co.uk before it renews and say which add-on. Either way it stays on until the end of the month or year you have paid for.' },
     { g: 'Toolbox Talks', q: 'How do I run a talk and record who attended?', a: 'Open Toolbox Talks, choose a talk and tap Run this talk and collect signatures. Pick the people who attended and they sign on screen. The record is saved, can be downloaded as a PDF, and is found under Records.' },
     { g: 'Toolbox Talks', q: 'Can I write a talk of my own?', a: 'Yes. In Toolbox Talks open My own talks. Tap Generate a talk, say what it is about and check the draft, or tap Write one myself. You can keep up to 10 of your own alongside the ready-made library.' },
-    { g: 'Staff Clock In / Out', q: 'How do staff clock in and out?', a: 'Put the QR poster up where staff will see it. They scan it with their phone camera, tap their name, then tap Clock in when they arrive and Clock out when they leave.' },
+    { g: 'Staff Clock In / Out', q: 'How do staff clock in and out?', a: 'Put the QR poster up where staff will see it. They scan it with their phone camera, tap their name, then tap Clock in when they arrive and Clock out when they leave. If someone has no phone with them, a manager can clock them in or out under On site now.' },
     { g: 'Staff Clock In / Out', q: 'How do I add or remove staff?', a: 'Open Staff Clock In / Out, choose the site, then add a person with their name and job title, or tap Remove next to someone who has left. The poster does not need reprinting.' },
     { g: 'Staff Clock In / Out', q: 'How do I print the QR poster?', a: 'Open Staff Clock In / Out and tap Print the poster. Print it on A4 at 100% scale so the code scans reliably.' },
     { g: 'Staff Clock In / Out', q: 'How do I set shifts and see hours?', a: 'Tap Shifts next to a person to set their weekly shifts. Then tap Open the shift report to compare set hours with the times they clocked in and out.' },
@@ -687,7 +687,7 @@
             h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'both-way', value: 'year', checked: true }), h('span', {}, h('strong', {}, 'Yearly upfront'), ' ' + money(o.yearly_pence * n) + ' a year \u00b7 save 15%')),
             h('label', { class: 'payopt' }, h('input', { type: 'radio', name: 'both-way', value: 'month' }), h('span', {}, h('strong', {}, 'Monthly'), ' ' + money(o.price_pence * n) + ' a month'))),
             h('button', { class: 'btn', id: 'both-add', type: 'button', onclick: (ev) => { const w = document.querySelector('input[name=both-way]:checked'); startExtraPayment(BOTH, ev.target, box, w ? w.value : 'month'); } }, 'Continue to payment'),
-            h('p', { class: 'muted small', id: 'both-terms' }, 'Add-ons run on a 12-month rolling contract: it renews for a further 12 months unless you request cancellation at least 30 days before the renewal date.')]
+            h('p', { class: 'muted small', id: 'both-terms' }, 'Cancel at any time. Your add-on stays on until the end of the month or year you have paid for, then stops. Payments already made are not refunded.')]
             : h('p', { class: 'muted' }, 'Ask your head-office user to add this to your account.'), box]));
       if (state === 'confirming') onExtra = BOTH;
     }
@@ -745,7 +745,7 @@
             : isHead && ((company && company.level) || 1) === 1
               ? [h('button', { class: 'btn', id: 'extra-add', type: 'button', onclick: (ev) => { const w = document.querySelector('input[name=extra-way]:checked'); startExtraPayment(code, ev.target, box, w && w.value); } }, 'Add ' + e.name + ' · pay now'),
                 h('p', { class: 'muted small' }, 'You will be taken to our secure payment page. The add-on starts as soon as your payment is confirmed. Monthly add-ons are added to your monthly subscription; a yearly add-on is one payment for 12 months.'),
-                h('p', { class: 'muted small', id: 'extra-terms' }, 'Add-ons run on a 12-month rolling contract: it renews for a further 12 months unless you request cancellation at least 30 days before the renewal date.')]
+                h('p', { class: 'muted small', id: 'extra-terms' }, 'Cancel at any time. Your add-on stays on until the end of the month or year you have paid for, then stops. Payments already made are not refunded.')]
               : h('p', { class: 'muted' }, 'Ask your head-office user to add this to your account.'), box]));
       onExtra = code;
     }
@@ -921,9 +921,10 @@
     function clockCards(pid) {
       const wrap = h('div', { id: 'clock-cards' });
       (async () => {
-        const [tk, rows] = await Promise.all([
+        const [tk, rows, ppl] = await Promise.all([
           sb.from('properties').select('clock_token').eq('id', pid).single(),
-          sb.from('staff_attendance').select('id,member_name,clocked_in,clocked_out,no_clock_out,closed_by').eq('property_id', pid).order('clocked_in', { ascending: false }).limit(400)]);
+          sb.from('staff_attendance').select('id,member_id,member_name,clocked_in,clocked_out,no_clock_out,closed_by').eq('property_id', pid).order('clocked_in', { ascending: false }).limit(400),
+          sb.from('staff_members').select('id,full_name,active').eq('property_id', pid).order('full_name')]);
         const token = tk && tk.data && tk.data.clock_token, att = (rows && rows.data) || [], box = h('div', {});
         const again = (n) => viewClock(n, pid);
         const qrCard = h('div', { class: 'card', id: 'clock-qr' }, h('h2', {}, 'QR code for ' + siteName(pid)),
@@ -945,6 +946,17 @@
           open.length ? open.map((x) => h('div', { class: 'econ', 'data-onsite': x.id }, h('span', {}, h('strong', {}, x.member_name), h('span', { class: 'muted small' }, ' · in since ' + londonTime(x.clocked_in) + ', ' + londonDay(x.clocked_in))),
             rights.can_edit ? h('button', { class: 'btn small ghost', type: 'button', 'data-clockout': x.id, onclick: async () => { const u = await sb.from('staff_attendance').update({ clocked_out: new Date().toISOString() }).eq('id', x.id); again(u.error ? 'Sorry, that did not work.' : 'Clocked out.'); } }, 'Clock out') : null))
             : h('p', { class: 'muted' }, 'Nobody is clocked in right now.'));
+        // Someone without their phone: a manager picks their name and clocks them in, through the same checked route the QR page uses.
+        const out = ((ppl && ppl.data) || []).filter((m) => m.active && !open.some((x) => x.member_id === m.id));
+        if (rights.can_edit && token && out.length) {
+          const who = h('select', { id: 'clockin-who', 'aria-label': 'Who is clocking in?' }, h('option', { value: '' }, 'Choose a name\u2026'), out.map((m) => h('option', { value: m.id }, m.full_name))), said = h('div', {});
+          nowCard.append(h('div', { class: 'clockfor' }, h('label', { for: 'clockin-who' }, 'No phone with them? Clock them in'), h('div', { class: 'clockfor-row' }, who, h('button', { class: 'btn', type: 'button', id: 'clockin-go', onclick: (e) => ctx.busy(e.target, async () => {
+            if (!who.value) return ctx.message(said, 'err', 'Choose who is clocking in.');
+            const r = await fetch(TCN().api('/api/clock'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, member: who.value, action: 'in' }) }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
+            if (!r || !r.ok) return ctx.message(said, 'err', j.error || 'Sorry, that did not work. Please try again.');
+            again(j.status === 'already_in' ? j.name + ' is already clocked in.' : j.name + ' is clocked in.');
+          }) }, 'Clock in')), said));
+        }
         const byDay = []; att.forEach((x) => { const d = londonDay(x.clocked_in); let g = byDay.find((y) => y.d === d); if (!g) byDay.push(g = { d, rows: [] }); g.rows.push(x); });
         const recMsg = h('div', {});
         const noteFor = (x) => x.no_clock_out ? 'No clock-out recorded' : (!x.clocked_out ? 'Still in' : (x.closed_by === 'manager' ? 'Clocked out by a manager' : ''));

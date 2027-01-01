@@ -268,7 +268,7 @@
       });
       return null;
     } }, h('label', { for: 'mi-email' }, 'Your email address'), h('input', { id: 'mi-email', type: 'email', value: d.email, readonly: true, autocomplete: 'username' }), h('label', { for: 'mi-pass' }, 'Choose a password'), pass,
-      h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms and conditions'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
+      h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/managed/', target: '_blank', rel: 'noopener' }, 'Tremcore Managed terms'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
     if (d.pending) return show(h('div', { class: 'card', id: 'managed-invite' }, h('h1', {}, 'Your Direct Debit is on its way'), h('p', {}, 'Your passport for ', h('strong', {}, d.company), ' opens as soon as the first payment clears, usually within a few working days. We will email you when it is open.')));
     show(h('div', { class: 'card', id: 'managed-invite' }, h('h1', {}, 'Welcome, ' + (d.contact || '').split(' ')[0]), h('p', {}, 'Your passport for ', h('strong', {}, d.company), ' is set up and ready to open.'),
       h('div', { class: 'mi-list' }, ...d.sites.map((s) => h('div', { class: 'kv' }, h('span', {}, s.name), h('span', {}, s.pence ? price(s.pence) : 'Free'))), h('div', { class: 'kv mi-total' }, h('strong', {}, 'Total a month'), h('strong', {}, free ? 'Nothing to pay' : price(d.total_pence)))),

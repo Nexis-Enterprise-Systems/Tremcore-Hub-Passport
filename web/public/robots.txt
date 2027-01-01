@@ -1,0 +1,10 @@
+User-agent: facebookexternalhit
+User-agent: WhatsApp
+Allow: /
+
+User-agent: *
+Disallow: /app/
+Disallow: /clock/
+Disallow: /api/
+
+Sitemap: https://www.tremcore.co.uk/sitemap.xml

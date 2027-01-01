@@ -6,6 +6,7 @@
   let K = null, live = () => true, floorOpen = null, openBar = 0;
   const TOP = [['', 'New client'], ['clients', 'Clients'], ['money', 'Financial']];
   const STEPS = ['customer', 'pricing', 'floor', 'core', 'app', 'invite'];
+  const waited = (s) => Math.floor((Date.now() - new Date(s.invited_at)) / 864e5), stale = (s) => !!s.invited_at && !s.payment_pending_at && waited(s) >= 3;   // invited 3 days ago or more, and nothing yet
   const DRAFT = 'tc_managed_draft';
   let ready = false, fresh = false;   // true while "Start a new one" is taking them to an empty box 1
   const h = (...a) => K.h(...a), q = (p) => K.q(p), sb = () => K.ctx().sb;
@@ -84,7 +85,7 @@
     // Set-ups not finished yet, and invitations not taken up yet
     const waiting = cid ? [] : setups.map((s) => ({ s, c: companies.find((c) => c.id === s.company_id) })).filter((x) => x.c && x.c.subscription === 'trial');
     const carry = waiting.length ? h('section', { class: 'carry', id: 'm-carry' }, h('h2', {}, 'Carry on with'),
-      ...waiting.map(({ s, c }) => h('div', { class: 'carrybox', 'data-row': c.id }, h('a', { class: 'carryrow', href: '#/managed/setup/' + c.id, 'data-carry': c.id }, h('strong', {}, c.name), h('span', { class: 'muted' }, s.invited_at ? 'Invitation sent ' + day(s.invited_at) + ', waiting for them to sign up' : (s.done || []).length + ' of ' + STEPS.length + ' done'), h('i', { class: 'garrow' })), delButton(c, s)))) : null;
+      ...waiting.map(({ s, c }) => h('div', { class: 'carrybox', 'data-row': c.id }, h('a', { class: 'carryrow', href: '#/managed/setup/' + c.id, 'data-carry': c.id }, h('strong', {}, c.name), h('span', { class: 'muted' }, s.invited_at ? (s.payment_pending_at ? 'Direct Debit on its way, set up ' + day(s.payment_pending_at) : stale(s) ? 'Invited ' + waited(s) + ' days ago and not signed up yet. Open to send a chaser' : 'Invitation sent ' + day(s.invited_at) + ', waiting for them to sign up') : (s.done || []).length + ' of ' + STEPS.length + ' done'), h('i', { class: 'garrow' })), delButton(c, s)))) : null;
     const holder = h('div', { class: 'gbars', id: 'gbars' });
     const who = co ? h('div', { class: 'settingup', id: 'm-who' }, h('span', { class: 'muted small' }, paying ? 'Edit set-up' : 'Setting up'), h('strong', {}, co.name), h('span', { class: 'muted small' }, paying ? 'Changes are saved when you press Segment complete.' : 'Saved. You can stop and come back any time.'),
       paying ? h('a', { class: 'btn ghost small', href: '#/managed/clients/' + co.id }, 'Back to core') : h('a', { class: 'btn ghost small', id: 'm-new', href: '#/managed', onclick: () => { try { localStorage.removeItem(DRAFT); } catch (e) { /* ignore */ } openBar = { key: 'customer', cid: null }; fresh = true; } }, 'Start a new one'), co.subscription === 'trial' ? delButton(co, setup) : null) : null;
@@ -96,6 +97,7 @@
       ['app', 'App creation', () => (isDone('app') ? 'Set up and ready' : 'Add everything to their real app'), boxApp],
       ['invite', 'Email invitation', () => (setup && setup.invited_at ? 'Sent ' + day(setup.invited_at) : 'Opens when boxes 1 to 5 are done'), boxInvite]];
     if (cid && openBar && openBar.cid !== cid) openBar = 0;
+    if (cid && !openBar && !paying && setup && stale(setup)) openBar = { key: 'invite', cid };   // straight to the chaser
     const draw = (scrollTo) => {
       holder.replaceChildren(...DEF.map(([k, title, sub, build], i) => {
         const open = openBar && openBar.key === k && openBar.cid === (cid || null), done = isDone(k), bid = 'gb-' + k;
@@ -333,8 +335,8 @@
     if (S.paying) return el.append(h('div', { class: 'msg ok' }, S.co.name + ' has already signed up, so there is nothing to send.'));
     el.append(K.loading());
     const post = (body) => api('/api/send-managed', Object.assign({ company: S.co.id }, body));
-    let mail; try { mail = await post({ preview: true }); } catch (err) { return el.replaceChildren(h('div', { class: 'msg err' }, 'The email could not be written: ' + err.message)); }
-    const out = h('div', { id: 'm5-out' }), to = input('m-to', S.co.contact_email, { type: 'email', inputmode: 'email' }), subj = input('m-subject', mail.subject, { maxlength: '150' });
+    const chase = stale(S.setup); let mail; try { mail = await post(chase ? { preview: true, chase: true } : { preview: true }); } catch (err) { return el.replaceChildren(h('div', { class: 'msg err' }, 'The email could not be written: ' + err.message)); }
+    const out = h('div', { id: 'm5-out' }), to = input('m-to', S.setup.invited_to || S.co.contact_email, { type: 'email', inputmode: 'email' }), subj = input('m-subject', mail.subject, { maxlength: '150' });
     const body = h('textarea', { id: 'm-body', rows: '16', maxlength: '5000' }); body.value = mail.text;
     const send = h('button', { type: 'button', class: 'btn gdone', id: 'm5-send', onclick: () => K.busy(send, async () => {
       if (!K.EMAIL.test(to.value.trim())) return K.note(out, 'err', 'Enter their email address.');
@@ -345,8 +347,8 @@
         await S.complete('invite', { invited_at: new Date().toISOString(), invited_to: to.value.trim() });
       } catch (err) { K.note(out, 'err', 'Not sent: ' + err.message); }
       return null;
-    }) }, S.setup.invited_at ? 'Send it again' : 'Send invitation');
-    el.replaceChildren(); put(el, S.setup.invited_at ? h('div', { class: 'msg ok' }, 'Sent to ' + (S.setup.invited_to || S.co.contact_email) + ' on ' + day(S.setup.invited_at) + '.') : null,
+    }) }, chase ? 'Approve and send chaser' : S.setup.invited_at ? 'Send it again' : 'Send invitation');
+    el.replaceChildren(); put(el, chase ? h('div', { class: 'msg warn', id: 'm5-chase' }, 'Sent to ' + (S.setup.invited_to || S.co.contact_email) + ' ' + waited(S.setup) + ' days ago and they have not signed up yet. Here is a friendly chaser. It only goes when you approve it.') : S.setup.invited_at ? h('div', { class: 'msg ok' }, 'Sent to ' + (S.setup.invited_to || S.co.contact_email) + ' on ' + day(S.setup.invited_at) + '.') : null,
       K.field('m-to', 'Send to', to), K.field('m-subject', 'Subject', subj), K.field('m-body', 'Message (change anything you like)', body),
       h('p', { class: 'hint' }, 'A gold \u201cOpen my passport\u201d button goes under the message. It opens their own sign-up page, with everything you have added waiting behind it.'),
       h('div', { class: 'gfoot' }, send, h('button', { type: 'button', class: 'btn ghost', id: 'm5-look', onclick: () => look(mail.link, S) }, 'See what they will see')), out);

@@ -97,6 +97,12 @@ function welcomeReceipt(person, siteUrl, links) {
 }
 
 // A payment did not go through. Sent to the head-office user, and a copy to Tremcore.
+// A short note to Tremcore itself (info@) when something happens that needs a person. rows: [label, value].
+function staffNotice(subject, intro, rows, siteUrl, page) {
+  const clean = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim();
+  const paras = [intro].concat(rows.filter((r) => clean(r[1])).map((r) => r[0] + ': ' + clean(r[1])), ['Open it in the hub: ' + siteUrl + '/app/#/' + page]);
+  return simpleMail(clean(subject).slice(0, 150), paras, siteUrl, 'Internal note from the Tremcore hub.', clean(subject).slice(0, 150));
+}
 function paymentFailed(person, siteUrl, forTremcore) {
   const first = firstName(person.name), hi = forTremcore ? 'Hello,' : (first ? 'Hi ' + first + ',' : 'Hi,');
   const paras = forTremcore
@@ -185,4 +191,4 @@ function taskAlert(rec, siteUrl) {
   return { subject, text, html: shell({ title: 'Task reminder', bodyHtml, siteUrl, why }) };
 }
 
-module.exports = { complianceReminder, taskAlert, managedNotice, shell, fromLines, interestThanks, welcomeReceipt, paymentFailed, firstName, COMPANY };
+module.exports = { complianceReminder, taskAlert, managedNotice, shell, fromLines, interestThanks, welcomeReceipt, paymentFailed, staffNotice, firstName, COMPANY };

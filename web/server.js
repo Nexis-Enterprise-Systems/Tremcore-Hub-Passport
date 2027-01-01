@@ -35,7 +35,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png',
-  '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8'
+  '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.vtt': 'text/vtt; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
 
 function securityHeaders(area) {
@@ -101,7 +101,7 @@ async function handleEnquiry(req, res) {
   if (clip(d.website, 50)) return reply(200, { ok: true }); // hidden field filled in: a bot. Pretend all is well.
   const row = { name: clip(d.name, 120), company: clip(d.company, 160), email: clip(d.email, 200), phone: clip(d.phone, 40),
     sites: ['1', '2-5', '6-20', '20+'].includes(d.sites) ? d.sites : null, package_interest: d.package === '1' ? 'self_managed' : d.package === '2' ? 'managed_service' : null, message: clip(d.message, 2000) };
-  const TOPICS = { multisite: 'Free multi-site hub', other: 'Other' };
+  const TOPICS = { multisite: 'Free multi-site hub', managed: 'Tremcore Managed', other: 'Other' };
   if (TOPICS[d.topic]) row.message = ('Question about: ' + TOPICS[d.topic] + (row.message ? '\n\n' + row.message : '')).slice(0, 2000);
   if (!row.name) return reply(422, { error: 'Please tell us your name.' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) return reply(422, { error: 'Please check your email address.' });
@@ -112,12 +112,23 @@ async function handleEnquiry(req, res) {
       body: JSON.stringify(row), signal: AbortSignal.timeout(8000) });
     if (!r.ok) { console.error('enquiry insert failed', r.status); return reply(502, { error: 'Sorry, that did not send. Please try again or call us.' }); }
   } catch (e) { console.error('enquiry insert error', e.message); return reply(502, { error: 'Sorry, that did not send. Please try again or call us.' }); }
+  await tellTremcore(req, 'New question from ' + (row.company || row.name), 'Someone has sent a question from the website. Press reply to answer them.', [['Name', row.name], ['Business', row.company], ['Email', row.email], ['Phone', row.phone], ['Sites', row.sites], ['Message', row.message]], 'enquiries', row.email);
   return reply(200, { ok: true });
 }
 
-const { complianceReminder, taskAlert, managedNotice, fromLines, interestThanks, welcomeReceipt, paymentFailed, COMPANY } = require('./mail-template');
+const { complianceReminder, taskAlert, managedNotice, fromLines, interestThanks, welcomeReceipt, paymentFailed, staffNotice, COMPANY } = require('./mail-template');
 const { voucherMail } = require('./voucher-mail');
-const { managedMail } = require('./managed-mail');
+const { managedMail, managedChaser } = require('./managed-mail');
+// Tells Tremcore (info@) that something has happened. Never throws and never holds up or changes what the customer sees.
+async function tellTremcore(req, subject, intro, rows, page, replyTo) {
+  if (!EMAIL_API_KEY || !EMAIL_FROM) return;
+  try {
+    const mail = staffNotice(subject, intro, rows, (req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host, page);
+    const r = await fetch(EMAIL_API + '/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + EMAIL_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: EMAIL_FROM, to: [COMPANY.email], reply_to: replyTo || COMPANY.email, subject: mail.subject, text: mail.text, html: mail.html }), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) console.error('note to Tremcore failed', r.status);
+  } catch (e) { console.error('note to Tremcore error', e.message); }
+}
 const { sendPush, pushConfigured, reminderPush, taskPush } = require('./push.js');
 // Changes every time the site is deployed (Railway gives the commit; otherwise the time this copy started). The app compares it to show "Update now".
 const BUILD_ID = String(process.env.RAILWAY_GIT_COMMIT_SHA || process.env.BUILD_ID || Date.now());
@@ -154,10 +165,11 @@ async function handleInterest(req, res) {
       const proto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0];
       const mail = interestThanks(row, proto + '://' + req.headers.host);
       const er = await fetch(EMAIL_API + '/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + EMAIL_API_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: EMAIL_FROM, to: [row.email], cc: [COMPANY.email], reply_to: COMPANY.email, subject: mail.subject, text: mail.text, html: mail.html }), signal: AbortSignal.timeout(8000) });
+        body: JSON.stringify({ from: EMAIL_FROM, to: [row.email], reply_to: COMPANY.email, subject: mail.subject, text: mail.text, html: mail.html }), signal: AbortSignal.timeout(8000) });
       if (!er.ok) console.error('interest thank-you email failed', er.status);
     } catch (e) { console.error('interest thank-you email error', e.message); }
   }
+  await tellTremcore(req, 'New interest: ' + row.business_name, 'Someone has registered their interest on the website. They have been sent a thank-you.', [['Name', row.name], ['Business', row.business_name], ['Address', row.business_address], ['Sites', row.sites], ['Email', row.email]], 'interest', row.email);
   return out(200, { ok: true });
 }
 
@@ -1146,7 +1158,7 @@ async function handleSendManaged(req, res) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   if (!m) return out(401, { error: 'Please sign in again.' });
   let d; try { d = JSON.parse(await readBody(req, 12000)); } catch { return out(400, { error: 'Sorry, that could not be read.' }); }
-  const cid = String((d && d.company) || ''), preview = !!(d && d.preview), to = clip(d && d.to, 200).toLowerCase(), subject = clip(d && d.subject, 150);
+  const cid = String((d && d.company) || ''), preview = !!(d && d.preview), chase = !!(d && d.chase), to = clip(d && d.to, 200).toLowerCase(), subject = clip(d && d.subject, 150);
   const text = String((d && d.text) || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 5000);
   if (!/^[0-9a-f-]{36}$/i.test(cid)) return out(422, { error: 'That client was not found.' });
   if (!preview && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || !subject || !text)) return out(422, { error: 'The email needs an address, a subject and a message.' });
@@ -1164,6 +1176,7 @@ async function handleSendManaged(req, res) {
     if (!props.length) return out(409, { error: 'Add their building in box 1 first.' });
     const count = (t, keep) => get(t + '?property_id=in.(' + ids + ')&select=*').then((l) => l.filter(keep || (() => true)).length).catch(() => 0);
     const siteUrl = (req.headers['x-forwarded-proto'] || 'http').split(',')[0] + '://' + req.headers.host, link = siteUrl + '/app/?managed=' + setup.token;
+    if (preview && chase) { const mail = managedChaser(co, props); return out(200, { ok: true, subject: mail.subject, text: mail.text, link }); }
     if (preview) {
       const info = { checks: await count('compliance_items', (i) => i.is_core !== false), documents: await count('documents'), tasks: await count('tasks', (t) => t.status === 'pending'), staff: await count('staff_members'), plans: await count('floor_plans', (f) => (Array.isArray(f.data) ? f.data : []).some((x) => x && x.published)) };
       const mail = managedMail(co, props, info); return out(200, { ok: true, subject: mail.subject, text: mail.text, link });
@@ -1319,11 +1332,16 @@ async function webhookEmails(act, ev, req) {
       body: JSON.stringify({ from: EMAIL_FROM, to: [to], reply_to: COMPANY.email, subject: mail.subject, text: mail.text, html: mail.html }), signal: AbortSignal.timeout(8000) });
     if (!er.ok) console.error('webhook email failed', er.status);
   };
-  if (first) { if (c.contact_email) await send1(c.contact_email, welcomeReceipt(person, site, APP_LINKS)); return; }
+  if (first) {
+    if (c.contact_email) await send1(c.contact_email, welcomeReceipt(person, site, APP_LINKS));
+    if (person.managed) await tellTremcore(req, 'Managed client paid: ' + c.name, c.name + ' has paid for Tremcore Managed and their passport is open.', [['Contact', c.contact_name], ['Email', c.contact_email], ['First payment', ev.data.object.amount_total ? gbp(ev.data.object.amount_total) : '']], 'managed/clients/' + act.company);
+    return;
+  }
   if (c.contact_email) await send1(c.contact_email, paymentFailed(person, site, false));
   await send1(COMPANY.email, paymentFailed(person, site, true));
 }
 
+async function companyName(id) { try { const r = await fetch(SUPABASE_URL + '/rest/v1/companies?id=eq.' + encodeURIComponent(id) + '&select=name', { headers: svcHead(), signal: AbortSignal.timeout(8000) }); return (r.ok && ((await r.json())[0] || {}).name) || 'A managed client'; } catch (e) { return 'A managed client'; } }
 async function handleWebhook(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
   if (!STRIPE_WEBHOOK_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'not configured' });
@@ -1334,7 +1352,11 @@ async function handleWebhook(req, res) {
   {   // A managed client's first Direct Debit: on its way, or it bounced. (Cleared is an ordinary payment, below.)
     const o = ev && ev.data && ev.data.object, kind = o && o.metadata && o.metadata.kind === 'managed_setup' && (o.client_reference_id || o.metadata.company_id);
     const on = kind && ev.type === 'checkout.session.completed' && o.payment_status === 'unpaid' ? true : kind && ev.type === 'checkout.session.async_payment_failed' ? false : null;
-    if (on !== null) { const r = await svcRpc('managed_pending', { p_company: kind, p_on: on }).catch(() => null); return r && r.ok ? out(200, { result: on ? 'pending' : 'not_paid' }) : out(500, { error: 'try again' }); }
+    if (on !== null) { const r = await svcRpc('managed_pending', { p_company: kind, p_on: on }).catch(() => null); if (!r || !r.ok) return out(500, { error: 'try again' });
+      const name = await companyName(kind), price = o.amount_total ? gbp(o.amount_total) : '';
+      if (on) await tellTremcore(req, 'Direct Debit set up: ' + name, name + ' has signed up to Tremcore Managed by Direct Debit. The first payment takes a few working days to clear. Their passport opens by itself when it does.', [['First payment', price]], 'managed/clients/' + kind);
+      else await tellTremcore(req, 'Direct Debit did not go through: ' + name, name + '\u2019s first Direct Debit for Tremcore Managed did not go through, so their passport has not opened. They can sign in and try again.', [], 'managed/clients/' + kind);
+      return out(200, { result: on ? 'pending' : 'not_paid' }); }
   }
   if (!act) return out(200, { ignored: true });
   try {
