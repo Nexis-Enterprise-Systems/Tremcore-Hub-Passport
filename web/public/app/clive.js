@@ -180,13 +180,6 @@
   // ---------- shell ----------
   // Clive's own fonts (Cinzel, Manrope, Orbitron) are loaded only once someone actually opens Clive, not on every
   // page of the hub or the customer passport app.
-  let fontsLoaded = false;
-  function ensureFonts() {
-    if (fontsLoaded) return; fontsLoaded = true;
-    document.head.append(
-      Object.assign(document.createElement('link'), { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' }),
-      Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Manrope:wght@400;500;600;700&family=Orbitron:wght@600&display=swap' }));
-  }
   // Setting location.hash to the value it already has fires no 'hashchange' event, so after a save, most calls here
   // are "stay on this page but show the fresh data" (go('biz/'+l.id) from the business page itself) — route()
   // re-runs directly in that case instead of waiting for an event that will never come.
@@ -194,34 +187,12 @@
     const next = '#/clive' + (hash ? '/' + hash : '');
     if (location.hash === next) route(); else location.hash = next;
   }
-  // The starfield behind every Clive screen: two tiled layers of small twinkling stars, a handful of bigger
-  // four-point sparkles, and three streaking shooting stars. All decorative (aria-hidden, pointer-events:none in
-  // style.css) and fixed to the viewport, so it covers the whole screen on every page, not just Home.
-  function starfield() {
-    return [
-      h('div', { class: 'cstars', 'aria-hidden': 'true' }),
-      ...['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'].map((cls) => h('i', { class: 'cstarglow ' + cls, 'aria-hidden': 'true' })),
-      h('i', { class: 'cshoot', 'aria-hidden': 'true' }), h('i', { class: 'cshoot s2', 'aria-hidden': 'true' }), h('i', { class: 'cshoot s3', 'aria-hidden': 'true' })
-    ];
-  }
+  // The sky, the top bar and the 3D centrepiece are shared with Relay: see stage.js.
+  const PAGES = [['', 'Home', 'home'], ['sales', 'Sales', 'sales'], ['phone', 'Phone only', 'phone'], ['tracker', 'Tracker', 'tracker'], ['find', 'Find me clients', 'find'], ['money', 'Money', 'money'], ['calendar', 'Calendar', 'calendar']];
   function shell(active, ...content) {
-    ensureFonts();
-    document.body.classList.add('clive'); document.body.classList.remove('hub');
-    const pill = h('button', { class: 'cpill', type: 'button', onclick: switchUser }, ME || 'Who’s this?');
-    // On a phone the pages sit behind a menu button, as they do in the rest of the hub, so the bar is one slim row.
-    const burger = h('button', { class: 'cburger', type: 'button', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'clive-nav', onclick: () => burger.setAttribute('aria-expanded', String(topbar.classList.toggle('open'))) }, h('i', {}), h('i', {}), h('i', {}));
-    const topbar = h('div', { class: 'ctop' },
-      h('a', { href: '#/clive', class: 'cbrand' }, h('img', { src: '/img/logo-mark.png', alt: '' }), h('span', {}, 'CLIVE')),
-      h('nav', { class: 'cnav', id: 'clive-nav' },
-        h('a', { href: '#/clive', class: active === 'home' ? 'on' : null }, 'Home'),
-        h('a', { href: '#/clive/sales', class: active === 'sales' ? 'on' : null }, 'Sales'),
-        h('a', { href: '#/clive/phone', class: active === 'phone' ? 'on' : null }, 'Phone only'),
-        h('a', { href: '#/clive/tracker', class: active === 'tracker' ? 'on' : null }, 'Tracker'),
-        h('a', { href: '#/clive/find', class: active === 'find' ? 'on' : null }, 'Find me clients'),
-        h('a', { href: '#/clive/money', class: active === 'money' ? 'on' : null }, 'Money'),
-        h('a', { href: '#/clive/calendar', class: active === 'calendar' ? 'on' : null }, 'Calendar')),
-      h('div', { class: 'cr' }, pill, h('a', { href: '#/clive/settings', class: 'clinkbtn', 'aria-label': 'Settings' }, '⚙'), h('a', { href: '#/dashboard', class: 'clinkbtn' }, '‹ Hub'), burger));
-    ctx.root.replaceChildren(...starfield(), topbar, h('div', { class: 'cwrap' }, ...content));
+    window.TCStage.open();
+    ctx.root.replaceChildren(window.TCStage.bar(h, { name: 'CLIVE', home: '#/clive', nav: PAGES.map(([k, l, at]) => ['#/clive' + (k ? '/' + k : ''), l, at === active]),
+      right: [h('button', { class: 'cpill', type: 'button', onclick: switchUser }, ME || 'Who\u2019s this?'), h('a', { href: '#/clive/settings', class: 'clinkbtn', 'aria-label': 'Settings' }, '\u2699')] }), h('div', { class: 'cwrap' }, ...content));
   }
 
   function switchUser() {
@@ -244,12 +215,11 @@
     if (ctx.userId) { try { await q(ctx.sb.from('clive_users').upsert({ id: ctx.userId, name: ME, at: new Date().toISOString() })); } catch (e) { /* ignore */ } }
   }
   function signInSheet(my, then) {
-    ensureFonts();
-    document.body.classList.add('clive'); document.body.classList.remove('hub');
+    window.TCStage.open();
     const custom = text('', { placeholder: 'Type your name', 'aria-label': 'Your name' });
     const go2 = h('button', { class: 'cbtn', type: 'button', onclick: async () => { const v = custom.value.trim(); if (!v) return; await signIn(v); if (my === token) then(); } }, 'Continue');
     ctx.root.replaceChildren(h('div', { class: 'cwrap csignin' },
-      h('img', { class: 'clogo', src: '/img/logo-full.png', alt: 'Tremcore' }),
+      window.TCStage.core(h, 'clive'),
       h('h1', {}, 'Who’s using the hub?'),
       h('div', { class: 'crow' },
         h('button', { class: 'cbtn gold', type: 'button', onclick: async () => { await signIn('Lee'); if (my === token) then(); } }, 'Lee'),
@@ -301,9 +271,6 @@
     const checkNeeded = email.filter((l) => l.ltd === 'check' && l.stage === 'new').length;
     const replies = leads.filter((l) => l.stage === 'replied').length;
 
-    // Each orb's position is one of six fixed classes in style.css (.orb.o-sales etc. set --ang there): no inline
-    // style, since the CSP here has no 'unsafe-inline' for styles.
-    const orb = (cls, label, sub, href) => h('a', { class: 'orb ' + cls, href }, h('span', { class: 'oname' }, label), h('span', { class: 'osub' }, sub));
     const todoRow = (text2, href) => h('a', { class: 'todorow', href }, text2);
     const todos = [];
     if (toApprove) todos.push(todoRow(toApprove + ' email' + (toApprove === 1 ? '' : 's') + ' drafted and waiting for your approval', '#/clive/sales'));
@@ -322,25 +289,13 @@
       days.map((d, i) => sv('rect', { x: i * 20 + 2, y: 48 - (byDay[d] / max) * 44 - 2, width: 14, height: Math.max(2, (byDay[d] / max) * 44), fill: byDay[d] ? 'var(--cgold)' : 'var(--cline)', rx: 2 })));
 
     shell('home',
-      h('div', { class: 'chomestage' },
-        h('section', { class: 'chero' },
-          h('img', { class: 'clogo', src: '/img/logo-full.png', alt: 'Tremcore' }),
-          h('p', { class: 'cslogan' }, 'The smart way to stay compliant'),
-          h('p', { class: 'ctag' }, 'Your business hub. Clive suggests, you approve.')),
-        h('section', { class: 'corbit' },
-          h('div', { class: 'oring' }), h('div', { class: 'oring r2' }), h('div', { class: 'ocore' }, h('img', { src: '/img/logo-mark.png', alt: 'Clive' })),
-          orb('o-sales', 'Sales', toApprove + ' open', '#/clive/sales'),
-          orb('o-admin', 'Admin', followDue + ' due', '#/clive/tracker'),
-          orb('o-cal', 'Calendar', todayCount + ' today', '#/clive/calendar'),
-          orb('o-tracker main', 'Tracker', liveCount + ' live', '#/clive/tracker'),
-          orb('o-hr', 'HR', '0 open', '#/clive/hr'),
-          orb('o-money', 'Money', signedCount + ' signed', '#/clive/money'))),
-      h('p', { class: 'cstatusline' }, 'Online · browse the orbit above'),
-      h('a', { class: 'cbar gold', href: '#/clive/find' }, h('b', {}, 'Find me clients'), h('span', {}, research.length ? research.length + ' search' + (research.length === 1 ? '' : 'es') + ' queued · Clive runs them at 7:36am and 7:36pm' : 'Clive researches real UK businesses and writes the emails')),
-      h('a', { class: 'cbar', href: '#/clive/tracker' }, h('b', {}, 'Live leads'), h('span', {}, liveCount ? liveCount + ' live' + (followDue ? ' · ' + followDue + ' follow-ups due' : ' · waiting on replies') : 'Businesses appear here once the first email is sent')),
-      h('a', { class: 'cbar phone', href: '#/clive/phone' }, h('b', {}, 'Phone only'), h('span', {}, phoneLive + ' business' + (phoneLive === 1 ? '' : 'es') + " that aren't limited companies: call, don't email")),
+      window.TCStage.home(h, 'clive', { tag: 'Your business hub. Clive suggests, you approve.', status: 'Online \u00b7 ' + (todos.length && (toApprove || followDue || replies || toCall) ? 'things are waiting for you' : 'all clear'), orbs: [
+        [1, 'Sales', toApprove + ' open', '#/clive/sales'], [2, 'Follow-ups', followDue + ' due', '#/clive/tracker'], [3, 'Calendar', todayCount + ' today', '#/clive/calendar'], [4, 'Tracker', liveCount + ' live', '#/clive/tracker', true], [5, 'Team', 'score', '#/clive/team'], [6, 'Money', signedCount + ' signed', '#/clive/money']] }),
+      window.TCStage.plate(h, 'gold', '#/clive/find', 'Find me clients', research.length ? research.length + ' search' + (research.length === 1 ? '' : 'es') + ' queued \u00b7 Clive runs them at 7:36am and 7:36pm' : 'Clive researches real UK businesses and writes the emails'),
+      window.TCStage.plate(h, '', '#/clive/tracker', 'Live leads', liveCount ? liveCount + ' live' + (followDue ? ' \u00b7 ' + followDue + (followDue === 1 ? ' follow-up due' : ' follow-ups due') : ' \u00b7 waiting on replies') : 'Businesses appear here once the first email is sent'),
+      window.TCStage.plate(h, 'phone', '#/clive/phone', 'Phone only', phoneLive + ' business' + (phoneLive === 1 ? '' : 'es') + ' that aren\u2019t limited companies: call, don\u2019t email'),
       h('section', { class: 'ccard' }, h('h2', {}, 'Today'), ...todos, h('div', { class: 'csparkwrap' }, spark)),
-      h('a', { class: 'cbar', href: '#/clive/team' }, h('b', {}, 'Team score'), h('span', {}, 'See who’s ahead')),
+      window.TCStage.plate(h, '', '#/clive/team', 'Team score', 'See who\u2019s ahead'),
       settings.price_pence ? null : h('p', { class: 'chint' }, 'The Passport price isn’t set yet — add it in ', h('a', { href: '#/clive/settings' }, 'Settings'), ' so emails and the Money page can use it.'));
   }
 

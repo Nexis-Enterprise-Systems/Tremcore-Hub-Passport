@@ -282,13 +282,6 @@
       h('section', { id: 'tools' }, h('h2', {}, 'Tools'), h('nav', { class: 'golinks', 'aria-label': 'Tools' }, [['clive', 'Clive', 'Sales assistant'], ['relay', 'Relay', 'Contractor referrals']].map(([k, t, sub]) => h('a', { class: 'golink', href: '#/' + k, id: 'go-' + k }, h('span', {}, h('strong', {}, t), h('small', {}, sub)), h('i', { class: 'todobar-go', 'aria-hidden': 'true' }))))));
   }
 
-  // ---------- Relay: contractor referral scheme. Only a demo exists (prototype/relay-demo-2027-01-01.html), shown in the test hub through window.TCRelayDemo and never on the live one ----------
-  function pageRelay() {
-    chrome('dashboard', h('h1', {}, 'Relay'), window.TCRelayDemo
-      ? h('div', {}, h('p', { class: 'hint' }, 'This is the demo, with made-up contractors and customers.'), h('iframe', { class: 'relayframe', id: 'relay-frame', title: 'Relay demo', src: window.TCRelayDemo }))
-      : h('section', { class: 'card' }, h('h2', {}, 'Coming soon'), h('p', { class: 'muted' }, 'Contractors will get their own discount code to share, and a reward when a customer signs up with it.')));
-  }
-
   // ---------- Clients ----------
   // Who takes the money. While a client pays through Stripe, Apple or Google, that company decides the status and amount and tells the hub, so nobody changes them here by hand.
   const paidThrough = (c) => (!c.id || c.subscription === 'cancelled' || c.subscription === 'trial' ? null : c.billed_by === 'apple' ? 'Apple' : c.billed_by === 'google' ? 'Google' : c.stripe_subscription_id && c.billed_by !== 'none' ? 'Stripe' : null);
@@ -1214,7 +1207,7 @@
       else if (a === 'subscriptions') await pageSubscriptions(my);
       else if (a === 'managed') await window.TCManaged.page(kit(), location.hash.replace(/^#\/?/, '').split('/'), () => my === token);
       else if (a === 'landlords') await pageLandlords(my);
-      else if (a === 'relay') pageRelay();
+      else if (a === 'relay') { if (window.TCRelay) { window.TCRelay.mount(ctx); window.TCRelay.go(); } }
       else if (a === 'interest') await pageInterest(my);
       else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pageOffers(my, null, 'prices');
       else if (a === 'offers' || a === 'packages') await pageOffers(my);

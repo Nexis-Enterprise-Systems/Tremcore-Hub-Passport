@@ -2428,8 +2428,23 @@ const USERS = {
     await p.click('[data-range="90"]'); check('company overview: 30 days, 90 days and 12 months can be chosen', (await p.locator('.trange [aria-pressed=true]').innerText()) === '90 days' && (await p.locator('#overview svg').count()) === 1);
     { await p.locator('#overview svg').scrollIntoViewIfNeeded(); const b = await p.locator('#overview svg').boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); check('company overview: pointing at a day shows its figure and date', /\d+ active/.test(await p.locator('.ttip').innerText())); await p.mouse.move(0, 0); }
     check('dashboard: Clive and Relay are two gold bars side by side at the bottom', await p.evaluate(() => { const a = document.getElementById('go-clive').getBoundingClientRect(), b = document.getElementById('go-relay').getBoundingClientRect(), t = document.getElementById('business').getBoundingClientRect(); return a.right <= b.left && Math.abs(a.top - b.top) < 2 && a.top >= t.bottom; }) && (await p.locator('#tools h2').innerText()) === 'Tools');
-    await p.click('#go-relay'); await p.waitForSelector('h1:has-text("Relay")'); check('relay: the real hub says Coming soon and never shows the demo', (await p.locator('#relay-frame').count()) === 0 && (await p.locator('.hubmain').innerText()).includes('Coming soon'));
-    await p.click('#hub-back'); await p.click('#go-clive'); await p.waitForSelector('h1:has-text("Who’s using the hub?")');
+    await p.click('#go-relay'); await p.waitForSelector('h1:has-text("Coming soon")');
+    check('relay: the real hub shows the same sky and centrepiece, says Coming soon and never shows the made-up figures', (await p.locator('#tc-sky').count()) === 1 && (await p.locator('.tccore video[poster*="core-relay"]').count()) === 1 && (await p.locator('.orb').count()) === 0 && !/ABC Electrical/.test(await p.locator('#app').innerText()));
+    {   // the demo, as the test hub shows it
+      await p.evaluate(() => { window.TCRelayDemo = true; window.TCRelay.go(); }); await p.waitForSelector('.orb');
+      check('relay demo: six circles, and a bar marked Demo', (await p.locator('.orb').count()) === 6 && (await p.locator('.cpill').innerText()) === 'Demo');
+      const bad = await p.evaluate(() => { const c = (...a) => window.TCRelay._check(...a).err || 'ok'; return [c('nope', 'a@b.co', 'x'), c('abc1399', 'sam@abc-electrical.example', 'x'), c('ABC1399', 'owner@theanchor.example', 'x'), c('ABC1399', 'new@shop.example', '1 high street rochester me1 1aa'), c(' abc1399 ', 'new@shop.example', '9 New Road')]; });
+      check('relay demo: refuses a wrong code, your own code, a repeat email and repeat premises, and accepts a good one', /not recognised/.test(bad[0]) && /your own/.test(bad[1]) && /already has/.test(bad[2]) && /premises already/.test(bad[3]) && bad[4] === 'ok');
+      await p.click('.cnav >> text=Contractors'); await p.click('text=Approve and give a code'); check('relay demo: approving a contractor gives them a code', (await p.locator('.ccode').allInnerTexts()).some((x) => /^KENTFIRE1399/.test(x.trim())));
+      await p.click('.cnav >> text=Customer page'); for (const [k, v] of [['#s-biz', 'New Shop'], ['#s-email', 'new@shop.example'], ['#s-prem', '9 New Road'], ['#s-code', 'KENTFIRE1399']]) await p.fill(k, v);
+      await p.click('text=Subscribe (pretend)'); await p.waitForSelector('text=You’re in'); await p.click('.cnav >> text=Settings'); await p.click('text=Move on 30 days'); await p.click('text=Move on 30 days'); await p.click('.cnav >> text=Rewards'); await p.waitForSelector('h1:has-text("Rewards")');
+      check('relay demo: after 60 days of paying, the contractor earns £20', (await p.locator('.ccard').allInnerTexts()).some((x) => /£20\.00 to Kent Fire Services/.test(x)));
+      await p.click('.cnav >> text=Share kit'); await p.waitForSelector('canvas.k-sticker'); check('relay demo: the share kit draws the card, sticker, QR code and banner', (await p.locator('.carts canvas').count()) === 4);
+      for (const w of [360, 768]) { await p.setViewportSize({ width: w, height: 760 }); for (const r of ['', '/contractors', '/signups', '/rewards', '/share', '/join', '/settings']) { await p.evaluate((h) => { location.hash = '#/relay' + h; }, r); await p.waitForTimeout(120); const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) check('relay demo: nothing hangs off the side at ' + w + ' on ' + (r || 'home'), false); } } await p.setViewportSize({ width: 1280, height: 900 });
+      await p.evaluate(() => { window.TCRelayDemo = false; localStorage.removeItem('relay-demo-v2'); });
+    }
+    await p.click('.ctop >> text=Hub'); await p.waitForSelector('#go-clive'); await p.waitForTimeout(150); check('tools: the moving sky is switched off and removed on leaving', (await p.locator('#tc-sky').count()) === 0);
+    await p.click('#go-clive'); await p.waitForSelector('h1:has-text("Who’s using the hub?")');
     check('Clive: a fresh session asks who is using the hub, with Lee and Steve buttons', (await p.locator('.csignin button').allInnerTexts()).filter((t2) => t2 === 'Lee' || t2 === 'Steve').length === 2);
     await p.click('button:has-text("Lee")'); await p.waitForSelector('.corbit');
     check('Clive: choosing Lee opens the home screen (the orbit) and remembers the name for next time', (await p.evaluate(() => localStorage.getItem('clive_hubname'))) === 'Lee' && (await p.locator('.cpill').innerText()) === 'Lee');
@@ -2441,8 +2456,8 @@ const USERS = {
       await p.click('.cburger'); check('Clive phone: the menu button opens all seven pages', (await p.locator('.cnav a:visible').count()) === 7);
       await p.click('.cburger'); await p.setViewportSize(was);
     }
-    await p.evaluate(() => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/blocked-on-purpose'; document.head.append(l); l.dispatchEvent(new Event('error')); });
-    check('Clive: if its lettering cannot be loaded, the page stays up', (await p.locator('#tc-boot-detail').count()) === 0 && (await p.locator('.corbit').count()) === 1);
+    await p.evaluate(() => { const c = CanvasRenderingContext2D.prototype, was = c.drawImage; c.drawImage = () => { throw new Error('blocked on purpose'); }; return new Promise((r) => setTimeout(() => { c.drawImage = was; r(); }, 300)); });
+    check('Clive: if a device cannot draw the sky, the page stays up', (await p.locator('#tc-boot-detail').count()) === 0 && (await p.locator('.corbit').count()) === 1);
     check('Clive: the hero shows the slogan and tagline', (await p.locator('.cslogan').innerText()) === 'The smart way to stay compliant' && (await p.locator('.ctag').innerText()).includes('Clive suggests, you approve'));
     check('Clive: with nothing in the pipeline yet, Today says so', (await p.locator('.ccard').first().innerText()).includes('Nothing waiting'));
 
