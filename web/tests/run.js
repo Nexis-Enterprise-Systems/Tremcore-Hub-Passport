@@ -990,19 +990,23 @@ const USERS = {
       await p.click('[data-flip=starter]'); await p.waitForFunction(() => { const c = window.__calls.filter((x) => x[0] === 'rpc:set_package').pop(); return c && c[1].p_code === 'starter' && c[1].p_active === false; }); check('vouchers: Switch off keeps its price and what it unlocks', (await p.evaluate(() => { const c = window.__calls.filter((x) => x[0] === 'rpc:set_package').pop()[1]; return c.p_monthly_first === 1700 && c.p_extras[0] === 'staff_signin' && c.p_includes_passport === true; })));
       await p.unroute('**/api/send-voucher');
     }
-    {   // Landlord sub-hubs: its own menu item
-      await p.click('.hubnav >> text=Landlord sub-hubs'); await p.waitForSelector('#landlord-create');
-      await p.click('#landlord-create'); check('landlords: a landlord needs a company name', (await p.locator('#landlord-out .msg.err').innerText()).includes('company name'));
-      await p.fill('#ld-name', 'big landlord ltd'); await p.fill('#ld-email', 'bad'); await p.click('#landlord-create'); check('landlords: a landlord needs a proper email address', (await p.locator('#landlord-out .msg.err').innerText()).includes('email'));
-      await p.fill('#ld-email', 'owner@bigland.example'); await p.fill('#ld-price', '0'); await p.click('#landlord-create'); check('landlords: the fixed price must be at least a penny', (await p.locator('#landlord-out .msg.err').innerText()).includes('price'));
-      await p.fill('#ld-price', '12.50'); await p.click('#landlord-create'); await p.waitForSelector('#landlord-table tr[data-landlord]');
+    {   // Landlord sub-hubs: its own menu item. The landlord's own screens are tested in landlord-ui.js.
+      let sent = []; await p.route('**/api/landlord', (rt) => { const b = JSON.parse(rt.request().postData()); sent.push(b); rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b.preview ? { ok: true, subject: 'Your hub is ready', text: 'Hello Olive,' } : { ok: true, sent: true }) }); });
+      await p.click('.hubnav >> text=Landlord sub-hubs'); await p.waitForSelector('#landlord-create'); const err = () => p.locator('#landlord-out .msg.err').innerText();
+      await p.click('#landlord-create'); check('landlords: a landlord needs a company name', (await err()).includes('company name'));
+      await p.fill('#ld-name', 'big landlord ltd'); await p.click('#landlord-create'); check('landlords: and a contact name', (await err()).includes('contact name')); await p.fill('#ld-contact', 'olive owner');
+      await p.fill('#ld-email', 'bad'); await p.click('#landlord-create'); check('landlords: a landlord needs a proper email address', (await err()).includes('email'));
+      await p.fill('#ld-email', 'owner@bigland.example'); await p.fill('#ld-price', '0.50'); await p.click('#landlord-create'); check('landlords: the price for each site must be a pound or more', (await err()).includes('price'));
+      await p.fill('#ld-price', '12.50'); await p.click('#landlord-create'); await p.waitForSelector('#ld-body');
       const lc = (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'rpc:create_landlord').map((c) => c[1])))[0];
-      check('landlords: creating one sends the name (tidied), email and the fixed price in pence', lc && lc.p_name === 'Big Landlord Ltd' && lc.p_email === 'owner@bigland.example' && lc.p_price_pence === 1250);
-      check('landlords: the list shows the landlord with the fixed price and no sites yet', /Big Landlord Ltd/.test(await p.locator('#landlord-table').innerText()) && /\u00a312\.50/.test(await p.locator('#landlord-table').innerText()));
-      const row = p.locator('#landlord-table tr[data-landlord]').first();
-      await row.locator('input').fill('nobody@land.example'); await row.locator('button').click(); await p.waitForFunction(() => /sign up first/.test(document.querySelector('#landlord-table').innerText));
-      await row.locator('input').fill('known@land.example'); await row.locator('button').click(); await p.waitForFunction(() => /Login added/.test(document.querySelector('#landlord-table').innerText));
-      check('landlords: adding a login works for a signed-up person and says so when they have not signed up yet', true);
+      check('landlords: creating one sends the names (tidied), email and price in pence', lc && lc.p_name === 'Big Landlord Ltd' && lc.p_contact_name === 'Olive Owner' && lc.p_email === 'owner@bigland.example' && lc.p_price_pence === 1250);
+      check('landlords: the invitation is written for us to change', (await p.inputValue('#ld-body')) === 'Hello Olive,' && (await p.inputValue('#ld-to')) === 'owner@bigland.example' && sent.every((x) => x.preview));
+      await p.fill('#ld-newprice', '11'); await p.click('#ld-saveprice'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'rpc:set_landlord_price' && c[1].p_price_pence === 1100)); await p.waitForSelector('#ld-body'); check('landlords: the price can change before they have any sites', (await p.inputValue('#ld-newprice')) === '11.00');
+      await p.fill('#ld-body', 'Hello Olive, welcome'); await p.click('#ld-send'); await p.waitForSelector('#landlord-out .msg.ok'); const m = sent.find((x) => !x.preview); check('landlords: sending emails our own wording', m && m.action === 'invite' && m.text === 'Hello Olive, welcome' && m.to === 'owner@bigland.example');
+      await p.evaluate(() => { const l = window.__mock.tables.landlords[0]; l.joined_at = new Date().toISOString(); window.__mock.llSites = [{ landlord_id: l.id, landlord_site_id: 'x1', site_name: 'Unit 4', address: '4 Dock Rd', postcode: 'ME4 4AA', status: 'active', account: 'ok', paid_by: 'tenant', managed_by: 'tenant', price_pence: 1100, green: 3, amber: 0, red: 1, missing: 0, total: 4 }]; });
+      await p.evaluate(() => { location.hash = '#/landlords'; }); await p.waitForSelector('#landlord-list [data-landlord]'); check('landlords: the list shows each landlord\'s score and open sites', /Big Landlord Ltd/.test(await p.locator('#landlord-list').innerText()) && /1 of 1 site open/.test(await p.locator('#landlord-list').innerText()) && (await p.locator('#landlord-list .ring3d').getAttribute('aria-label')).startsWith('75%'));
+      await p.click('#landlord-list [data-landlord]'); await p.waitForSelector('#landlord-sites'); check('landlords: once joined the price is fixed, and there is nothing to send or delete', (await p.locator('#ld-price-fixed').count()) === 1 && (await p.locator('#ld-body').count()) === 0 && (await p.locator('#ld-del').count()) === 0 && /Tenant pays .11\.00, tenant runs it/.test(await p.locator('#landlord-sites').innerText()));
+      await p.unroute('**/api/landlord');
     }
     await p.click('.hubnav >> text=Dashboard');
     check('hub nav is shown', (await p.locator('.hubnav a').evaluateAll((l) => l.map((a) => a.firstChild.textContent))).join() === 'Dashboard,Clients,Tremcore Managed,Landlord sub-hubs,Renewals,Enquiries,Interest list,Vouchers,Website price,Revenue,Activity,Settings');
@@ -1052,14 +1056,14 @@ const USERS = {
       await Promise.all([tp.waitForNavigation(), tp.evaluate(() => document.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true })))]);
       check('pull to refresh: letting go reloads the app', true);
       await t2.ctx.close(); }
-    check('clients list shows every client with package and site counts', (await p.locator('tbody tr').count()) === 3 && (await p.locator('tbody').innerText()).includes('Managed Service'));
+    check('clients list shows every client with package and site counts', (await p.locator('tbody tr').count()) === 3 && (await p.locator('tbody').innerText()).includes('Tremcore Managed'));
     await p.fill('input[aria-label="Search clients"]', 'quay'); check('search narrows the client list', (await p.locator('tbody tr').count()) === 1);
     await p.fill('input[aria-label="Search clients"]', 'zzz'); check('search with no match says so', (await p.locator('tbody').innerText()).includes('No clients match'));
     await p.fill('input[aria-label="Search clients"]', '');
 
     // add client (validation, then success)
     await p.click('text=Add client'); await p.waitForSelector('#c-name');
-    check('new-client package list offers only Levels 1 and 2', (await p.locator('#c-level option').allInnerTexts()).join() === 'Self-Managed,Managed Service');
+    check('new-client package list offers only Levels 1 and 2', (await p.locator('#c-level option').allInnerTexts()).join() === 'Self-Managed,Tremcore Managed');
     await p.click('button[type=submit]:has-text("Add client")'); check('client name is required', (await p.locator('.msg.err').innerText()).includes('client name'));
     await p.fill('#c-name', 'New Bistro Ltd'); await p.fill('#c-value', 'abc'); await p.click('button[type=submit]:has-text("Add client")');
     check('bad monthly value is rejected', (await p.locator('.msg.err').innerText()).includes('monthly value'));
@@ -2232,10 +2236,10 @@ const USERS = {
     check('their page tells staff who to contact and what happens next', (await pg.locator('#client-standing').innerText()).includes('bea@bakery.example') && (await pg.locator('#client-standing').innerText()).includes('not finished paying') && !/trial/i.test(await pg.locator('#client-standing').innerText()));
     await pg.click('.hubnav >> text=Settings'); await pg.waitForSelector('text=Self-Managed sign-up');
     check('settings shows sign-up as closed with what to do before opening', (await pg.locator('.badge:has-text("Closed")').count()) === 1 && (await pg.locator('.hint:has-text("Confirm email")').innerText()).includes('Confirm email'));
-    check('settings shows the Managed Service area: Medway, 30 miles', (await pg.locator('text=within 30 miles of Medway (ME)').count()) === 1);
+    check('settings shows the Tremcore Managed area: Medway, 30 miles', (await pg.locator('text=within 30 miles of Medway (ME)').count()) === 1);
     await pg.fill('#m-miles', '0'); await pg.click('button:has-text("Save area")'); await pg.waitForSelector('.msg.err');
     check('a silly distance is refused', (await pg.locator('.msg.err').innerText()).includes('between 1 and 300'));
-    await pg.fill('#m-miles', '25'); await pg.click('button:has-text("Save area")'); await pg.waitForSelector('.msg.ok:has-text("Saved. The website")');
+    await pg.fill('#m-miles', '25'); await pg.click('button:has-text("Save area")'); await pg.waitForSelector('.msg.ok:has-text("Area saved")');
     const ar = await dbCalls(pg, "x.table==='app_settings'&&x.op==='update'&&x.filters[0]==='key=managed_radius_miles'");
     check('the new distance is saved without moving the base point', ar.length === 1 && ar[0].payload.value === 25);
     await pg.click('button:has-text("Open sign-up")'); await pg.waitForSelector('.badge:has-text("Open")');

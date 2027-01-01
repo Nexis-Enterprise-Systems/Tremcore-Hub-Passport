@@ -86,6 +86,23 @@ function managedSetupCheckoutParams({ companyId, company, sites, totalPence, ema
   q.set('cancel_url', origin + (welcome ? '/app/?welcome=0' : '/app/?paid=0'));
   return q;
 }
+// A landlord paying for their sites: one monthly line, their fixed price times the number of sites.
+function landlordCheckoutParams({ companyId, landlordId, name, sites, pricePence, email, customer, origin, methods }) {
+  if (!companyId || !landlordId || !(Number.isInteger(sites) && sites >= 1 && sites <= 1000) || !(Number.isInteger(pricePence) && pricePence >= 1 && pricePence <= 100000)) throw new Error('bad checkout details');
+  const q = new URLSearchParams();
+  q.set('mode', 'subscription'); q.set('client_reference_id', companyId);
+  if (customer) q.set('customer', customer); else if (email) q.set('customer_email', email);
+  q.set('metadata[company_id]', companyId); q.set('metadata[kind]', 'landlord'); q.set('metadata[landlord_id]', landlordId); q.set('subscription_data[metadata][company_id]', companyId);
+  q.set('line_items[0][quantity]', String(sites)); q.set('line_items[0][price_data][currency]', 'gbp'); q.set('line_items[0][price_data][unit_amount]', String(pricePence)); q.set('line_items[0][price_data][recurring][interval]', 'month');
+  q.set('line_items[0][price_data][product_data][name]', 'Tremcore passports for ' + String(name || 'your sites').slice(0, 160));
+  (methods || []).forEach((m, i) => q.set(`payment_method_types[${i}]`, m));
+  q.set('success_url', origin + '/app/?landlordpaid=1'); q.set('cancel_url', origin + '/app/?landlordpaid=0');
+  return q;
+}
+function landlordSitesParams({ itemId, sites }) {
+  if (!itemId || !(Number.isInteger(sites) && sites >= 0 && sites <= 1000)) throw new Error('bad site count');
+  const q = new URLSearchParams(); q.set('proration_behavior', 'none'); q.set('items[0][id]', itemId); q.set('items[0][quantity]', String(sites)); return q;
+}
 // Their new monthly total, from the next payment on. An older client's line may be priced per site, so the quantity goes to one.
 function managedTotalParams({ itemId, productId, unitPence }) {
   const q = itemPriceParams({ itemId, productId, interval: 'month', unitPence });
@@ -262,4 +279,4 @@ function eventToAction(ev) {
   }
 }
 
-module.exports = { managedSetupCheckoutParams, managedTotalParams, PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, bothCheckoutParams, addonLine, itemPriceParams, addSiteItemParams, yearlyAddon, verifySignature, eventToAction };
+module.exports = { landlordCheckoutParams, landlordSitesParams, managedSetupCheckoutParams, managedTotalParams, PRICES, offerCouponId, couponParams, checkoutParams, managedCheckoutParams, packageCheckoutParams, addonsCheckoutParams, extraCheckoutParams, bothCheckoutParams, addonLine, itemPriceParams, addSiteItemParams, yearlyAddon, verifySignature, eventToAction };

@@ -48,6 +48,7 @@
   function show(...nodes) {
     document.body.classList.remove('hub', 'passport', 'formwide');
     if (window.TCHub) window.TCHub.unmount();
+    if (window.TCLandlord) window.TCLandlord.unmount();
     // The Home screen carries its own logo and the notification bell at the very top (.homehead); the small corner
     // logo here is only for every other screen, or it would push Home's own header (and the bell) down the page.
     const onHome = nodes.some((n) => n && n.classList && n.classList.contains('appshell-home'));
@@ -276,6 +277,42 @@
       h('button', { class: 'linkbtn', type: 'button', id: 'mi-signin', onclick: () => { history.replaceState(null, '', '/app/'); viewLogin(); } }, 'I already have a login: sign in')));
   }
 
+  // ---------- A landlord's invitation: Tremcore inviting a landlord, or a landlord inviting a tenant. The tenant is told exactly what their landlord will see before they agree. ----------
+  async function viewLandlordInvite(token) {
+    show(h('div', { class: 'card' }, h('p', { class: 'muted center' }, 'Opening your invitation\u2026')));
+    const signIn = () => { history.replaceState(null, '', '/app/'); viewLogin(); };
+    let d = null; try { const r = await fetch(TCN().api('/api/landlord-invite?t=' + encodeURIComponent(token))); if (r.ok) d = await r.json(); } catch (e) { d = null; }
+    if (!d || !d.landlord) return show(h('div', { class: 'card' }, h('h1', {}, 'This invitation has ended'), h('p', {}, 'If you have already joined, just sign in. Otherwise email info@tremcore.co.uk and we will help.'), h('button', { class: 'btn', type: 'button', onclick: signIn }, 'Sign in')));
+    const own = d.kind === 'landlord', pays = !own && d.paid_by === 'tenant', box = h('div'), pass = h('input', { id: 'li-pass', type: 'password', autocomplete: 'new-password', required: true, minlength: String(MIN_PASSWORD) }), terms = h('input', { id: 'li-terms', type: 'checkbox' });
+    const btn = h('button', { class: 'btn', type: 'submit', id: 'li-go' }, own ? 'Open my landlord hub' : pays ? 'Pay ' + pounds(d.price_pence) + ' and open my passport' : 'Open my passport');
+    const form = h('form', { novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      if (pass.value.length < MIN_PASSWORD) return message(box, 'err', 'Use at least ' + MIN_PASSWORD + ' characters for your password. A few random words work well.');
+      if (!terms.checked) return message(box, 'err', 'Please tick the box to agree to the terms and privacy notice.');
+      await busy(btn, async () => {
+        const made = await sb.auth.signUp({ email: d.email, password: pass.value, options: { emailRedirectTo: TCN().origin() + '/app/', data: { signup_landlord: token, signup_full_name: d.contact, terms_accepted_at: new Date().toISOString() } } });
+        try { sessionStorage.setItem('tc_signup_email', d.email); } catch (e2) { /* ignore */ }
+        // A second try with the same email gives an empty answer, so the server is still asked: it knows whether this invitation can go ahead.
+        if (made.error && !/already/i.test(made.error.message || '')) return message(box, 'err', 'Sorry, we could not create your login: ' + made.error.message);
+        if (made.error || (made.data && made.data.user && Array.isArray(made.data.user.identities) && !made.data.user.identities.length)) return message(box, 'err', 'That email already has a login. Press Sign in, use your usual password, and your invitation will be waiting.');
+        const r = await fetch(TCN().api('/api/landlord-accept'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
+        if (r && r.ok && j.url) { location.href = j.url; return null; }
+        return message(box, 'err', j.error || 'Sorry, that did not work. Nothing has been charged. Please try again.');
+      });
+      return null;
+    } }, h('label', { for: 'li-email' }, 'Your email address'), h('input', { id: 'li-email', type: 'email', value: d.email, readonly: true, autocomplete: 'username' }), h('label', { for: 'li-pass' }, 'Choose a password'), pass,
+      h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
+    const first = (d.contact || '').split(' ')[0], again = h('button', { class: 'linkbtn', type: 'button', id: 'li-signin', onclick: signIn }, 'I already have a login: sign in');
+    if (own) return show(h('div', { class: 'card', id: 'landlord-invite' }, h('h1', {}, 'Welcome' + (first ? ', ' + first : '')), h('p', {}, 'Your landlord hub for ', h('strong', {}, d.landlord), ' is ready. See how every site is doing on one page.'),
+      h('div', { class: 'mi-list' }, h('div', { class: 'kv' }, h('span', {}, 'Your landlord hub'), h('span', {}, 'Free')), h('div', { class: 'kv' }, h('span', {}, 'Each site, paid by you or your tenant'), h('span', {}, pounds(d.price_pence) + ' a month'))), h('p', { class: 'muted small' }, 'You only pay for sites you choose to pay for. No VAT is added.'), form, again));
+    const checks = d.checks || [], tick = (t) => h('li', {}, t);
+    show(h('div', { class: 'card', id: 'landlord-invite' }, h('h1', {}, 'Welcome' + (first ? ', ' + first : '')), h('p', {}, h('strong', {}, d.landlord), ' has invited you to keep the compliance records for your premises in a Tremcore passport.'),
+      h('div', { class: 'mi-list' }, h('div', { class: 'kv' }, h('span', {}, d.site), h('span', {}, [d.address, d.postcode].filter(Boolean).join(', '))), h('div', { class: 'kv mi-total' }, h('strong', {}, 'You pay'), h('strong', {}, pays ? pounds(d.price_pence) + ' a month' : 'Nothing'))),
+      h('p', { class: 'muted small' }, pays ? 'No VAT is added. You choose card or Direct Debit on the next page, then it is taken monthly. You can cancel any time with 30 days\u2019 notice.' : d.landlord + ' pays for your passport.'),
+      h('div', { class: 'li-sees', id: 'li-sees' }, h('h2', {}, 'What ' + d.landlord + ' will see'), h('p', {}, 'For these checks only, whether each one is in date and when it is due:'), h('ul', { class: 'llticks' }, checks.map(tick)), h('p', { class: 'muted small' }, 'They cannot open your certificates, notes, tasks or staff details. They can change which checks they see.')),
+      form, again));
+  }
+
   async function viewHome(req, hasFactor) {
     // Tremcore staff land in the management hub (hub.js). Everyone else sees the holding page until their passport is built.
     if ((req.role_name === 'tremcore_admin' || req.role_name === 'tremcore_staff') && window.TCHub) {
@@ -288,9 +325,15 @@
     if (!a) return viewAccessProblem(why);
     if (a.state === 'awaiting_payment') return viewAwaitingPayment(a);
     if (a.state === 'stopped') return viewStopped(a);
+    // A landlord opens their landlord hub. The passport of a site they run themselves opens from there (?mysite=), with a way back.
+    const at = new URLSearchParams(location.search); let owner = null, shared = [];
+    if (a.is_head && window.TCLandlord) { try { const l = await sb.rpc('my_landlord'); owner = (l && l.data && l.data.id && l.data) || null; } catch (e) { owner = null; } }
+    if (owner && !at.get('mysite')) { root.replaceChildren(); return window.TCLandlord.mount({ sb, root, hasFactor, signOut }, owner); }
+    if (owner && at.get('team')) { history.replaceState(null, '', location.pathname + '?mysite=' + encodeURIComponent(at.get('mysite'))); return viewTeam(); }
+    if (!owner) { try { const l = await sb.rpc('my_landlord_link'); shared = l && Array.isArray(l.data) ? l.data.filter((x) => x && x.landlord) : []; } catch (e) { shared = []; } }
     if (a.is_head) {
       let co = null; try { co = (await sb.from('companies').select('name,setup_completed_at,billed_by').maybeSingle()).data; } catch { co = null; }
-      if (co && co.setup_completed_at === null) return viewSetup(co);
+      if (co && co.setup_completed_at === null) return viewSetup(co, shared);
       billedBy = (co && co.billed_by) || 'stripe';
     }
     let banner = null;
@@ -311,11 +354,11 @@
       a.is_head && h('button', { class: 'btn', id: 'team-open', onclick: () => viewTeam() }, 'Manage my team'),
       a.is_head && (billedBy === 'apple' || billedBy === 'google') ? h('button', { class: 'btn ghost', id: 'store-manage', onclick: () => TCN().storeManage() }, 'Manage my subscription') : null,
       a.is_head && (billedBy === 'apple' || billedBy === 'google') && TCN().native ? h('button', { class: 'btn ghost', id: 'store-restore-acct', onclick: async (e) => { await busy(e.target, () => TCN().storeRestore()); refreshApp(); } }, 'Restore purchases') : null,
-      a.is_head && a.state !== 'cancelling' && billedBy !== 'apple' && billedBy !== 'google' && h('button', { class: 'btn ghost', id: 'cancel-start', onclick: () => viewCancel() }, 'Cancel my subscription'),
+      a.is_head && a.state !== 'cancelling' && billedBy !== 'apple' && billedBy !== 'google' && billedBy !== 'landlord' && !owner && h('button', { class: 'btn ghost', id: 'cancel-start', onclick: () => viewCancel() }, 'Cancel my subscription'),
       h('button', { class: 'btn ghost', id: 'refresh-app', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Refreshing…'; refreshApp(); } }, 'Refresh'),
       h('button', { class: 'btn ghost', onclick: signOut }, 'Sign out')];
     const note = setupNote; setupNote = null;
-    return window.TCPassport.mount({ sb, h, show: showIn, message, busy, fmtDate, req, banner, account, note, returned });
+    return window.TCPassport.mount({ sb, h, show: showIn, message, busy, fmtDate, req, banner, account, note, returned, shared, ownHub: owner ? { site: at.get('mysite') } : null });
   }
 
   // Pay now: the server makes a Stripe payment page for THIS company (it looks the company up from the signed-in token), and we go there.
@@ -428,7 +471,7 @@
 
 
   // ---------- First-run set-up: contact details, then tick the core checks that apply ----------
-  async function viewSetup(co) {
+  async function viewSetup(co, shared) {
     const checks = ((await sb.from('core_checks').select('code,label').order('sort')).data) || [];
     const mySites = ((await sb.from('properties').select('id,name,address,postcode').order('name')).data) || [];
     const siteRows = mySites.map((x) => ({ id: x.id, name: tidy(h('input', { 'aria-label': 'Name of ' + x.name, maxlength: '160', value: /^Site \d+$/.test(x.name) ? '' : x.name, placeholder: x.name })), address: window.TCFormat.tidyBox(h('input', { 'aria-label': 'Address of ' + x.name, maxlength: '300', value: x.address || '', autocomplete: 'off' })), postcode: window.TCFormat.tidyBox(h('input', { 'aria-label': 'Postcode of ' + x.name, maxlength: '12', value: x.postcode || '', autocomplete: 'off', placeholder: 'ME3 8FX' }), 'postcode'), was: x.name }));
@@ -437,7 +480,9 @@
     const phone = F.tidyBox(h('input', { id: 'st-phone', required: 'required', 'aria-required': 'true', type: 'tel', autocomplete: 'tel', maxlength: '40', placeholder: '01634 123456' }), 'phone');
     const addr = F.tidyBox(h('input', { id: 'st-addr', required: 'required', 'aria-required': 'true', autocomplete: 'street-address', maxlength: '300' }));
     const pcode = F.tidyBox(h('input', { id: 'st-pc', required: 'required', 'aria-required': 'true', autocomplete: 'postal-code', maxlength: '12', placeholder: 'ME3 8FX' }), 'postcode');
-    const boxes = checks.map((c) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'core', value: c.code }), h('span', {}, c.label)));
+    // A tenant's landlord has chosen some checks already: they are ticked and stay ticked.
+    const chosen = (shared && shared[0]) || null, fixed = new Set((chosen && chosen.codes) || []);
+    const boxes = checks.map((c) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'core', value: c.code, checked: fixed.has(c.code), disabled: fixed.has(c.code) }), h('span', {}, c.label, fixed.has(c.code) ? h('span', { class: 'muted small block' }, 'Chosen by ' + chosen.landlord) : null)));
     const all = h('button', { type: 'button', class: 'linkbtn', id: 'st-all', onclick: () => root.querySelectorAll('input[name=core]').forEach((i) => { i.checked = true; }) }, 'Tick all');
     const btn = h('button', { class: 'btn', type: 'submit', id: 'st-go' }, 'Finish set-up');
     const form = h('form', { novalidate: true, onsubmit: async (e) => {
@@ -713,7 +758,7 @@
   // Back from Stripe after paying at sign-up (signed out: the email still has to be confirmed).
   function viewWelcome(paid, free) {
     let email = ''; try { email = sessionStorage.getItem('tc_signup_email') || ''; } catch (e) { /* ignore */ }
-    show(h('div', { class: 'card', id: 'welcome' }, h('h1', {}, free ? 'Your free access is set up' : paid ? 'Payment received. Thank you' : 'Payment not completed'),
+    show(h('div', { class: 'card', id: 'welcome' }, h('h1', {}, free ? 'You are all set' : paid ? 'Payment received. Thank you' : 'Payment not completed'),
       paid ? h('p', {}, 'One last step: we have emailed you a link' + (email ? ' at ' : '. '), email ? h('strong', {}, email) : null, email ? '. ' : '', 'Open it to confirm your address, then sign in. ' + (free ? 'Your account is already open: no payment is needed.' : 'Your account opens as soon as your payment is confirmed, usually within seconds.'))
         : h('p', {}, 'You have not been charged. Your sign-up is saved but nothing opens until you pay. Open the link we emailed you to confirm your address, sign in, and you will be taken to the payment step.'),
       h('p', { class: 'muted' }, 'You will be asked to set up 2FA with an authenticator app the first time you sign in. Nothing arrived? Check your spam folder.'),
@@ -765,7 +810,7 @@
 
   // ---------- routing: decide which screen the current session should see ----------
   async function route() {
-    { const mq = new URLSearchParams(location.search); if (mq.get('managed')) return viewManagedInvite(mq.get('managed').replace(/[^\w-]/g, '').slice(0, 80), mq.has('preview')); }
+    { const mq = new URLSearchParams(location.search); if (mq.get('landlord')) return viewLandlordInvite(mq.get('landlord').replace(/[^\w-]/g, '').slice(0, 80)); if (mq.get('managed')) return viewManagedInvite(mq.get('managed').replace(/[^\w-]/g, '').slice(0, 80), mq.has('preview')); }
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { const q = new URLSearchParams(location.search);
       if (q.get('welcome') === '1' || q.get('welcome') === '0') { const paid = q.get('welcome') === '1', free = q.get('free') === '1'; history.replaceState(null, '', '/app/'); return viewWelcome(paid, free); }
@@ -798,6 +843,7 @@
     }
     // Invited to Tremcore Managed, but the login was already there or the page closed half way: pick the invitation up again.
     if (!error && !req) { try { const mj = await sb.rpc('join_managed_invite'); if (mj && mj.data === true) { ({ data: rows, error } = await sb.rpc('auth_requirements')); req = rows && rows[0]; } } catch (e) { /* no invitation */ } }
+    if (!error && !req) { try { const lj = await sb.rpc('join_landlord_invite'); if (lj && lj.data === true) { ({ data: rows, error } = await sb.rpc('auth_requirements')); req = rows && rows[0]; } } catch (e) { /* no invitation */ } }
     if (error || !req) return viewNoAccount();
     contactLevel = Number(req.level) || 1;
     // A client may have their own prices (set by Tremcore); show them what they really pay.

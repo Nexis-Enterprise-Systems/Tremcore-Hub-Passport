@@ -5,7 +5,7 @@
   "description": "Tremcore Compliance Passport and management hub",
   "scripts": {
     "start": "node web/server.js",
-    "test:web": "node web/tests/managed-server.js && node web/tests/run.js",
+    "test:web": "node web/tests/managed-server.js && node web/tests/landlord-server.js && node web/tests/landlord-ui.js && node web/tests/run.js",
     "test:db": "bash supabase/tests/run.sh"
   },
   "engines": { "node": ">=20" }

@@ -6,7 +6,7 @@
   // Native bridge (native.js): the same code runs on the website and inside the phone app; this says which, and gives the website address for server calls.
   const TCN = () => window.TCNative;
 
-  const LEVELS = { 1: 'Self-Managed', 2: 'Managed Service', 3: 'Property & Compliance Managed' };
+  const LEVELS = { 1: 'Self-Managed', 2: 'Tremcore Managed', 3: 'Property & Compliance Managed' };
   const BILLING = { monthly: 'Monthly', annual: 'Yearly (15% off)' };
   const SUBS = { trial: 'Sign-up not finished', active: 'Active', past_due: 'Payment overdue', cancelled: 'Cancelled' };
   const BASIS = { legal: 'Legal', standard: 'Standard', best_practice: 'Best practice' };
@@ -457,7 +457,7 @@
     const pricesCard = await clientPricesCard(c, id);
     const pkg = c.package_code ? await q(ctx.sb.from('packages').select('code,name').eq('code', c.package_code).maybeSingle()) : null;
     if (my !== token) return;
-    const planText = c.has_passport === false ? 'Add-ons only (no Compliance Passport)' : (c.level === 2 ? 'Managed Compliance' : c.level === 3 ? 'Property & Compliance Managed' : 'Self-Managed') + (pkg ? ' · package: ' + pkg.name : c.package_code ? ' · package: ' + c.package_code : '');
+    const planText = c.has_passport === false ? 'Add-ons only (no Compliance Passport)' : (c.level === 2 ? 'Tremcore Managed' : c.level === 3 ? 'Property & Compliance Managed' : 'Self-Managed') + (pkg ? ' · package: ' + pkg.name : c.package_code ? ' · package: ' + c.package_code : '');
     chrome('clients',
       h('p', {}, h('a', { href: '#/clients' }, '← All clients')),
       h('div', { class: 'titlerow' }, h('h1', {}, c.name), subBadge(c)),
@@ -598,7 +598,7 @@
     chrome('subscriptions', h('h1', {}, 'Subscriptions'),
       h('div', { class: 'tiles' },
         tile('Monthly recurring revenue (active)', money(mrr)), tile('Self-Managed', n((c) => c.level === 1 && c.subscription !== 'cancelled')),
-        tile('Managed Service', n((c) => c.level === 2 && c.subscription !== 'cancelled')), tile('Payment overdue', n(isLate))),
+        tile('Tremcore Managed', n((c) => c.level === 2 && c.subscription !== 'cancelled')), tile('Payment overdue', n(isLate))),
       h('p', { class: 'hint', id: 'pay-note' }, h('strong', {}, 'Pays by card, Direct Debit or in the app: '), 'this page updates itself, so there is nothing to fill in.', h('br'), h('strong', {}, 'Pays you directly: '), 'set them to Active and type in what they pay a month. If they paid for a year, divide it by 12.'),
       h('div', { class: 'tablewrap' }, h('table', {},
         h('thead', {}, h('tr', {}, ['Client', 'Package', 'Subscription', 'Billing', 'Monthly (£)', ''].map((x) => h('th', {}, x)))),
@@ -755,42 +755,64 @@
   // ---------- Tremcore Managed lives in managed.js; this hands it the hub's helpers ----------
   const kit = () => ({ h, q, chrome, text, field, note, busy, titleCase, loading, donut3d, EMAIL, queueCounts, ctx: () => ctx, rerender: () => render() });
 
-  // ---------- Landlord sub-hubs (invite-only; free to the landlord) ----------
-  async function pageLandlords(my, made) {
-      chrome('landlords', h('h1', {}, 'Landlord sub-hubs'), loading());
-      const [landlords, lsites] = await Promise.all([q(ctx.sb.from('landlords').select('*').order('created_at', { ascending: false })), q(ctx.sb.from('landlord_sites').select('id,landlord_id,status'))]);
-      if (my !== token) return;
-      const out = h('div', { id: 'landlord-out' });
-      const name = text('', { id: 'ld-name', autocomplete: 'off', maxlength: '160' }), cname = text('', { id: 'ld-contact', autocomplete: 'off', maxlength: '120' });
-      const email = text('', { id: 'ld-email', type: 'email', inputmode: 'email', autocomplete: 'off' }), price = text('9.99', { id: 'ld-price', inputmode: 'decimal', autocomplete: 'off' });
-      const toP = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) && n >= 1 && n <= 100000 ? n : null; };
-      const make = h('button', { class: 'btn', type: 'button', id: 'landlord-create', onclick: async () => {
-        const em = email.value.trim(), pc = toP(price.value);
-        if (!name.value.trim()) return note(out, 'err', 'Please enter the landlord\u2019s company name.');
-        if (!EMAIL.test(em)) return note(out, 'err', 'Please enter the landlord\u2019s email address.');
-        if (pc == null) return note(out, 'err', 'Please enter the fixed price per site as pounds, for example 9.99.');
-        await busy(make, async () => { try { await q(ctx.sb.rpc('create_landlord', { p_name: titleCase(name.value.trim()), p_contact_name: titleCase(cname.value.trim()), p_email: em, p_price_pence: pc })); await pageLandlords(++token, true); } catch (err) { note(out, 'err', 'That did not work: ' + err.message); } });
-      } }, 'Create landlord sub-hub');
-      const body = [
-        h('section', { class: 'card' }, h('h2', {}, 'New landlord sub-hub'),
-          h('p', { class: 'hint' }, 'For a landlord with many tenants. It is free to the landlord and is not advertised anywhere. The price per site is fixed here and the landlord cannot change it: it is the price a tenant pays Tremcore when the tenant is paying. The landlord then chooses their own core checks and invites tenants.'),
-          h('div', { class: 'grid2' }, field('ld-name', 'Landlord company', name), field('ld-contact', 'Contact name (optional)', cname)),
-          h('div', { class: 'grid2' }, field('ld-email', 'Landlord\u2019s email', email), field('ld-price', 'Fixed price per site a month, \u00a3', price)),
-          h('div', { class: 'actions' }, make), out),
-        h('h2', {}, 'Landlords'),
-        h('div', { class: 'tablewrap' }, h('table', { id: 'landlord-table' }, h('thead', {}, h('tr', {}, ['Landlord', 'Contact', 'Price per site', 'Sites', 'Add a login'].map((x) => h('th', {}, x)))),
-          h('tbody', {}, landlords.length ? landlords.map((l) => {
-            const msg = h('span', { class: 'muted', role: 'status' }), le = text('', { type: 'email', inputmode: 'email', autocomplete: 'off', 'aria-label': 'Login email for ' + l.name, placeholder: 'Their login email' });
-            const add = h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
-              if (!EMAIL.test(le.value.trim())) return msg.replaceChildren('Enter an email address.');
-              try { const ok = await q(ctx.sb.rpc('add_landlord_login', { p_landlord: l.id, p_email: le.value.trim() })); msg.replaceChildren(ok ? 'Login added' : 'No account with that email yet. They need to sign up first.'); if (ok) le.value = ''; } catch (err) { msg.replaceChildren('That did not work: ' + err.message); }
-            } }, 'Add');
-            return h('tr', { 'data-landlord': l.name }, h('td', {}, h('strong', {}, l.name)), h('td', {}, [l.contact_name, l.contact_email].filter(Boolean).join(' \u00b7 ')), h('td', { class: 'num' }, money(l.price_per_site_pence)),
-              h('td', { class: 'num' }, String(lsites.filter((x) => x.landlord_id === l.id && x.status !== 'cancelled').length)), h('td', {}, le, ' ', add, ' ', msg));
-          }) : [h('tr', {}, h('td', { colspan: '5', class: 'muted' }, 'No landlord sub-hubs yet.'))]))),
-        h('p', { class: 'hint' }, 'The landlord\u2019s own sign-in page and overview are the next step. Their price is fixed and shown to them read-only.')];
-      chrome('landlords', h('h1', {}, 'Landlord sub-hubs'), ...body);
-      if (made) note(out, 'ok', 'Landlord sub-hub created.');
+  // ---------- Landlord sub-hubs (invite-only; free to the landlord). Staff set one up and invite the landlord; the landlord invites their own tenants from their hub (landlord.js) ----------
+  // Staff see each site's score, name and address here, never a Self-Managed site's records.
+  const LL_STATE = (l) => (l.joined_at ? ['green', 'Joined'] : l.invited_at ? ['amber', 'Invited ' + fmtDate(l.invited_at.slice(0, 10))] : ['missing', 'Not invited yet']);
+  const llPrice = (v) => { const n = Math.round(parseFloat(String(v).replace(/[^0-9.]/g, '')) * 100); return Number.isFinite(n) && n >= 100 && n <= 100000 ? n : null; };
+  const llSum = (rows) => { const t = { green: 0, amber: 0, red: 0, missing: 0, total: 0 }; rows.forEach((r) => Object.keys(t).forEach((k) => { t[k] += Number(r[k]) || 0; })); t.pct_in_date = t.total ? Math.round(100 * (t.green + t.amber) / t.total) : null; return t; };
+  async function pageLandlords(my, id) {
+    chrome('landlords', h('h1', {}, 'Landlord sub-hubs'), loading());
+    const landlords = await q(ctx.sb.from('landlords').select('*').order('created_at', { ascending: false }));
+    if (id) return pageLandlord(my, landlords.find((l) => l.id === id));
+    const sites = await Promise.all(landlords.map((l) => q(ctx.sb.rpc('landlord_overview', { p_landlord: l.id })).catch(() => []))); if (my !== token) return;
+    const out = h('div', { id: 'landlord-out' }), name = nameBox('', { id: 'ld-name', autocomplete: 'off', maxlength: '160' }), cname = nameBox('', { id: 'ld-contact', autocomplete: 'off', maxlength: '120' });
+    const email = text('', { id: 'ld-email', type: 'email', inputmode: 'email', autocomplete: 'off' }), price = text('9.99', { id: 'ld-price', inputmode: 'decimal', autocomplete: 'off' });
+    const make = h('button', { class: 'btn gdone', type: 'button', id: 'landlord-create', onclick: async () => {
+      const em = email.value.trim(), pc = llPrice(price.value);
+      if (!name.value.trim()) return note(out, 'err', 'Please enter the landlord\u2019s company name.');
+      if (!cname.value.trim()) return note(out, 'err', 'Please enter a contact name. Their invitation is addressed to them.');
+      if (!EMAIL.test(em)) return note(out, 'err', 'Please enter the landlord\u2019s email address.');
+      if (pc == null) return note(out, 'err', 'Please enter the price for each site as pounds, \u00a31.00 or more.');
+      return busy(make, async () => { try { const nid = await q(ctx.sb.rpc('create_landlord', { p_name: titleCase(name.value.trim()), p_contact_name: titleCase(cname.value.trim()), p_email: em, p_price_pence: pc })); location.hash = '#/landlords/' + nid; } catch (err) { note(out, 'err', 'That did not work: ' + err.message); } });
+    } }, 'Create and write the invitation');
+    const all = sites.flat().filter((r) => r.status !== 'draft'), open = all.filter((r) => r.status === 'active');
+    chrome('landlords', h('h1', {}, 'Landlord sub-hubs'),
+      landlords.length ? h('div', { class: 'tiles' }, tile('Landlords', String(landlords.length)), tile('Sites open', String(open.length)), tile('Tenants invited', String(all.filter((r) => r.status === 'invited').length)), tile('Worth each month', money(open.filter((r) => r.account === 'ok' || r.account === 'late').reduce((t, r) => t + (r.price_pence || 0), 0)))) : null,
+      goldBar('ld-new', 'New landlord', 0, h('div', {}, h('p', { class: 'hint' }, 'Free to the landlord. You set one price for each site, which they cannot change. They choose the checks they want to see and invite their own tenants.'),
+        h('div', { class: 'grid2' }, field('ld-name', 'Landlord company', name), field('ld-contact', 'Contact name', cname)), h('div', { class: 'grid2' }, field('ld-email', 'Their email', email), field('ld-price', 'Price for each site, a month (\u00a3)', price)), h('div', { class: 'gfoot' }, make), out)),
+      landlords.length ? h('ul', { class: 'mclients llsites', id: 'landlord-list' }, landlords.map((l, i) => h('li', {}, h('a', { href: '#/landlords/' + l.id, 'data-landlord': l.name }, donut3d(llSum(sites[i])), h('span', { class: 'grow' }, h('strong', {}, l.name), h('span', { class: 'muted block' }, sites[i].filter((r) => r.status === 'active').length + ' of ' + sites[i].length + (sites[i].length === 1 ? ' site open' : ' sites open')), badge(...LL_STATE(l))), h('i', { class: 'garrow' })))))
+        : h('div', { class: 'card' }, h('p', { class: 'muted' }, 'No landlords yet. Open "New landlord" above to add the first one.')));
+    if (!landlords.length) document.getElementById('ld-new').open = true;
+  }
+  async function pageLandlord(my, l) {
+    if (!l) return chrome('landlords', h('div', { class: 'msg err' }, 'That landlord could not be found.'));
+    const sites = await q(ctx.sb.rpc('landlord_overview', { p_landlord: l.id })); if (my !== token) return;
+    const sum = llSum(sites), shown = sites.filter((r) => r.status !== 'draft'), pr = text((l.price_per_site_pence / 100).toFixed(2), { id: 'ld-newprice', inputmode: 'decimal' }), out = h('div', { id: 'landlord-out' });
+    const savePrice = h('button', { type: 'button', class: 'btn small', id: 'ld-saveprice', onclick: () => busy(savePrice, async () => { const pc = llPrice(pr.value); if (pc == null) return note(out, 'err', 'Please enter the price as pounds, \u00a31.00 or more.'); try { await q(ctx.sb.rpc('set_landlord_price', { p_landlord: l.id, p_price_pence: pc })); l.price_per_site_pence = pc; await pageLandlords(++token, l.id); } catch (err) { note(out, 'err', 'Not saved: ' + err.message); } return null; }) }, 'Save price');
+    const spot = h('div', { class: 'delspot' }), ask = () => { const yes = h('button', { type: 'button', class: 'btn danger small', id: 'ld-del-yes', onclick: () => busy(yes, async () => { try { await q(ctx.sb.from('landlords').delete().eq('id', l.id)); location.hash = '#/landlords'; } catch (err) { note(out, 'err', 'Not deleted: ' + err.message); } }) }, 'Yes, delete');
+      spot.replaceChildren(h('div', { class: 'delask', role: 'group', 'aria-label': 'Delete ' + l.name }, h('strong', {}, 'Delete ' + l.name + '?'), h('p', {}, 'They have not joined, so nothing else is lost. Any invitation you sent stops working.'), h('div', { class: 'actions' }, yes, h('button', { type: 'button', class: 'btn ghost small', onclick: rest }, 'Keep it')))); },
+      rest = () => spot.replaceChildren(l.joined_at ? '' : h('button', { type: 'button', class: 'dellink', id: 'ld-del', onclick: ask }, 'Delete this landlord'));
+    rest();
+    const mailBox = h('div', { id: 'ld-mail' }, loading());
+    chrome('landlords', h('div', { class: 'titlerow' }, h('h1', {}, l.name), badge(...LL_STATE(l))),
+      l.joined_at ? h('section', { class: 'card overall' }, donut3d(sum), h('div', { class: 'grow' }, sum.total ? h('p', { class: 'big' }, sum.pct_in_date + '% of ' + sum.total + ' checks in date') : h('p', { class: 'muted' }, 'Scores appear once a site is open.'), counts(sum)))
+        : goldBar('ld-invite', l.invited_at ? 'Send the invitation again' : 'Invite ' + (l.contact_name || l.name).split(' ')[0], 0, mailBox),
+      h('section', { class: 'card' }, h('h2', {}, 'Details'), h('div', { class: 'kv' }, h('span', {}, 'Contact'), h('span', {}, [l.contact_name, l.contact_email].filter(Boolean).join(', '))),
+        sites.length ? h('div', { class: 'kv' }, h('span', {}, 'Price for each site'), h('span', { id: 'ld-price-fixed' }, money(l.price_per_site_pence) + ' a month')) : h('div', { class: 'llprice' }, field('ld-newprice', 'Price for each site, a month (\u00a3)', pr), savePrice),
+        sites.length ? null : h('p', { class: 'hint' }, 'You can change this until they add their first site.')), out,
+      h('h2', {}, 'Sites'), shown.length ? h('ul', { class: 'mclients llsites', id: 'landlord-sites' }, shown.map((r) => h('li', {}, h('div', { class: 'llrow', 'data-site': r.site_name }, r.status === 'active' ? donut3d(llSum([r])) : h('span', { class: 'llwait', 'aria-hidden': 'true' }), h('span', { class: 'grow' }, h('strong', {}, r.site_name), h('span', { class: 'muted block' }, [r.address, r.postcode].filter(Boolean).join(', ')),
+        h('span', { class: 'muted block' }, (r.paid_by === 'landlord' ? 'Landlord' : 'Tenant') + ' pays ' + money(r.price_pence || l.price_per_site_pence) + ', ' + (r.managed_by === 'landlord' ? 'landlord' : 'tenant') + ' runs it'), r.status === 'invited' ? badge('amber', 'Invited') : r.account === 'late' ? badge('red', 'Payment overdue') : null)))))
+        : h('div', { class: 'card' }, h('p', { class: 'muted' }, l.joined_at ? 'They have not added a site yet.' : 'They add their own sites once they have joined.')), spot);
+    if (l.joined_at) return;
+    const post = async (body) => { const { data } = await ctx.sb.auth.getSession(); const r = await fetch(TCN().api('/api/landlord'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ((data && data.session && data.session.access_token) || '') }, body: JSON.stringify(Object.assign({ action: 'invite', landlord: l.id }, body)) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That did not work.'); return j; };
+    document.getElementById('ld-invite').open = true;
+    let m; try { m = await post({ preview: true }); } catch (err) { return mailBox.replaceChildren(h('div', { class: 'msg err' }, 'The email could not be written: ' + err.message)); }
+    const to = text(l.contact_email, { id: 'ld-to', type: 'email', inputmode: 'email' }), subj = text(m.subject, { id: 'ld-subject', maxlength: '150' }), body = h('textarea', { id: 'ld-body', rows: '16', maxlength: '5000' }), mout = h('div', { id: 'ld-mout' }); body.value = m.text;
+    const go = h('button', { type: 'button', class: 'btn gdone', id: 'ld-send', onclick: () => busy(go, async () => {
+      if (!EMAIL.test(to.value.trim())) return note(mout, 'err', 'Please check the email address.');
+      try { const j = await post({ to: to.value.trim(), subject: subj.value.trim(), text: body.value }); if (!j.sent) return note(mout, 'err', j.note || 'The email could not be sent.'); await pageLandlords(++token, l.id); const o = document.getElementById('landlord-out'); if (o) note(o, 'ok', 'Invitation sent to ' + to.value.trim() + '.'); } catch (err) { note(mout, 'err', err.message); } return null;
+    }) }, 'Send invitation');
+    mailBox.replaceChildren(field('ld-to', 'To', to), field('ld-subject', 'Subject', subj), field('ld-body', 'Message', body), h('p', { class: 'hint' }, 'A gold button with their private link is added for you.'), h('div', { class: 'gfoot' }, go), mout);
   }
 
   // ---------- Interest list (people who registered on the website before the passport opened) ----------
@@ -1043,7 +1065,7 @@
         list.length ? h('ul', { class: 'list' }, list.map(card)) : h('p', { class: 'muted' }, 'Nothing here.'));
     };
     chrome('renewals', h('h1', {}, 'Renewals'),
-      h('p', { class: 'muted' }, 'For clients on the Managed Service. Self-Managed clients arrange their own renewals.'),
+      h('p', { class: 'muted' }, 'For Tremcore Managed clients. Self-Managed clients arrange their own renewals.'),
       h('div', { class: 'tiles' },
         tile('Needs a renewal started', String(needs.length)), tile('Due soon', String(mine.filter((t) => t.stage === 'due_soon').length)),
         tile('Booking required', String(mine.filter((t) => t.stage === 'booking_required').length)), tile('Booked', String(mine.filter((t) => t.stage === 'booked').length))),
@@ -1103,7 +1125,7 @@
         return h('section', { class: 'card enq' },
           h('div', { class: 'titlerow' }, h('h2', {}, e.name + (e.company ? ' · ' + e.company : '')), h('span', { class: 'muted' }, new Date(e.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))),
           h('p', {}, h('a', { href: 'mailto:' + e.email }, e.email), e.phone ? ' · ' : '', e.phone ? h('a', { href: 'tel:' + e.phone.replace(/[^\d+]/g, '') }, e.phone) : null),
-          h('p', { class: 'muted' }, [e.sites ? SITES[e.sites] : null, e.package_interest ? 'Interested in ' + (e.package_interest === 'managed_service' ? 'Managed Service' : 'Self-Managed') : null].filter(Boolean).join(' · ')),
+          h('p', { class: 'muted' }, [e.sites ? SITES[e.sites] : null, e.package_interest ? 'Interested in ' + (e.package_interest === 'managed_service' ? 'Tremcore Managed' : 'Self-Managed') : null].filter(Boolean).join(' · ')),
           e.message ? h('p', { class: 'quote' }, e.message) : null,
           h('div', { class: 'grid2' }, h('div', { class: 'f' }, h('label', {}, 'Status'), st), h('div', { class: 'f' }, h('label', {}, 'Notes'), nt)),
           h('div', { class: 'actions' }, save, out));
@@ -1159,7 +1181,7 @@
       managedCard(base, radius));
   }
 
-  // Where the Managed Service is offered: a base point and a distance in miles (straight-line).
+  // Where Tremcore Managed is offered: a base point and a distance in miles (straight-line).
   function managedCard(base, radius) {
     const box = h('div');
     const label = text(base ? base.label : '', { 'aria-label': 'Name of the area' });
@@ -1185,16 +1207,16 @@
           const a = await q(ctx.sb.from('app_settings').update({ value: { label: label.value.trim(), lat: point.lat, lng: point.lng }, updated_at: now }).eq('key', 'managed_base').select());
           const b = await q(ctx.sb.from('app_settings').update({ value: mi, updated_at: now }).eq('key', 'managed_radius_miles').select());
           if (!a || !a.length || !b || !b.length) throw new Error('only a Tremcore administrator can change this');
-          note(box, 'ok', 'Saved. The website postcode check now uses this area.');
+          note(box, 'ok', 'Area saved.');
         } catch (err) { note(box, 'err', 'Not saved: ' + err.message); }
       });
     } },
       h('div', { class: 'grid2' }, field('m-label', 'Name of the area', label), field('m-miles', 'Distance (miles, in a straight line)', miles)),
       field('m-pc', 'New base postcode (optional)', pc), save, box);
     return h('section', { class: 'card' },
-      h('div', { class: 'titlerow' }, h('h2', {}, 'Managed Service area')),
-      h('p', {}, base ? 'The Managed Service is offered within ' + (radius != null ? radius : '?') + ' miles of ' + base.label + '.' : 'No area has been set yet, so the website postcode check will not work.'),
-      h('p', { class: 'muted' }, 'Measured in a straight line from the base point. Visitors check their own postcode on the website; you still agree each plan by hand.'),
+      h('div', { class: 'titlerow' }, h('h2', {}, 'Tremcore Managed area')),
+      h('p', {}, base ? 'Tremcore Managed is offered within ' + (radius != null ? radius : '?') + ' miles of ' + base.label + '.' : 'No area has been set yet.'),
+      h('p', { class: 'muted' }, 'Measured in a straight line from the base point. The postcode checker on the website is switched off, so this is only for your own reference.'),
       form);
   }
 
@@ -1212,7 +1234,7 @@
       else if (a === 'clients') await pageClients(my, id);
       else if (a === 'subscriptions') await pageSubscriptions(my);
       else if (a === 'managed') await window.TCManaged.page(kit(), location.hash.replace(/^#\/?/, '').split('/'), () => my === token);
-      else if (a === 'landlords') await pageLandlords(my);
+      else if (a === 'landlords') await pageLandlords(my, location.hash.split('/')[2]);
       else if (a === 'relay') { if (window.TCRelay) { window.TCRelay.mount(ctx); window.TCRelay.go(); } }
       else if (a === 'interest') await pageInterest(my);
       else if (a === 'prices' && ctx.req.role_name === 'tremcore_admin') await pageOffers(my, null, 'prices');
@@ -1228,7 +1250,9 @@
     if (my === token) window.scrollTo(0, 0);
   }
 
+  // The landlord's own hub (landlord.js) is drawn with the same pieces.
   window.TCHub = {
+    parts: { h, q, text, field, note, busy, titleCase, badge, tile, counts, donut, donut3d, goldBar, errorBox, fmtDate, EMAIL, STATUS },
     // Called by the sign-in code once a Tremcore staff member has fully signed in (2FA included).
     async mount(c) {
       ctx = c;

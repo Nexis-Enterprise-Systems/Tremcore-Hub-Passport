@@ -16,7 +16,7 @@
   const sitePence = (p) => (p.managed === false ? 0 : p.managed_pence || 0) + (p.passport_pence || 0);
   const total = (props) => props.reduce((t, p) => t + sitePence(p), 0);
   const input = (id, v, extra) => K.text(v == null ? '' : v, Object.assign({ id, autocomplete: 'off' }, extra));
-  const tick = () => { const el = h('span', { class: 'gtick', role: 'img', 'aria-label': 'Complete' }); el.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M5 12.6l4.6 4.6L19 7.4" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'; return el; };
+  const tick = () => { const el = Object.assign(document.createElement('span'), { className: 'gtick' }); el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'Complete'); el.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M5 12.6l4.6 4.6L19 7.4" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'; return el; };
 
   function shell(on, ...body) {
     K.chrome('managed', h('h1', {}, 'Tremcore Managed'),
@@ -415,5 +415,5 @@
     draw();
   }
 
-  window.TCManaged = { page, close: closeFloor };
+  window.TCManaged = { page, close: closeFloor, tick };
 })();

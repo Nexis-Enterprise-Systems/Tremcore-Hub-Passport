@@ -1175,3 +1175,33 @@ body.clive .ccard h3{font-family:Manrope,sans-serif;font-size:1.1rem;color:#fff6
 
 .clockfor{margin-top:18px;padding-top:16px;border-top:1px solid #ffffff1a}.clockfor-row{display:flex;gap:10px;margin-top:6px;align-items:center}.clockfor-row select{flex:1;min-width:0;margin:0}.clockfor-row .btn{width:auto;min-width:112px;padding-left:20px;padding-right:20px;white-space:nowrap;flex:none;margin:0}
 .gbody .msg.warn{background:#e7b04a22;color:#ecd08f}
+
+/* ---- Landlord hub (landlord.js) and Landlord sub-hubs in the hub: the Tremcore Managed look ---- */
+.hubmain.landlord .gbars,.hubmain.landlord .mclients{max-width:none}
+.llead{color:var(--muted);margin:-4px 0 18px;max-width:640px}
+.llhead{margin:26px 0 12px;align-items:center}.llhead h2{margin:0}
+a.gbar{text-decoration:none}.garrow.right{transform:rotate(-45deg)}
+#ll-start a.gbar{margin-bottom:12px}
+.llsites .grow,.llrow .grow{min-width:0}.llsites strong{overflow-wrap:anywhere}.llsites .badge{margin-top:7px;display:inline-block}
+.llsites a .block,.llrow .block{font-size:.88rem}
+@media (min-width:1100px){.hubmain .llsites{max-width:none;display:grid;grid-template-columns:1fr 1fr;gap:0 14px}}
+.llrow{display:flex;align-items:center;gap:18px;padding:10px 18px 10px 12px;margin-bottom:12px;border:1px solid #38301d;border-radius:18px;background:linear-gradient(180deg,#1d1b17,#0e0d0b)}
+.llrow .ring3d{width:92px;height:92px}
+.llwait{flex:none;width:92px;height:92px;position:relative;display:block}
+.llwait::before{content:"";position:absolute;inset:9px;border-radius:50%;border:13px solid #2a2620;box-shadow:inset 0 2px 3px #0009,0 1px 0 #ffffff14}
+.llwait::after{content:"";position:absolute;inset:34px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff1c4,#d4af55 46%,#8b6520);opacity:.85}
+.llchecks{list-style:none;margin:0;padding:0}.llchecks li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}.llchecks li:last-child{border-bottom:0}.llchecks .grow{min-width:0}
+.llways{display:grid;gap:10px}.llway{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #38301d;border-radius:14px;background:#12100c;cursor:pointer;margin:0}
+.llway:has(input:checked){border-color:var(--gold);background:#1d180d;box-shadow:0 0 0 1px var(--gold)}.llway input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:#d4af55}.llway .block{font-weight:400;font-size:.9rem;margin-top:3px}
+.llsum{margin-top:16px;padding:4px 14px;border:1px solid #38301d;border-radius:14px;background:#12100c}.llsum .kv:last-child{border-bottom:0}
+.llpicks{display:grid;gap:0 20px}@media (min-width:760px){.llpicks{grid-template-columns:1fr 1fr}}.llpick{padding:10px 0;margin:0;border-bottom:1px solid var(--line)}.llpick .block{font-size:.84rem;font-weight:400}
+.landlord .msg.warn{border:1px solid #b98a30;border-radius:12px;padding:12px 16px;font-size:.95rem;background:#1d180d;color:var(--text)}.llpay{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.llpay>span{flex:1 1 260px}.llpay .btn{margin:0;width:auto}
+.llprice{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.llprice>:first-child{flex:1 1 220px}.llprice .btn{margin:0 0 2px;width:auto}
+.llback{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin:0 0 12px;border-radius:12px;font-weight:800;color:#140d02!important;text-decoration:none;background:linear-gradient(180deg,#fdf1cc,#dcb75c 58%,#bf9036)}
+.llshared{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}
+.llticks{list-style:none;margin:8px 0;padding:0}.llticks li{display:flex;gap:10px;padding:5px 0}.llticks li::before{content:"\2713";color:var(--green);font-weight:800}
+.li-sees{margin:18px 0;padding:14px 16px;border:1px solid #38301d;border-radius:14px;background:#12100c}.li-sees h2{font-size:1.05rem;margin:0 0 6px}.li-sees p{margin:0 0 4px}
+.hubmain a.gbar,.hubmain a.gbar strong{color:#140d02!important}
+.landlord .kv>:first-child{flex:none}.landlord .kv>:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
+.landlord a.btn{display:inline-flex;align-items:center;justify-content:center;text-align:center}.landlord .actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.landlord .actions .btn{margin:0}
+.landlord>.msg+h1,.landlord>.msg+.titlerow{margin-top:20px}

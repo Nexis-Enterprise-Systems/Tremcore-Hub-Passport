@@ -120,6 +120,7 @@
       addons_only: 'Add-ons-only accounts do not add sites here. Please email Tremcore.',
       store: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
       free_access: 'Your account is on free access, so there is nothing to charge. Please email Tremcore.',
+      landlord: 'You add sites from your landlord hub, not here.',
       no_subscription: 'There is no active subscription to add this to. Please email Tremcore.' };
     let storePrices = {};   // phone app: what Apple / Google charge for each add-on (tremcore_<code> -> { month: { price }, year: { price } })
     // can_edit / can_manage = tasks, emergency information and the add-on tools; the compliance pair = the records themselves (managed clients: no).
@@ -212,7 +213,7 @@
       h('div', { class: 'lg' }, h('i', { class: 'dot amber' }), c.amber + ' due soon'),
       h('div', { class: 'lg' }, h('i', { class: 'dot red' }), c.red + ' action needed'),
       c.missing ? h('div', { class: 'lg' }, h('i', { class: 'dot missing' }), c.missing + ' with no date') : null);
-    const heading = (note) => [ctx.banner, note ? h('div', { class: 'msg ok', role: 'status' }, note) : null,
+    const heading = (note) => [ctx.ownHub ? h('a', { class: 'llback', id: 'll-back', href: './' }, '\u2039 My landlord hub') : null, ctx.banner, note ? h('div', { class: 'msg ok', role: 'status' }, note) : null,
       loadError ? h('div', { class: 'msg err', role: 'alert' }, 'Sorry, we could not load your passport. Please refresh the page.') : null];
 
     // ---------- Floor plan (managed clients): drawn by Tremcore, locked here. Tapping something on it shows its photo and notes. ----------
@@ -1050,7 +1051,7 @@
         addSiteBlock = h('div', { class: 'siteadd', id: 'site-add' }, h('h3', {}, 'Add a site'), asName, asAddr, asPc, addSiteMsg, asBtn,
           h('p', { class: 'muted small' }, 'Each extra site is ' + perSite + '.'));
       } else {
-        const reason = isHead && (company && company.level) === 1 && addSiteElig && !addSiteElig.eligible ? ADD_SITE_REASON[addSiteElig.reason] : null;
+        const reason = isHead && (company && company.level) === 1 && addSiteElig && !addSiteElig.eligible ? (addSiteElig.reason === 'free_access' && company.billed_by === 'landlord' ? 'Your landlord pays for this site. To add another, please email Tremcore.' : ADD_SITE_REASON[addSiteElig.reason]) : null;
         addSiteBlock = h('p', { class: 'muted small', id: 'site-add-note' }, reason || ['To add another site, ', h('a', { href: 'mailto:info@tremcore.co.uk?subject=Add%20a%20site' }, 'email Tremcore'), '. Each site is ' + money(TCP().monthly[1]) + ' per month.']);
       }
       const premises = h('div', { class: 'card' }, h('h2', {}, 'Manage Premises'), ...props.map(siteRow), addSiteBlock);
@@ -1079,10 +1080,11 @@
         return h('button', { class: 'linkbtn', type: 'button', 'data-add-addon': e.code, onclick: () => viewExtra(e.code) }, 'Add ' + e.name + ' (' + price + per + span + ')');
       }).filter(Boolean) : [];
       const plan = h('div', { class: 'card' }, h('h2', {}, 'Subscription Details'),
-        h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', { id: 'plan-name' }, !rights.has_passport ? 'Add-ons only' : pkg ? 'Package: ' + pkg.name : lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Managed Compliance' : 'Property & Compliance Managed')),
+        h('div', { class: 'kv' }, h('span', {}, 'Plan'), h('span', { id: 'plan-name' }, !rights.has_passport ? 'Add-ons only' : pkg ? 'Package: ' + pkg.name : lvl === 1 ? 'Self-Managed' : lvl === 2 ? 'Tremcore Managed' : 'Property & Compliance Managed')),
         h('div', { class: 'kv' }, h('span', {}, 'Sites'), h('span', {}, String(n))),
         pkg ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, yearly ? money(yearlyPence({ price_pence: pkg.monthly_first_pence }) + yearlyPence({ price_pence: pkg.monthly_extra_pence }) * Math.max(n - 1, 0)) + ' per year' : money(pkg.monthly_first_pence + pkg.monthly_extra_pence * Math.max(n - 1, 0)) + ' per month')) :
         lvl > 1 && company && props.some((p) => p.passport_pence != null) ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, company.monthly_value_pence ? money(company.monthly_value_pence) + ' per month' : 'Nothing to pay')) :
+        ctx.ownHub || (company && company.billed_by === 'landlord') ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', { id: 'plan-price' }, ctx.ownHub ? 'See your landlord hub' : 'Paid by your landlord')) :
         lvl === 1 && rights.has_passport ? h('div', { class: 'kv' }, h('span', {}, 'Price'), h('span', {}, yearly ? money(TCP().annual[0] + TCP().annual[1] * Math.max(n - 1, 0)) + ' per year' : money(TCP().monthly[0] + TCP().monthly[1] * Math.max(n - 1, 0)) + ' per month')) : null,
         // The introductory offer, while it lasts: the first site is cheaper until the end date, then the normal price carries on by itself.
         lvl === 1 && !yearly && company && company.offer_ends_at && new Date(company.offer_ends_at) > new Date()
@@ -1131,7 +1133,8 @@
       const reminders = h('div', { class: 'card' }, h('h2', {}, 'Reminder Emails'),
         h('p', { class: 'muted' }, rights.can_edit ? 'We email you before a check or task falls due, and again if it becomes overdue, so nothing slips past you.' : 'Tremcore manages your renewals and will be in touch before anything falls due.'),
         h('p', { class: 'muted small' }, 'Reminders go to the email address you sign in with.'));
-      const acct = h('div', { class: 'card' }, h('h2', {}, 'My account'), ...(ctx.account || []));
+      const acct = h('div', { class: 'card' }, h('h2', {}, 'My account'), ...(ctx.account || []),
+        ...(ctx.shared || []).map((x) => h('div', { class: 'llshared', 'data-shared': x.landlord }, h('h3', {}, 'Shared with your landlord'), h('p', {}, x.landlord + ' can see whether these checks are in date at ' + x.site + ', and when they are due:'), h('ul', { class: 'llticks' }, (x.checks || []).map((t) => h('li', {}, t))), h('p', { class: 'muted small' }, 'They cannot open your certificates, notes, tasks or staff details.'))));
       // Delete My Account: Apple Guideline 5.1.1(v) requires self-service deletion wherever an app lets someone
       // create an account. Head-office only (same reasoning as Manage Premises adding a site); a site user is
       // told to ask them, rather than seeing a button that would not work. Ends access immediately through
@@ -1648,6 +1651,7 @@
 
     page('dash', h('div', { class: 'card' }, h('p', { class: 'muted center' }, 'Loading your passport…')));
     await reload();
+    if (ctx.ownHub && props.some((p) => p.id === ctx.ownHub.site)) site = ctx.ownHub.site;   // a landlord opened one of their own sites
     if (setup) {   // opened inside the hub: the "+" buttons beside the frame open these pages
       const GO = { documents: () => viewBulk(), check: () => viewAdd(), task: () => { tab = 'tasks'; viewTaskForm(); }, staff: () => viewClock(), talks: () => viewExtra('toolbox_talks'), emergency: () => viewEmergency() };
       window.addEventListener('message', (e) => { if (e.source === window.parent && e.data && GO[e.data.tcGo]) GO[e.data.tcGo](); });

@@ -525,6 +525,7 @@ const ADD_SITE_REASON = { not_head_office: 'Only the head-office account can add
   addons_only: 'Add-ons-only accounts do not add sites here. Please email Tremcore.',
   store: 'Your subscription was bought in the app. Add a site from inside the app, or email Tremcore.',
   free_access: 'Your account is on free access, so there is nothing to charge. Please email Tremcore.',
+  landlord: 'You add sites from your landlord hub, not here.',
   no_subscription: 'There is no active subscription to add this to. Please email Tremcore.' };
 async function handleAddSite(req, res) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
@@ -709,7 +710,8 @@ async function handleCheckout(req, res) {
       const p = await managedPay({ company_id: info.company_id, company: co.name, email: info.email, total_pence: planRow.managed_total, sites: ps.map((x) => ({ name: x.name, pence: (x.managed === false ? 0 : x.managed_pence || 0) + (x.passport_pence || 0) })) }, proto + '://' + req.headers.host, false);
       return out(p.status, p.body);
     }
-    const catalog = await getPrices();
+    if (planRow && planRow.landlord === 'landlord') return out(409, { error: 'You pay for your sites from your landlord hub.' });
+    const catalog = planRow && planRow.landlord && planRow.prices ? Object.assign({}, await getPrices(), { monthly: planRow.prices.monthly, annual: planRow.prices.annual }) : await getPrices();   // a landlord's tenant pays the price agreed with the landlord
     const pkg = planRow && planRow.package_code ? (catalog.packages || []).find((p) => p.code === planRow.package_code) : null;
     if (planRow && planRow.package_code && !pkg) return out(409, { error: 'The package you chose is no longer on offer. Please contact Tremcore and we will sort it out.' });
     const chosen = planRow && planRow.has_passport === false && Array.isArray(planRow.signup_extras) ? planRow.signup_extras.map((c) => (catalog.extras || []).find((e) => e.code === c)).filter(Boolean) : [];
@@ -1198,6 +1200,8 @@ async function handleSendManaged(req, res) {
   } catch (e) { console.error('send managed error', e.message); return out(502, { error: /managed_setups 404/.test(e.message) ? MANAGED_OLD_DB : 'Sorry, that did not work. Please try again.' }); }
 }
 const MTOKEN = /^[0-9a-f]{64}$/;
+const landlord = require('./landlord-server')({ send, JSON_TYPE: TYPES['.json'], svcRpc, svcHead, readBody, clip, originAllowed, fromLines, billing, COMPANY, tell: tellTremcore, gate: managedGate, limited: (k) => ticketLimited('landlord:' + k), lookupLimited: (k) => ticketLimited(k), payLimited: (k) => checkoutLimited(k),
+  SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, STRIPE_API, STRIPE_SECRET_KEY, STRIPE_METHODS, EMAIL_API, EMAIL_API_KEY, EMAIL_FROM });
 async function handleManagedInvite(req, res, query) {
   const out = (status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return out(503, { error: 'Not switched on yet.' });
@@ -1333,6 +1337,7 @@ async function webhookEmails(act, ev, req) {
     if (!er.ok) console.error('webhook email failed', er.status);
   };
   if (first) {
+    if (c.source === 'landlord') return tellTremcore(req, 'Landlord paid: ' + c.name, c.name + ' has paid for their sites.', [['Contact', c.contact_name], ['Email', c.contact_email], ['First payment', ev.data.object.amount_total ? gbp(ev.data.object.amount_total) : '']], 'landlords');
     if (c.contact_email) await send1(c.contact_email, welcomeReceipt(person, site, APP_LINKS));
     if (person.managed) await tellTremcore(req, 'Managed client paid: ' + c.name, c.name + ' has paid for Tremcore Managed and their passport is open.', [['Contact', c.contact_name], ['Email', c.contact_email], ['First payment', ev.data.object.amount_total ? gbp(ev.data.object.amount_total) : '']], 'managed/clients/' + act.company);
     return;
@@ -1358,6 +1363,7 @@ async function handleWebhook(req, res) {
       else await tellTremcore(req, 'Direct Debit did not go through: ' + name, name + '\u2019s first Direct Debit for Tremcore Managed did not go through, so their passport has not opened. They can sign in and try again.', [], 'managed/clients/' + kind);
       return out(200, { result: on ? 'pending' : 'not_paid' }); }
   }
+  try { const p = await landlord.pending(ev); if (p) return out(200, { result: p }); } catch (e) { console.error('landlord pending error', e.message); return out(500, { error: 'try again' }); }   // a landlord's first Direct Debit
   if (!act) return out(200, { ignored: true });
   try {
     const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/apply_stripe_event', { method: 'POST',
@@ -1366,6 +1372,7 @@ async function handleWebhook(req, res) {
     if (!r.ok) { console.error('apply_stripe_event failed', r.status); return out(500, { error: 'try again' }); }   // Stripe will retry
     const result = await r.json();
     if (result === 'unknown_company') console.error('stripe event for an unknown company', act.eventId, act.type);
+    if (result === 'applied' || result === 'duplicate') await landlord.paid(ev, req);   // opens the sites a landlord has just paid for; safe to run again if Stripe has to retry
     if (result === 'applied') await webhookEmails(act, ev, req).catch((e) => console.error('webhook email error', e.message));   // emails never make the webhook fail
     return out(200, { result });
   } catch (e) { console.error('webhook error', e.message); return out(500, { error: 'try again' }); }
@@ -1442,6 +1449,9 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && pathname === '/api/managed-invite') return handleManagedInvite(req, res, new URL(req.url, 'http://x').searchParams);
   if (req.method === 'POST' && pathname === '/api/managed-accept') return handleManagedAccept(req, res);
   if (req.method === 'POST' && pathname === '/api/managed-price') return handleManagedPrice(req, res);
+  if (req.method === 'POST' && pathname === '/api/landlord') return landlord.handle(req, res);
+  if (req.method === 'GET' && pathname === '/api/landlord-invite') return landlord.invite(req, res, new URL(req.url, 'http://x').searchParams);
+  if (req.method === 'POST' && pathname === '/api/landlord-accept') return landlord.accept(req, res);
   if (req.method === 'POST' && pathname === '/api/send-voucher') return handleSendVoucher(req, res);
   if (req.method === 'POST' && pathname === '/api/generate-talk') return handleGenerateTalk(req, res);
   if (req.method === 'POST' && pathname === '/api/read-document') return handleReadDocument(req, res);

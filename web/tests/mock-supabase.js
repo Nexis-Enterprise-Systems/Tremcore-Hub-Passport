@@ -251,7 +251,12 @@
       if (name === 'my_prices') return { data: M().myPrices || null, error: null };
       if (name === 'set_prices') { M().prices = { monthly: [args.p_monthly_first, args.p_monthly_extra], annual: [args.p_annual_first, args.p_annual_extra] }; return { data: M().prices, error: null }; }
       if (name === 'set_extra_price') { const l = M().extrasList = M().extrasList || [{ code: 'toolbox_talks', name: 'Toolbox Talks', price_pence: 399, charged_per: 'company' }, { code: 'staff_signin', name: 'Staff Sign In/Out', price_pence: 699, charged_per: 'site' }]; const x = l.find((e) => e.code === args.p_code); if (x) x.price_pence = args.p_pence; return { data: args.p_pence, error: null }; }
-      if (name === 'create_landlord') { (db().landlords = db().landlords || []).push({ id: 'ld' + (db().landlords.length + 1), name: args.p_name, contact_name: args.p_contact_name, contact_email: args.p_email, price_per_site_pence: args.p_price_pence, active: true, created_at: new Date().toISOString() }); return { data: 'ld', error: null }; }
+      if (name === 'create_landlord') { (db().landlords = db().landlords || []).push({ id: 'ld' + (db().landlords.length + 1), name: args.p_name, contact_name: args.p_contact_name, contact_email: args.p_email, price_per_site_pence: args.p_price_pence, active: true, created_at: new Date().toISOString() }); return { data: 'ld' + db().landlords.length, error: null }; }
+      if (name === 'landlord_overview') return { data: (M().llSites || []).filter((r) => r.landlord_id === args.p_landlord), error: null };
+      if (name === 'my_landlord') return { data: M().landlord || null, error: null };
+      if (name === 'my_landlord_link') return { data: M().landlordLink || [], error: null };
+      if (name === 'landlord_site_checks') return { data: M().llChecks || [], error: null };
+      if (name === 'set_landlord_price') { const l = db().landlords.find((x) => x.id === args.p_landlord); l.price_per_site_pence = args.p_price_pence; return { data: null, error: null }; }
       if (name === 'add_landlord_login') return { data: args.p_email === 'known@land.example', error: null };
       if (name === 'create_managed_code') { const r = { id: 'mc1', code: 'TC-MANAGE', kind: 'free', managed: true, managed_price_pence: args.p_price_pence, prospect_email: args.p_email, prospect_name: args.p_name, status: 'active', expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), created_at: new Date().toISOString() }; (db().offer_codes = db().offer_codes || []).push(r); return { data: r }; }
       if (name === 'skip_task') {
