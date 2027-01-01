@@ -138,27 +138,28 @@ home = '''<div class="hm"><!-- HERO -->
             <li>New talks added to the library as regulations change</li>
           </ul>
           <div class="pricing">
-            <div class="p-col"><small>On its own</small><div class="p-std"><span data-price="x.toolbox_talks+200">£4.99</span><span> pcm</span></div></div>
             <div class="p-col best"><span class="badge">With the Tremcore app</span><div class="p-app"><span data-price="x.toolbox_talks">£2.99</span><span> pcm</span></div><small class="save">Save £2 a month</small></div>
+            <div class="p-col"><small>On its own</small><div class="p-std"><span data-price="x.toolbox_talks+200">£4.99</span><span> pcm</span></div></div>
           </div>
           <a href="/register/" class="btn btn-primary full">Register your interest</a>
         </article>
         <article class="addon">
           <div class="addon-top">@@ICO:clock-3 lg@@<div><h3>Staff Clock In / Out</h3><p class="addon-sub">Know who is on site at any moment, which matters for fire roll calls and payroll.</p></div></div>
           <ul class="ticks">
-            <li>A printable A4 QR poster for your entrance. Staff scan it, tap their name, then clock in or out</li>
+            <li>A printable A4 QR code for your entrance. Staff scan it, tap their name, then clock in or out</li>
             <li>Live attendance log showing who is on site right now</li>
             <li>Manual clock in / out for staff without a phone</li>
             <li>Shift rota, plus a staff hours report showing early and late times</li>
             <li>A daily record you can check against timesheets</li>
           </ul>
           <div class="pricing">
-            <div class="p-col"><small>On its own</small><div class="p-std"><span data-price="x.staff_signin+200">£7.99</span><span> pcm</span></div></div>
             <div class="p-col best"><span class="badge">With the Tremcore app</span><div class="p-app"><span data-price="x.staff_signin">£5.99</span><span> pcm</span></div><small class="save">Save £2 a month</small></div>
+            <div class="p-col"><small>On its own</small><div class="p-std"><span data-price="x.staff_signin+200">£7.99</span><span> pcm</span></div></div>
           </div>
           <a href="/register/" class="btn btn-primary full">Register your interest</a>
         </article>
       </div>
+      <div class="both"><div><strong>Unlock both add-ons</strong><span>Toolbox Talks and Staff Clock In / Out, with the Tremcore app</span></div><div class="both-price"><b>£7.99</b><span>per month</span></div></div>
     </div>
 
     <div class="wrap features">
@@ -296,16 +297,17 @@ what = f'''<section class="sec"><div class="wrap"><div class="center-head"><div 
     </div>
     <div class="tcp-card">
       <div class="tcp-name">Toolbox Talks</div>
-      <div class="tcp-price"><b data-price="x.toolbox_talks+200">£4.99</b><span>per month</span></div>
+      <div class="tcp-price"><b data-price="x.toolbox_talks">£2.99</b><span>per month with the Tremcore app</span></div>
       <p class="tcp-desc">30 ready-to-deliver safety talks, with attendance records. Bespoke talks £1.99 each.</p>
-      <div class="tcp-note"><span data-price="x.toolbox_talks">£2.99</span> per month with the Tremcore app</div>
+      <div class="tcp-note"><span data-price="x.toolbox_talks+200">£4.99</span> per month on its own</div>
     </div>
     <div class="tcp-card">
       <div class="tcp-name">Staff Clock In / Out</div>
-      <div class="tcp-price"><b data-price="x.staff_signin+200">£7.99</b><span>per month</span></div>
+      <div class="tcp-price"><b data-price="x.staff_signin">£5.99</b><span>per month with the Tremcore app</span></div>
       <p class="tcp-desc">QR clock-in, a live log of who's on site, shift rota and staff hours report.</p>
-      <div class="tcp-note"><span data-price="x.staff_signin">£5.99</span> per month with the Tremcore app</div>
+      <div class="tcp-note"><span data-price="x.staff_signin+200">£7.99</span> per month on its own</div>
     </div>
+    <div class="both"><div><strong>Unlock both add-ons</strong><span>Toolbox Talks and Staff Clock In / Out, with the Tremcore app</span></div><div class="both-price"><b>£7.99</b><span>per month</span></div></div>
   </div>
 </section>
 <div class="center-head"><h1 class="h2">One passport, tailored to your business.</h1><p class="lead"><span data-price="l1.m0">&pound;14.99</span> a month for your first site and <span data-price="l1.m1">&pound;7.99</span> a month for each extra site. Pay yearly and save 15%.</p></div>

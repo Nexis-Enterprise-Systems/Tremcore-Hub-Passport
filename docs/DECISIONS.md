@@ -564,3 +564,8 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 
 ## 1 January 2027 (evening): squashed compliance list on a computer
 - Lee's video: on a building's page in the hub, the compliance items were one letter per line on wide screens. The client app's table columns were being applied to the hub's list too. Fixed in `style.css` (`li.item`).
+
+## 1 January 2027 (evening): website add-on prices
+- Lee: lead with the price customers get **with the Tremcore app** (Toolbox Talks £2.99, Staff Clock In / Out £5.99, big) and show the on-its-own price (£4.99, £7.99) small. New "Unlock both add-ons, £7.99 per month" offer, with the app, on Home and What you get. It is typed into `build-site.py`, not set on the hub Prices page.
+- No mention of the Reviews or Poster Generator add-ons on the website (the pages and films had none left; "QR poster" now says "QR code"). The customer app still offers them: Lee to decide.
+- **Not built yet:** the app still charges the two add-ons separately (£2.99 + £5.99 = £8.98 a month). The £7.99 both-together price needs building in the app and Stripe before the website offer goes live.
