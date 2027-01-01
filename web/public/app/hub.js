@@ -8,7 +8,7 @@
 
   const LEVELS = { 1: 'Self-Managed', 2: 'Managed Service', 3: 'Property & Compliance Managed' };
   const BILLING = { monthly: 'Monthly', annual: 'Yearly (15% off)' };
-  const SUBS = { trial: 'Not paid yet', active: 'Active', past_due: 'Payment overdue', cancelled: 'Cancelled' };
+  const SUBS = { trial: 'Sign-up not finished', active: 'Active', past_due: 'Payment overdue', cancelled: 'Cancelled' };
   const BASIS = { legal: 'Legal', standard: 'Standard', best_practice: 'Best practice' };
   const STAGES = { due_soon: 'Due soon', booking_required: 'Booking required', booked: 'Booked', completed: 'Completed' };
   const STATUS = { green: 'In date', amber: 'Due soon', red: 'Overdue', missing: 'Not entered' };
@@ -232,7 +232,7 @@
       row(w.late.length, 'red', s1(w.late.length, 'Payment overdue', 'Payments overdue'), some(w.late.map((c) => c.name)), to(w.late, 'overdue')),
       row(w.enquiries.length, 'gold', s1(w.enquiries.length, 'New enquiry to answer', 'New enquiries to answer'), some(w.enquiries.map((e) => e.company || e.name)), '#/enquiries'),
       row(w.renewals.length, 'amber', s1(w.renewals.length, 'Renewal to start for a managed client', 'Renewals to start for managed clients'), some(names(w.renewals)), '#/renewals'),
-      row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Client who has not paid yet', 'Clients who have not paid yet'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
+      row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Sign-up not finished', 'Sign-ups not finished'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
       row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest')
     ].filter(Boolean);
     return goldBar('todo', 'Today\u2019s tasks', rows.length, rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
@@ -272,7 +272,7 @@
       h('section', { id: 'business' }, h('h2', {}, 'Business overview'), h('div', { class: 'tiles' },
         tile('Paying clients', String(companies.filter(isPaying).length), '#/clients/paying'),
         tile('Payment overdue', String(work.late.length), '#/clients/overdue'),
-        tile('Not paid yet', String(work.unpaid.length), '#/clients/unpaid'),
+        tile('Sign-up not finished', String(work.unpaid.length), '#/clients/unpaid'),
         free ? tile('Free accounts', String(free), '#/clients/free') : null,
         tile('Monthly recurring revenue', money(mrr), '#/revenue'),
         tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients'))));
@@ -334,7 +334,7 @@
     return form;
   }
 
-  const CLIENT_VIEWS = { all: ['All', () => true], paying: ['Paying', isPaying], overdue: ['Payment overdue', isLate], unpaid: ['Not paid yet', isUnpaid], free: ['Free accounts', (c) => c.subscription === 'active' && c.free_access], cancelled: ['Cancelled', (c) => !isLive(c)] };
+  const CLIENT_VIEWS = { all: ['All', () => true], paying: ['Paying', isPaying], overdue: ['Payment overdue', isLate], unpaid: ['Sign-up not finished', isUnpaid], free: ['Free accounts', (c) => c.subscription === 'active' && c.free_access], cancelled: ['Cancelled', (c) => !isLive(c)] };
   async function pageClients(my, wanted) {
     chrome('clients', h('h1', {}, 'Clients'), loading());
     const [companies, props] = await Promise.all([
@@ -378,7 +378,7 @@
   function standing(c) {
     const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), who = c.contact_name || 'them', how = c.billing_interval === 'annual' ? 'yearly' : 'monthly';
     const mail = c.contact_email ? ' at ' + c.contact_email : '', self = c.source === 'self_signup' ? 'Signed up online. ' : '';
-    if (c.subscription === 'trial') return ['warn', self + 'They have not paid yet, so they cannot use the app. Contact ' + who + mail + ' to help them finish paying (they chose ' + how + ' billing). The account becomes Active by itself when the payment goes through.'];
+    if (c.subscription === 'trial') return ['warn', self + 'They started signing up but have not finished paying, so they cannot use the app and owe nothing. Contact ' + who + mail + ' to help them finish paying (they chose ' + how + ' billing). The account becomes Active by itself when the payment goes through.'];
     if (c.subscription === 'past_due') return ['bad', self + 'Their last payment did not go through. Contact ' + who + mail + ' and ask them to check their card. This clears by itself once it is paid.'];
     if (c.subscription === 'cancelled') return ['off', self + 'This client has cancelled' + (c.access_ends_at ? '. Their access ' + (new Date(c.access_ends_at) > new Date() ? 'ends' : 'ended') + ' on ' + day(c.access_ends_at) : '') + '.'];
     if (c.access_ends_at && new Date(c.access_ends_at) > new Date()) return ['warn', self + 'They have asked to cancel. Their access ends on ' + day(c.access_ends_at) + '. A call to ' + who + ' might change their mind.'];
@@ -592,7 +592,7 @@
       h('div', { class: 'tiles' },
         tile('Monthly recurring revenue (active)', money(mrr)), tile('Self-Managed', n((c) => c.level === 1 && c.subscription !== 'cancelled')),
         tile('Managed Service', n((c) => c.level === 2 && c.subscription !== 'cancelled')), tile('Payment overdue', n(isLate))),
-      h('p', { class: 'hint' }, 'Clients who pay through Stripe, Apple or Google are kept up to date by them, so their rows are locked. The rest you keep by hand: the monthly value is what they pay per month, and for yearly clients it is the yearly price divided by 12.'),
+      h('p', { class: 'hint', id: 'pay-note' }, h('strong', {}, 'Pays by card, Direct Debit or in the app: '), 'this page updates itself, so there is nothing to fill in.', h('br'), h('strong', {}, 'Pays you directly: '), 'set them to Active and type in what they pay a month. If they paid for a year, divide it by 12.'),
       h('div', { class: 'tablewrap' }, h('table', {},
         h('thead', {}, h('tr', {}, ['Client', 'Package', 'Subscription', 'Billing', 'Monthly (£)', ''].map((x) => h('th', {}, x)))),
         h('tbody', {}, companies.length ? companies.map((c) => {
@@ -1037,7 +1037,7 @@
       h('div', { class: 'tiles' },
         tile('Monthly recurring revenue', money(mrr)), tile('Yearly run rate', money(mrr * 12)),
         tile('Current subscribers', String(subscribers.length)), tile('Paying clients', String(active.length)), tile('Average per paying client', avg),
-        tile('Free accounts', String(freeN)), tile('Not paid yet', String(count('trial'))), tile('Payment overdue', String(count('past_due'))),
+        tile('Free accounts', String(freeN)), tile('Sign-up not finished', String(count('trial'))), tile('Payment overdue', String(count('past_due'))),
         tile('Cancelled', String(count('cancelled'))), tile('Sign-ups now paying', conv)),
       noValue ? h('div', { class: 'msg' }, noValue + ' active client' + (noValue === 1 ? ' has' : 's have') + ' no monthly value set, so the figures above are low. Set them on the Subscriptions page.') : null,
       h('p', { class: 'hint' }, 'Clients who pay through Stripe, Apple or Google fill in by themselves; the rest use the values on the Subscriptions page. Tremcore is not VAT registered, so no VAT is included.'),

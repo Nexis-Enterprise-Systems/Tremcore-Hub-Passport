@@ -835,11 +835,11 @@ const USERS = {
     const p = t.page;
     {
       const tl = (await p.locator('.tiles').innerText()).replace(/\s+/g, ' '), co = await p.evaluate(() => window.__mock.tables.companies), pay = co.filter((c) => c.subscription === 'active' && !c.free_access).length, unpaid = co.filter((c) => c.subscription === 'trial').length;
-      check('hub dashboard: paying, overdue and unpaid clients are counted apart, with the monthly revenue', tl.includes(pay + ' Paying clients') && tl.includes('0 Payment overdue') && tl.includes(unpaid + ' Not paid yet') && tl.includes('£49.00'));
+      check('hub dashboard: paying, overdue and unpaid clients are counted apart, with the monthly revenue', tl.includes(pay + ' Paying clients') && tl.includes('0 Payment overdue') && tl.includes(unpaid + ' Sign-up not finished') && tl.includes('£49.00'));
       check('hub dashboard: today\'s tasks is one closed gold bar with a number on it', (await p.locator('#todo').evaluate((d) => !d.open)) && /^Today\u2019s tasks\s+\d+$/.test((await p.locator('#todo > summary').innerText()).trim()) && !(await p.locator('.todolist').isVisible()));
       await p.click('#todo > summary');
       const td = await p.locator('#todo').innerText();
-      check('hub dashboard: opening it lists new enquiries and unpaid clients, each one opening the right page', td.includes('to answer') && td.includes('not paid yet') && (await p.locator('#todo a[href="#/enquiries"]').count()) === 1 && (await p.locator('#todo a[href^="#/clients/"]').count()) >= 1);
+      check('hub dashboard: opening it lists new enquiries and unpaid clients, each one opening the right page', td.includes('to answer') && td.includes('not finished') && (await p.locator('#todo a[href="#/enquiries"]').count()) === 1 && (await p.locator('#todo a[href^="#/clients/"]').count()) >= 1);
       const nEnq = await p.evaluate(() => window.__mock.tables.enquiries.filter((e) => e.status === 'new').length);
       check('hub menu: the number of new enquiries shows beside Enquiries', (await p.locator('.navcount[data-count=enquiries]').innerText()) === String(nEnq) && nEnq > 0);
     }
@@ -1079,7 +1079,7 @@ const USERS = {
 
     {   // clients who pay through Stripe cannot be changed by hand
       await p.evaluate((id) => { const c = window.__mock.tables.companies.find((x) => x.id === id); c.stripe_subscription_id = 'sub_1'; c.stripe_customer_id = 'cus_abc'; }, C1);
-      await p.click('.hubtabs >> text=Clients'); await p.waitForSelector('[data-view=paying]'); await p.click('[data-view=paying]'); check('clients: the Paying filter hides everyone who is not paying', !(await p.locator('tbody').innerText()).includes('Not paid yet'));
+      await p.click('.hubtabs >> text=Clients'); await p.waitForSelector('[data-view=paying]'); await p.click('[data-view=paying]'); check('clients: the Paying filter hides everyone who is not paying', !(await p.locator('tbody').innerText()).includes('Sign-up not finished'));
       await p.click('.hubtabs >> text=Subscriptions'); await p.waitForSelector('tr[data-locked=Stripe]');
       check('subscriptions: a client paying through Stripe is locked, with a link to Stripe', (await p.locator('tr[data-locked] select, tr[data-locked] input, tr[data-locked] button').count()) === 0 && (await p.locator('tr[data-locked] a[href="https://dashboard.stripe.com/customers/cus_abc"]').count()) === 1);
       await p.goto(base + '/app/#/clients/' + C1); await p.waitForSelector('#client-details'); if (!(await p.evaluate(() => document.getElementById('client-details').open))) await p.click('#client-details > summary');
@@ -2110,11 +2110,11 @@ const USERS = {
 
     // the staff hub: markers and the on/off switch
     t = await hubPage(); let pg = t.page;
-    check('hub dashboard lists the client who has not paid yet', (await pg.locator('#todo').textContent()).includes('not paid yet'));
+    check('hub dashboard lists the client who has not paid yet', (await pg.locator('#todo').textContent()).includes('not finished'));
     await pg.click('.hubnav >> text=Clients'); await pg.waitForSelector('table');
     check('clients who signed themselves up are marked', (await pg.locator('tr:has-text("Online Bakery") .badge.new').innerText()) === 'Self sign-up');
     await pg.click('a:has-text("Online Bakery Ltd")'); await pg.waitForSelector('#client-standing');
-    check('their page tells staff who to contact and what happens next', (await pg.locator('#client-standing').innerText()).includes('bea@bakery.example') && (await pg.locator('#client-standing').innerText()).includes('not paid yet') && !/trial/i.test(await pg.locator('#client-standing').innerText()));
+    check('their page tells staff who to contact and what happens next', (await pg.locator('#client-standing').innerText()).includes('bea@bakery.example') && (await pg.locator('#client-standing').innerText()).includes('not finished paying') && !/trial/i.test(await pg.locator('#client-standing').innerText()));
     await pg.click('.hubnav >> text=Settings'); await pg.waitForSelector('text=Self-Managed sign-up');
     check('settings shows sign-up as closed with what to do before opening', (await pg.locator('.badge:has-text("Closed")').count()) === 1 && (await pg.locator('.hint:has-text("Confirm email")').innerText()).includes('Confirm email'));
     check('settings shows the Managed Service area: Medway, 30 miles', (await pg.locator('text=within 30 miles of Medway (ME)').count()) === 1);
