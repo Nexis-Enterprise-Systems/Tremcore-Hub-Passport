@@ -558,4 +558,4 @@ Asked for by Lee, for data protection: Tremcore only needs to see what it uses.
 - Known gap: staff can technically still read a building's private clock-in page address (`properties.clock_token`). The hub does not show it. Close it when the phone apps can be updated at the same time.
 - Anyone holding the Supabase project login or service key can still technically reach the data, as with any hosted system.
 - ORDER: Aaron runs 0053 in Supabase; the hub works before and after, but the lock only exists once it has been run.
-- **Dashboard, 1 Jan 2027 (Lee):** "To do today" is now one closed gold bar, **Today's tasks**, with the number of tasks on it. Tapping it opens the same list.
+- **Dashboard, 1 Jan 2027 (Lee):** "To do today" is now one closed gold bar, **Today's tasks**, with the number of tasks on it. Tapping it opens the same list. "Managed sites that need attention" is a second closed gold bar under it, **Managed tasks**.

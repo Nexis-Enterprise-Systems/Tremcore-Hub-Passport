@@ -221,6 +221,8 @@
 
   // ---------- Dashboard ----------
   const some = (names) => names.slice(0, 2).join(', ') + (names.length > 2 ? ' and ' + (names.length - 2) + ' more' : '');
+  // A closed gold bar on the Dashboard with a number on it; tapping it opens the list.
+  const goldBar = (id, title, n, body) => h('details', { class: 'todobar', id }, h('summary', {}, h('strong', {}, title), n ? h('span', { class: 'todobar-n', 'aria-label': n + (n === 1 ? ' task' : ' tasks') }, String(n)) : null, h('i', { class: 'todobar-go', 'aria-hidden': 'true' })), body);
   function todoList(w) {
     const row = (n, kind, title, detail, go) => n ? h('li', {}, h(typeof go === 'string' ? 'a' : 'button', { class: 'todo ' + kind, href: typeof go === 'string' ? go : null, type: typeof go === 'string' ? null : 'button', onclick: typeof go === 'string' ? null : go },
       h('span', { class: 'todo-n' }, String(n)), h('span', { class: 'grow' }, h('strong', {}, title), h('span', { class: 'muted block' }, detail)), h('span', { class: 'todo-go', 'aria-hidden': 'true' }, '\u203a'))) : null;
@@ -233,7 +235,7 @@
       row(w.unpaid.length, 'gold', s1(w.unpaid.length, 'Client who has not paid yet', 'Clients who have not paid yet'), some(w.unpaid.map((c) => c.name)), to(w.unpaid, 'unpaid')),
       row(w.waiting.length, 'gold', s1(w.waiting.length, 'Person waiting for the sign-up link', 'People waiting for the sign-up link'), w.signupOpen ? some(w.waiting.map((r) => r.business_name || r.name)) : 'Sign-up is closed at the moment. Send the link once it is open.', '#/interest')
     ].filter(Boolean);
-    return h('details', { class: 'todobar', id: 'todo' }, h('summary', {}, h('strong', {}, 'Today\u2019s tasks'), rows.length ? h('span', { class: 'todobar-n', 'aria-label': rows.length + (rows.length === 1 ? ' task' : ' tasks') }, String(rows.length)) : null, h('i', { class: 'todobar-go', 'aria-hidden': 'true' })), rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
+    return goldBar('todo', 'Today\u2019s tasks', rows.length, rows.length ? h('ul', { class: 'todolist' }, rows) : h('p', { class: 'muted' }, 'All clear. Nothing is waiting for you.'));
   }
 
   async function pageDashboard(my) {
@@ -250,11 +252,16 @@
     const nameOf = Object.fromEntries(companies.map((c) => [c.id, c.name]));
     const managedIds = new Set(live.filter((c) => !isPrivate(c)).map((c) => c.id));
     const needy = mine.filter((r) => managedIds.has(r.company_id) && Number(r.total) > 0 && (Number(r.red) + Number(r.amber) + Number(r.missing)) > 0)
-      .sort((a, b) => (Number(b.red) - Number(a.red)) || (Number(a.pct_in_date) - Number(b.pct_in_date)) || String(a.name).localeCompare(b.name)).slice(0, 12);
+      .sort((a, b) => (Number(b.red) - Number(a.red)) || (Number(a.pct_in_date) - Number(b.pct_in_date)) || String(a.name).localeCompare(b.name));
     setCounts(work);
     chrome('dashboard',
       h('h1', {}, 'Dashboard'),
       todoList(work),
+      goldBar('needy', 'Managed tasks', needy.length, needy.length
+          ? h('ul', { class: 'list' }, needy.map((r) => h('li', {},
+              h('a', { class: 'rowlink', href: '#/sites/' + r.property_id }, donut(r, 44),
+                h('span', { class: 'grow' }, h('strong', {}, r.name), nameOf[r.company_id] && nameOf[r.company_id] !== r.name ? h('span', { class: 'muted block' }, nameOf[r.company_id]) : null), counts(r)))))
+          : h('p', { class: 'muted' },'Nothing needs attention right now.')),
       h('div', { class: 'tiles' },
         tile('Paying clients', String(companies.filter(isPaying).length), '#/clients/paying'),
         tile('Payment overdue', String(work.late.length), '#/clients/overdue'),
@@ -269,14 +276,7 @@
               h('div', { class: 'grow' }, h('p', { class: 'big' }, tot.pct_in_date + '% of ' + tot.total + ' recorded items are in date.'), counts(tot),
                 h('p', { class: 'hint' }, 'Items with no date entered count against the figure, never for it.'),
                 h('p', { class: 'hint' }, 'Clients: ' + byLevel(1) + ' Self-Managed · ' + byLevel(2) + ' Managed Service' + (byLevel(3) ? ' · ' + byLevel(3) + ' Property & Compliance Managed' : '') + '. Cancelled clients are not counted.')))
-          : h('p', { class: 'muted' }, 'No compliance items have been added yet. Open a client, then a site, to add some.')),
-      h('section', { class: 'card', id: 'needy' },
-        h('h2', {}, 'Managed sites that need attention'),
-        needy.length
-          ? h('ul', { class: 'list' }, needy.map((r) => h('li', {},
-              h('a', { class: 'rowlink', href: '#/sites/' + r.property_id }, donut(r, 44),
-                h('span', { class: 'grow' }, h('strong', {}, r.name), nameOf[r.company_id] && nameOf[r.company_id] !== r.name ? h('span', { class: 'muted block' }, nameOf[r.company_id]) : null), counts(r)))))
-          : h('p', { class: 'muted' }, 'Nothing needs attention right now.')));
+          : h('p', { class: 'muted' }, 'No compliance items have been added yet. Open a client, then a site, to add some.')));
   }
 
   // ---------- Clients ----------
