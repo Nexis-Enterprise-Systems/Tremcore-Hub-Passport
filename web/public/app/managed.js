@@ -7,6 +7,7 @@
   const TOP = [['', 'New client'], ['clients', 'Clients'], ['money', 'Financial']];
   const STEPS = ['customer', 'pricing', 'floor', 'core', 'app', 'invite'];
   const DRAFT = 'tc_managed_draft';
+  let fresh = false;   // true while "Start a new one" is taking them to an empty box 1
   const h = (...a) => K.h(...a), q = (p) => K.q(p), sb = () => K.ctx().sb;
   const gbp = (p) => '\u00a3' + (p / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const toP = (v) => { const s = String(v).replace(/[\u00a3,\s]/g, ''); if (!/^\d+(\.\d{1,2})?$/.test(s)) return null; const n = Math.round(parseFloat(s) * 100); return n <= 1000000 ? n : null; };
@@ -70,7 +71,7 @@
       ...waiting.map(({ s, c }) => h('div', { class: 'carrybox', 'data-row': c.id }, h('a', { class: 'carryrow', href: '#/managed/setup/' + c.id, 'data-carry': c.id }, h('strong', {}, c.name), h('span', { class: 'muted' }, s.invited_at ? 'Invitation sent ' + day(s.invited_at) + ', waiting for them to sign up' : (s.done || []).length + ' of ' + STEPS.length + ' done'), h('i', { class: 'garrow' })), delButton(c, s)))) : null;
     const holder = h('div', { class: 'gbars', id: 'gbars' });
     const who = co ? h('div', { class: 'settingup', id: 'm-who' }, h('span', { class: 'muted small' }, paying ? 'Edit set-up' : 'Setting up'), h('strong', {}, co.name), h('span', { class: 'muted small' }, paying ? 'Changes are saved when you press Segment complete.' : 'Saved. You can stop and come back any time.'),
-      paying ? h('a', { class: 'btn ghost small', href: '#/managed/clients/' + co.id }, 'Back to core') : h('a', { class: 'btn ghost small', href: '#/managed' }, 'Start a new one'), co.subscription === 'trial' ? delButton(co, setup) : null) : null;
+      paying ? h('a', { class: 'btn ghost small', href: '#/managed/clients/' + co.id }, 'Back to core') : h('a', { class: 'btn ghost small', id: 'm-new', href: '#/managed', onclick: () => { try { localStorage.removeItem(DRAFT); } catch (e) { /* ignore */ } openBar = { key: 'customer', cid: null }; fresh = true; } }, 'Start a new one'), co.subscription === 'trial' ? delButton(co, setup) : null) : null;
     const DEF = [
       ['customer', 'Set up customer', () => (co ? [co.name, props[0] && props[0].address].filter(Boolean).join(', ') : 'Details, buildings and contacts'), boxCustomer],
       ['pricing', 'Pricing', () => (isDone('pricing') ? gbp(total(props)) + ' a month' : 'Starts at ' + gbp(std.managed + std.first) + ' a month'), boxPricing],
@@ -106,6 +107,8 @@
     }
     S.draw = draw;
     shell('', carry, who, holder); draw();
+    if (fresh && !cid) { const b = document.getElementById('gb-customer'), n = document.getElementById('m-name'); if (n) n.focus({ preventScroll: true }); if (b) b.scrollIntoView({ block: 'center' }); }   // Start a new one: straight to an empty box 1
+    fresh = false;
   }
 
   const put = (el, ...kids) => el.append(...kids.flat(2).filter((k) => k != null && k !== false));

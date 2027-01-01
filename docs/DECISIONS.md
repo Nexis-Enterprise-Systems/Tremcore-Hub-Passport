@@ -609,3 +609,5 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 - Clearing a client's own add-on price in the hub does not lift someone on £7.99 back to the single price.
 - **Migration 0054 must be run with this release** (0053 first). Until it is run, the app simply shows no offer. The Managed back end is now migration 0055.
 
+
+- Lee: "Start a new one" on a client's set-up page opens an empty box 1 (Set up customer) straight away, instead of only going back to the closed boxes.
