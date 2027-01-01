@@ -1062,6 +1062,8 @@ const USERS = {
     await p.click('.chip:has-text("All")');
 
     // add item from the standard list; due date worked out from last done + frequency
+    { const wd = []; for (const w of [1600, 1280, 1000, 390]) { await p.setViewportSize({ width: w, height: 800 }); wd.push(await p.locator('.itemrow .grow').first().evaluate((e) => e.offsetWidth)); } await p.setViewportSize({ width: 1280, height: 900 });
+      check('hub: the compliance list is never squashed, on a phone or a computer', wd.every((x) => x >= 200), wd.join()); }
     await p.click('button:has-text("Add item")'); await p.waitForSelector('#i-lib-new');
     await p.selectOption('#i-lib-new', 'L1');
     check('choosing a standard title fills the form', (await p.inputValue('#i-title-new')) === 'Fire extinguisher servicing' && (await p.inputValue('#i-freq-new')) === '12' && (await p.inputValue('#i-grp-new')) === 'Fire safety');

@@ -591,3 +591,7 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 - Lee: there was no way to delete a managed client started by mistake, or who no longer wants it. "Carry on with" and the client's own set-up page now have **Delete**, which asks first. Extra buildings can be removed, and box 1 has "Clear what I have typed".
 - Only before they have signed up (`subscription = 'trial'`), including after the invitation is sent: its link then stops working. A signed-up client never has the button, because their records must be kept.
 - **For the Managed back end (0054):** write `delete_managed_setup(p_company)` and `delete_managed_building(p_property)` as staff-only functions that refuse unless the company is `source = 'managed_setup'` and still `trial`, and check the invitation link is refused afterwards. So far they exist only in the pretend database.
+
+
+## 1 January 2027 (evening): squashed compliance list on a computer
+- Lee's video: on a building's page in the hub, the compliance items were one letter per line on wide screens. The client app's table columns were being applied to the hub's list too. Fixed in `style.css` (`li.item`).
