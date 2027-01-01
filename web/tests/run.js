@@ -836,13 +836,15 @@ const USERS = {
     {
       const tl = (await p.locator('.tiles').innerText()).replace(/\s+/g, ' '), co = await p.evaluate(() => window.__mock.tables.companies), pay = co.filter((c) => c.subscription === 'active' && !c.free_access).length, unpaid = co.filter((c) => c.subscription === 'trial').length;
       check('hub dashboard: paying, overdue and unpaid clients are counted apart, with the monthly revenue', tl.includes(pay + ' Paying clients') && tl.includes('0 Payment overdue') && tl.includes(unpaid + ' Not paid yet') && tl.includes('£49.00'));
+      check('hub dashboard: today\'s tasks is one closed gold bar with a number on it', (await p.locator('#todo').evaluate((d) => !d.open)) && /^Today\u2019s tasks\s+\d+$/.test((await p.locator('#todo > summary').innerText()).trim()) && !(await p.locator('.todolist').isVisible()));
+      await p.click('#todo > summary');
       const td = await p.locator('#todo').innerText();
-      check('hub dashboard: To do today lists new enquiries and unpaid clients, each one opening the right page', td.includes('to answer') && td.includes('not paid yet') && (await p.locator('#todo a[href="#/enquiries"]').count()) === 1 && (await p.locator('#todo a[href^="#/clients/"]').count()) >= 1);
+      check('hub dashboard: opening it lists new enquiries and unpaid clients, each one opening the right page', td.includes('to answer') && td.includes('not paid yet') && (await p.locator('#todo a[href="#/enquiries"]').count()) === 1 && (await p.locator('#todo a[href^="#/clients/"]').count()) >= 1);
       const nEnq = await p.evaluate(() => window.__mock.tables.enquiries.filter((e) => e.status === 'new').length);
       check('hub menu: the number of new enquiries shows beside Enquiries', (await p.locator('.navcount[data-count=enquiries]').innerText()) === String(nEnq) && nEnq > 0);
     }
     check('dashboard compliance figure counts the missing date against the site (2 of 4 in date = 50%)', (await p.locator('.overall').first().innerText()).includes('50% of 4'));
-    check('private: a Self-Managed site is never listed as needing attention, only managed ones', !(await p.locator('#needy').innerText()).includes('Harbour') && !(await p.locator('#todo').innerText()).includes('Overdue item'));
+    check('private: a Self-Managed site is never listed as needing attention, only managed ones', !(await p.locator('#needy').innerText()).includes('Harbour') && !(await p.locator('#todo').textContent()).includes('Overdue item'));
     await p.fill('#hub-search', 'eicr'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Nothing found');
     check('private: searching for a check never finds a Self-Managed customer\'s record', (await p.locator('.searchrow').count()) === 0);
     await p.fill('#hub-search', 'harbour'); await p.press('#hub-search', 'Enter'); await p.waitForSelector('text=Sites (');
@@ -2114,7 +2116,7 @@ const USERS = {
 
     // the staff hub: markers and the on/off switch
     t = await hubPage(); let pg = t.page;
-    check('hub dashboard lists the client who has not paid yet', (await pg.locator('#todo').innerText()).includes('not paid yet'));
+    check('hub dashboard lists the client who has not paid yet', (await pg.locator('#todo').textContent()).includes('not paid yet'));
     await pg.click('.hubnav >> text=Clients'); await pg.waitForSelector('table');
     check('clients who signed themselves up are marked', (await pg.locator('tr:has-text("Online Bakery") .badge.new').innerText()) === 'Self sign-up');
     await pg.click('a:has-text("Online Bakery Ltd")'); await pg.waitForSelector('#client-standing');
