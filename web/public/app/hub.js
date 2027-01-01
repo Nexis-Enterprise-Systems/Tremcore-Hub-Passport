@@ -245,10 +245,16 @@
     const companies = work.companies, live = companies.filter(isLive), liveIds = new Set(live.map((c) => c.id));
     const mrr = companies.filter(isPaying).reduce((t, c) => t + (c.monthly_value_pence || 0), 0), free = companies.filter((c) => c.subscription === 'active' && c.free_access).length;
     const mine = sums.filter((r) => liveIds.has(r.company_id));   // cancelled clients are left out of everything here
-    const tot = { green: 0, amber: 0, red: 0, missing: 0, total: 0 };
-    for (const r of mine) for (const k of Object.keys(tot)) tot[k] += Number(r[k]) || 0;
-    tot.pct_in_date = tot.total ? Math.round(100 * (tot.green + tot.amber) / tot.total) : null;
-    const byLevel = (l) => live.filter((c) => c.level === l).length;
+    const byId = Object.fromEntries(live.map((c) => [c.id, c]));
+    // Two doughnuts side by side: the clients Tremcore looks after, and the ones who look after themselves (numbers only for those).
+    const ringCard = (id, title, want) => {
+      const t = { green: 0, amber: 0, red: 0, missing: 0, total: 0 }, n = live.filter(want).length;
+      for (const r of mine) if (want(byId[r.company_id])) for (const k of Object.keys(t)) t[k] += Number(r[k]) || 0;
+      t.pct_in_date = t.total ? Math.round(100 * (t.green + t.amber) / t.total) : null;
+      return h('section', { class: 'card', id }, h('h2', {}, title), h('div', { class: 'overall' }, donut3d(t),
+        h('div', { class: 'grow' }, t.total ? h('p', { class: 'big' }, t.pct_in_date + '% of ' + t.total + ' items in date') : h('p', { class: 'muted' }, 'No checks added yet.'), counts(t),
+          h('p', { class: 'hint' }, n + (n === 1 ? ' client' : ' clients')))));
+    };
     const nameOf = Object.fromEntries(companies.map((c) => [c.id, c.name]));
     const managedIds = new Set(live.filter((c) => !isPrivate(c)).map((c) => c.id));
     const needy = mine.filter((r) => managedIds.has(r.company_id) && Number(r.total) > 0 && (Number(r.red) + Number(r.amber) + Number(r.missing)) > 0)
@@ -256,27 +262,20 @@
     setCounts(work);
     chrome('dashboard',
       h('h1', {}, 'Dashboard'),
+      h('div', { class: 'rings' }, ringCard('ring-managed', 'Managed', (c) => !isPrivate(c)), ringCard('ring-self', 'Self-Managed', isPrivate)),
       todoList(work),
       goldBar('needy', 'Managed tasks', needy.length, needy.length
           ? h('ul', { class: 'list' }, needy.map((r) => h('li', {},
               h('a', { class: 'rowlink', href: '#/sites/' + r.property_id }, donut(r, 44),
                 h('span', { class: 'grow' }, h('strong', {}, r.name), nameOf[r.company_id] && nameOf[r.company_id] !== r.name ? h('span', { class: 'muted block' }, nameOf[r.company_id]) : null), counts(r)))))
-          : h('p', { class: 'muted' },'Nothing needs attention right now.')),
-      h('div', { class: 'tiles' },
+          : h('p', { class: 'muted' }, 'Nothing needs attention right now.')),
+      h('section', { id: 'business' }, h('h2', {}, 'Business overview'), h('div', { class: 'tiles' },
         tile('Paying clients', String(companies.filter(isPaying).length), '#/clients/paying'),
         tile('Payment overdue', String(work.late.length), '#/clients/overdue'),
         tile('Not paid yet', String(work.unpaid.length), '#/clients/unpaid'),
         free ? tile('Free accounts', String(free), '#/clients/free') : null,
         tile('Monthly recurring revenue', money(mrr), '#/revenue'),
-        tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients')),
-      h('section', { class: 'card' },
-        h('h2', {}, 'Compliance across every site'),
-        tot.total
-          ? h('div', { class: 'overall' }, donut3d(tot),
-              h('div', { class: 'grow' }, h('p', { class: 'big' }, tot.pct_in_date + '% of ' + tot.total + ' recorded items are in date.'), counts(tot),
-                h('p', { class: 'hint' }, 'Items with no date entered count against the figure, never for it.'),
-                h('p', { class: 'hint' }, 'Clients: ' + byLevel(1) + ' Self-Managed · ' + byLevel(2) + ' Managed Service' + (byLevel(3) ? ' · ' + byLevel(3) + ' Property & Compliance Managed' : '') + '. Cancelled clients are not counted.')))
-          : h('p', { class: 'muted' }, 'No compliance items have been added yet. Open a client, then a site, to add some.')));
+        tile('Sites', String(work.props.filter((p) => liveIds.has(p.company_id)).length), '#/clients'))));
   }
 
   // ---------- Clients ----------
