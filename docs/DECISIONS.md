@@ -663,3 +663,8 @@ Lee picked it from six ideas. About one minute, same voice, 3D gold look and app
 
 ## 2 Jan 2027: second Tremcore Managed film, "Leave it with us"
 Lee merged two of the ideas: the paperwork goes into the passport and we watch the dates, then the building opens up and its floor plan is drawn by an electric gold line, and the coloured dots pop in. The dot colours and names are the real ones from the floor plan tool (`web/addons/floorplan.html`: fire panel red, gas yellow, water blue, electrics orange, appliance purple); change both together. Files: `web/public/media/managed-plan-film.mp4`, `media/img/managed-plan-poster.webp`. The two films sit side by side on a computer and one under the other on a phone (`.films2`). No database change.
+
+## 2 Jan 2027: live site found to follow `setup`; 0056 on Test; landlord terms
+- **Railway's Live environment has been deploying from `setup`, not `live`**, since about 20:50 on 1 Jan 2027 (GitHub > Deployments shows every `setup` push going to both). So everything since then went public without "push live". Until Live is pointed back at `live`, **do not push to `setup`**.
+- **Migration 0056 was run on TREMCORE Test on 2 Jan 2027** (file fingerprint checked; records unchanged; customers see only their own). **Not yet on Tremcore Live**: two old landlord rows there ("Steve Ggftjk", linked to the Steve's Cafe sign-in, and "Steve.co") would make that sign-in open the landlord hub. Waiting for Lee's answer.
+- **Terms for landlord hubs** (`/terms/landlords/`): linked from the Terms page, the Landlord hub page and the landlord's invitation sign-up; the general Terms have a paragraph for tenants who joined by invitation. Needs the same solicitor check. App cache v148.

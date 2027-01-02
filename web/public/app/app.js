@@ -301,7 +301,7 @@
       });
       return null;
     } }, h('label', { for: 'li-email' }, 'Your email address'), h('input', { id: 'li-email', type: 'email', value: d.email, readonly: true, autocomplete: 'username' }), h('label', { for: 'li-pass' }, 'Choose a password'), pass,
-      h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: '/terms/', target: '_blank', rel: 'noopener' }, 'terms'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
+      h('label', { class: 'check' }, terms, h('span', {}, 'I am signing up for a business and agree to the ', h('a', { href: own ? '/terms/landlords/' : '/terms/', target: '_blank', rel: 'noopener' }, own ? 'landlord hub terms' : 'terms'), '. I have read the ', h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, 'privacy notice'), '.')), btn, box);
     const first = (d.contact || '').split(' ')[0], again = h('button', { class: 'linkbtn', type: 'button', id: 'li-signin', onclick: signIn }, 'I already have a login: sign in');
     if (own) return show(h('div', { class: 'card', id: 'landlord-invite' }, h('h1', {}, 'Welcome' + (first ? ', ' + first : '')), h('p', {}, 'Your landlord hub for ', h('strong', {}, d.landlord), ' is ready. See how every site is doing on one page.'),
       h('div', { class: 'mi-list' }, h('div', { class: 'kv' }, h('span', {}, 'Your landlord hub'), h('span', {}, 'Free')), h('div', { class: 'kv' }, h('span', {}, 'Each site, paid by you or your tenant'), h('span', {}, pounds(d.price_pence) + ' a month'))), h('p', { class: 'muted small' }, 'You only pay for sites you choose to pay for. No VAT is added.'), form, again));
