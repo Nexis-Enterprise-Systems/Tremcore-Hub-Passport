@@ -2292,11 +2292,11 @@ const USERS = {
       check('site map: lists the public pages, each one opens, and the private ones are left out', ok && pages.includes('/managed/') && pages.includes('/landlords/') && !/privacy|terms|app/.test(sm) && rb.includes('sitemap.xml'));
       await pg.goto(base + '/'); const og = await pg.locator('meta[property="og:image"]').getAttribute('content'); check('sharing: every page names a picture, and it is there', /^https:\/\/www\.tremcore\.co\.uk\/img\/share-\d+\.jpg$/.test(og) && (await pg.request.get(base + new URL(og).pathname)).status() === 200);
       check('testimonials: nothing is shown until there are real ones', (await pg.locator('#testimonials').count()) === 0 && !(await pg.content()).includes('@@')); }
-    { const r1 = await pg.request.get(base + '/media/subs/guide.vtt'), t1 = await r1.text(); await pg.goto(base + '/how-it-works/'); const cues = await pg.evaluate(async () => { const v = document.querySelector('video'); for (let i = 0; i < 40 && !(v.textTracks[0].cues || []).length; i++) await new Promise((r) => setTimeout(r, 100)); return [v.textTracks.length, (v.textTracks[0].cues || []).length, v.textTracks[0].mode]; });
-      check('films: subtitles are there and switched on', r1.headers()['content-type'].startsWith('text/vtt') && t1.startsWith('WEBVTT') && cues[0] === 1 && cues[1] >= 26 && cues[2] === 'showing');
+    { let films = 0, second = 0; for (const u of ['/', '/passport/', '/what-you-get/', '/how-it-works/', '/landlords/']) { await pg.goto(base + u); second += await pg.locator('video track').count(); for (const f of await pg.locator('.vidwrap video source').evaluateAll((l) => l.map((x) => x.getAttribute('src')))) if (/-film-2\.mp4$/.test(f) && (await pg.request.head(base + f)).status() === 200) films++; }
+      check('films: all five are the versions with the subtitles built in, and the browser adds no second set', films === 5 && second === 0); await pg.goto(base + '/how-it-works/');
       check('questions: cancelling, privacy, Direct Debit and add-ons are answered', (await pg.locator('#faq details').count()) === 15 && !/Direct Debit/.test(await pg.locator('#faq').textContent()));
       await pg.goto(base + '/managed/'); check('Tremcore Managed has its own page: steps, what is included, and its own questions', (await pg.locator('ol.steps li').count()) === 3 && (await pg.locator('#included .tile').count()) === 3 && /Direct Debit/.test(await pg.locator('#faq').textContent()) && (await pg.locator('.cta a[href="/contact/?topic=managed"]').count()) === 1);
-      await pg.goto(base + '/landlords/'); check('Landlord hub has its own page: film with subtitles, steps, who pays, and what a landlord cannot see', (await pg.locator('video source[src="/media/landlord-film.mp4"]').count()) === 1 && (await pg.request.get(base + '/media/subs/landlord.vtt')).status() === 200 && (await pg.locator('ol.steps li').count()) === 3 && (await pg.locator('#ways .tile').count()) === 3 && /cannot open their certificates/.test(await pg.locator('#faq').textContent()));
+      await pg.goto(base + '/landlords/'); check('Landlord hub has its own page: film, steps, who pays, and what a landlord cannot see', (await pg.locator('video source[src="/media/landlord-film-2.mp4"]').count()) === 1 && (await pg.locator('ol.steps li').count()) === 3 && (await pg.locator('#ways .tile').count()) === 3 && /cannot open their certificates/.test(await pg.locator('#faq').textContent()));
       await pg.goto(base + '/terms/'); check('terms: add-ons have no minimum term, and the phone-app rule is there', /no minimum term/.test(await pg.locator('main').innerText()) && /24 hours before it renews/.test(await pg.locator('main').innerText())); }
     await pg.goto(base + '/what-you-get/'); check('what you get: points to the other pages and repeats none of them', (await pg.locator('#more-ways a').evaluateAll((l) => l.map((a) => a.getAttribute('href')).join())) === '/multi-site/,/managed/,/landlords/' && (await pg.locator('#multi-site').count()) === 0);
     await pg.goto(base + '/multi-site/');
@@ -2324,7 +2324,7 @@ const USERS = {
     // Self-Managed showcase video: home (under the phone), passport page and what-you-get; the old 20-second walkthrough is gone
     for (const u of ['/', '/passport/', '/what-you-get/', '/how-it-works/']) {
       await pg.goto(base + u);
-      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="' + ({ '/passport/': '/media/passport-film.mp4', '/what-you-get/': '/media/unboxing-film.mp4', '/how-it-works/': '/media/guide-film.mp4' }[u] || '/media/red-lion-film.mp4') + '"]').count()) === 1);
+      check('showcase video is on ' + u, (await pg.locator('video#passport-video source[src="' + ({ '/passport/': '/media/passport-film-2.mp4', '/what-you-get/': '/media/unboxing-film-2.mp4', '/how-it-works/': '/media/guide-film-2.mp4' }[u] || '/media/red-lion-film-2.mp4') + '"]').count()) === 1);
       check('Ask us a question drop-down lists the subjects on ' + u, (await pg.locator('details.askdd:visible .askmenu a, details.askdd .askmenu a').count()) >= 2);
       check('big play button is centred on the video on ' + u, (await pg.locator('.vidwrap .vplay').count()) >= 1);
       check('the old 20-second walkthrough is gone from ' + u, (await pg.locator('#demo-player').count()) === 0 && !(await pg.content()).includes('20-second'));
@@ -2332,11 +2332,11 @@ const USERS = {
     await pg.goto(base + '/');
     check('home video sits under the phone picture', await pg.evaluate(() => { const v = document.querySelector('#passport-video').getBoundingClientRect(), p = document.querySelector('.hm .appphone').getBoundingClientRect(); return v.top >= p.bottom - 1; }));
     {
-      const r1 = await fetch(base + '/media/red-lion-film.mp4', { headers: { Range: 'bytes=0-99' } });
+      const r1 = await fetch(base + '/media/red-lion-film-2.mp4', { headers: { Range: 'bytes=0-99' } });
       check('showcase video is served in ranges so it can play and skip', r1.status === 206 && (await r1.arrayBuffer()).byteLength === 100);
       check('the removed Media page sends people to the home page', (await fetch(base + '/media/', { redirect: 'manual' })).headers.get('location') === '/' && (await fetch(base + '/media/red-lion/', { redirect: 'manual' })).status === 302);
-      check('unboxing film and its poster are served', (await fetch(base + '/media/unboxing-film.mp4', { headers: { Range: 'bytes=0-9' } })).status === 206 && (await fetch(base + '/media/img/unboxing-poster.webp')).status === 200);
-      check('passport film and its poster are served', (await fetch(base + '/media/passport-film.mp4', { headers: { Range: 'bytes=0-9' } })).status === 206 && (await fetch(base + '/media/img/passport-poster.webp')).status === 200);
+      check('unboxing film and its poster are served', (await fetch(base + '/media/unboxing-film-2.mp4', { headers: { Range: 'bytes=0-9' } })).status === 206 && (await fetch(base + '/media/img/unboxing-poster.webp')).status === 200);
+      check('passport film and its poster are served', (await fetch(base + '/media/passport-film-2.mp4', { headers: { Range: 'bytes=0-9' } })).status === 206 && (await fetch(base + '/media/img/passport-poster.webp')).status === 200);
       check('showcase poster image is served', (await fetch(base + '/media/img/red-lion-poster.webp')).status === 200);
     }
     // contact form, using a faked server reply
