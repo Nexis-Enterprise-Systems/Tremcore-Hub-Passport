@@ -651,3 +651,8 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 - Tremcore staff see each site's score, name and address, never its records (same rule as Self-Managed privacy).
 - Code: `web/public/app/landlord.js`, `web/landlord-server.js`, `web/landlord-mail.js`; tests `web/tests/landlord-server.js`, `web/tests/landlord-ui.js`. **0056 must be run before this works**; until then customers notice nothing.
 - "Managed Service" now reads "Tremcore Managed" throughout the hub. The website postcode checker stays switched off and Settings says so. The Managed terms page now says the terms are in effect, with some clauses pending a solicitor's review (Lee: "just go live").
+
+## 2 Jan 2027: one subject, one page on the website (Lee)
+- New menu tabs: **Tremcore Managed** (`/managed/`) and **Landlord hub** (`/landlords/`, with the landlord film). Everything about each is on its own page, including its questions; the general FAQ no longer covers them. This replaces "landlord hubs are never advertised": they are on the website now, but still joined by invitation, and no price is shown.
+- The multi-site hub moved off What you get to its own page, `/multi-site/` (no tab). What you get has one line each pointing to the three pages.
+- "Landlord hub" added to the contact form subjects.
