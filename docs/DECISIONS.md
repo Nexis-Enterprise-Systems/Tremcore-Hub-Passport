@@ -657,3 +657,6 @@ Still to build with the Managed payments: a "Direct Debit on its way" message fo
 - The multi-site hub moved off What you get to its own page, `/multi-site/` (no tab). What you get has one line each pointing to the three pages.
 - "Landlord hub" added to the contact form subjects.
 - **Subtitles are built into the five voiceover films** (style chosen by Lee, 2 Jan 2027: "A. Cinematic", heading lettering under a fine gold line with a diamond, fading to black behind). The films are now `*-film-2.mp4` and the separate `.vtt` files are gone. The silent dome clip has none. The makers and the word lists are in `web/tools/subtitles/`.
+
+## 2 Jan 2027: "A year, looked after" film on the Tremcore Managed page
+Lee picked it from six ideas. About one minute, same voice, 3D gold look and approved subtitles as the others: The Red Lion on a gold calendar that turns through the year, with the fire alarm, gas, portable appliances and electrics each coming up, being renewed and going back to green. It says plainly that contractors' work is paid for separately. Files: `web/public/media/managed-year-film.mp4`, `media/img/managed-year-poster.webp`. A second film for the same page (leave it with us, then the floor plan drawn in gold) is being made. No database change.
