@@ -131,3 +131,6 @@ nav.main a[aria-current=page]{border-image:var(--metal-line) 1}
 .both .both-price{flex:none;display:flex;align-items:baseline;gap:7px}.both-price b{font:900 42px/1.1 system-ui,sans-serif;font-family:inherit;letter-spacing:-.03em;background:linear-gradient(180deg,#fff1c6 8%,#f3d78e 34%,#d8b05a 54%,#b78636 58%,#e2be70 82%);-webkit-background-clip:text;background-clip:text;color:transparent}.both .both-price span{margin:0;font-weight:700}
 @media (max-width:640px){.both{flex-direction:column;align-items:flex-start;padding:18px 20px}}
 .hm .p-col small.per{text-transform:none;letter-spacing:0;font-size:13px;color:#cfc6b4}
+/* two films on one page: side by side on a computer, one under the other on a phone */
+.films2{display:grid;gap:44px;justify-content:center}.films2 figure{margin:0;width:100%;max-width:360px;text-align:center}.films2 figcaption{margin:0 0 16px}
+@media (min-width:800px){.films2{grid-template-columns:repeat(2,minmax(0,360px));gap:56px}}
